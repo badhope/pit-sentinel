@@ -924,13 +924,13 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
             <div class="panel">
               <div class="panel-head"><h2>三维图层</h2><span class="tag orange">高保真贴图</span></div>
               <div class="layer-list">
-                <div class="layer-item"><span class="dot orange"></span><div><b>深基坑 / 支护墙</b><p>高清土壤与喷射混凝土 PBR 贴图，叠加放坡、装配式围挡、塔吊、材料堆场与安全护栏。</p></div></div>
+                <div class="layer-item"><span class="dot orange"></span><div><b>深基坑 / 支护墙</b><p>高清土壤、喷射混凝土、混凝土地坪与波纹钢板的 PBR 贴图（法线 + 粗糙度 + 金属度），叠加混凝土作业平台、放坡、装配式围挡与塔吊。</p></div></div>
                 <div class="layer-item"><span class="dot blue"></span><div><b>机械与人员</b><p>Grab3D 挖掘机/渣土车 + 3DAssets CC0 作业人员 glTF 模型；机械臂与车辆按场景联动。</p></div></div>
                 <div class="layer-item"><span class="dot red"></span><div><b>动态风险边界</b><p>机械旋转警戒半径、机械交叉危险连线、人员侵入高亮，随场景变化。</p></div></div>
-                <div class="layer-item"><span class="dot green"></span><div><b>环境物理效果</b><p>扬尘粒子、车辙、坡道坡度、塔吊回转、夜间照明和相机阻尼惯性。</p></div></div>
+                <div class="layer-item"><span class="dot green"></span><div><b>环境物理效果</b><p>360° 日/夜 HDRI 环境反射、cannon-es 刚体物理（交通锥/油桶可被推倒）、吊钩阻尼单摆、扬尘粒子、坡道坡度、夜间照明与相机阻尼惯性。</p></div></div>
               </div>
             </div>
-            <div class="note-box" style="margin:0"><b>真实性说明：</b>三维场景为浏览器实时渲染的交互原型；土壤、支护墙和背景为 AI 生成贴图，挖掘机/渣土车为 Grab3D CC0 glTF 模型、作业人员为 3DAssets CC0 glTF 模型（均保留程序化低模兜底），“物理效果”是确定性的运动学与粒子模拟，不是现场实测或高精度 CFD/FEM 仿真。</div>
+            <div class="note-box" style="margin:0"><b>真实性说明：</b>三维场景为浏览器实时渲染的 PBR 交互原型；土壤、支护墙、混凝土地坪、波纹钢板、日/夜背景与 HDRI 环境全景为 AI 生成贴图，挖掘机/渣土车为 Grab3D CC0 glTF 模型、作业人员为 3DAssets CC0 glTF 模型（均保留程序化低模兜底）；刚体物理基于 cannon-es（重力/碰撞/摩擦），吊钩为阻尼单摆模型，均为实时模拟而非现场实测或高精度 CFD/FEM 仿真。</div>
           </div>
         </div>
         <div class="asset-preload" hidden aria-hidden="true">
@@ -941,6 +941,18 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
           <img id="asset-cam01" crossorigin="anonymous" alt="" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/ItWDb4BGSo5EYXxK5GocNKf4ngb">
           <img id="asset-cam02" crossorigin="anonymous" alt="" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/NXipbRX1boJ6UpxvsGRckTthndc">
           <img id="asset-cam03" crossorigin="anonymous" alt="" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Wz40bayAHo0HoQxkh2ucUkUsn8K">
+          <img id="asset-envday" crossorigin="anonymous" alt="" width="2048" height="1024" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/VQ8ObeGeooCvw4xGV0ucOAAgn4g">
+          <img id="asset-envnight" crossorigin="anonymous" alt="" width="2048" height="1024" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/DzYabZA0OoBs3bx2xyJceblQnDh">
+          <img id="asset-corrugated" crossorigin="anonymous" alt="" width="1024" height="1024" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/I2dhbtz6domOAixikfbc3dVPn7R">
+          <img id="asset-concrete" crossorigin="anonymous" alt="" width="1024" height="1024" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/CI0UbvOGCoFm91xk46JcNKXdndd">
+          <img id="asset-soil-normal" crossorigin="anonymous" alt="" width="1024" height="1024" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/G3RYbjgMVo77iXxhdHacK497nve">
+          <img id="asset-soil-rough" crossorigin="anonymous" alt="" width="1024" height="1024" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/QdBRbetOcoiIRtxwCt2cO7dQnI9">
+          <img id="asset-wall-normal" crossorigin="anonymous" alt="" width="1024" height="1024" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/SPZKbUeMkoR8zIxCtlochAkFncc">
+          <img id="asset-wall-rough" crossorigin="anonymous" alt="" width="1024" height="1024" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/C5FDbOsEIoaLEIxceQZcUt5Jnhg">
+          <img id="asset-corr-normal" crossorigin="anonymous" alt="" width="1024" height="1024" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/PSoJb6KdZoynxdxGxI3cV7w3n7f">
+          <img id="asset-corr-rough" crossorigin="anonymous" alt="" width="1024" height="1024" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/JVAEboKGZoGZJVxFJwzcwY0mnTc">
+          <img id="asset-conc-normal" crossorigin="anonymous" alt="" width="1024" height="1024" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/G5pxbrbm2od9ArxbWx0caJ9kn8b">
+          <img id="asset-conc-rough" crossorigin="anonymous" alt="" width="1024" height="1024" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/N9bhbzlMwokKUgx3yjrcrF4snsf">
         </div>
       </section>
 
@@ -1738,7 +1750,7 @@ function applyRemoteDashboard(d){
   if(state.apiEnabled && typeof SensorsUI !== 'undefined') SensorsUI.load(true);
 }
 
-$('#nightBtn').addEventListener('click', () => { state.night = !state.night; $('#nightBtn').classList.toggle('primary', state.night); $('#nightBtn').setAttribute('aria-pressed', String(state.night)); renderCameraUI(); toast(state.night ? '已切换：夜间工况灯光模拟' : '已恢复：日间工况'); });
+$('#nightBtn').addEventListener('click', () => { state.night = !state.night; $('#nightBtn').classList.toggle('primary', state.night); $('#nightBtn').setAttribute('aria-pressed', String(state.night)); renderAll(); toast(state.night ? '已切换：夜间工况与夜间 HDRI 环境' : '已恢复：日间工况'); });
 $('#resetBtn').addEventListener('click', resetAll);
 $('#exportAlertsBtn').addEventListener('click', () => {
   const d = new Date();
@@ -3181,13 +3193,16 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     catch (loaderErr) { console.warn('GLTFLoader unavailable, keep procedural models', loaderErr); }
     try { ({ RoomEnvironment } = await import('https://fastly.jsdelivr.net/npm/three@0.160.0/examples/jsm/environments/RoomEnvironment.js')); }
     catch (envErr) { console.warn('RoomEnvironment unavailable, keep basic lights', envErr); }
-    initTwin(THREE, GLTFLoader, RoomEnvironment);
+    let CANNON = null;
+    try { CANNON = await import('https://fastly.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js'); }
+    catch (physErr) { console.warn('cannon-es unavailable, keep kinematic physics fallback', physErr); }
+    initTwin(THREE, GLTFLoader, RoomEnvironment, CANNON);
   } catch (err) {
     console.warn('twin init failed', err);
     fallback.textContent = '三维场景初始化失败：当前浏览器未能加载 WebGL 或 Three.js。二维态势、视频巡检与告警页面仍可正常使用。';
   }
 
-  function initTwin(THREE, GLTFLoader, RoomEnvironment) {
+  function initTwin(THREE, GLTFLoader, RoomEnvironment, CANNON) {
     const canvas = document.getElementById('twinCanvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -3210,7 +3225,7 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     })();
     const DPR = Math.min(2, window.devicePixelRatio || 1);
     const QUALITY_PRESETS = {
-      ultra:    { label: '极致', dpr: DPR, shadow: 2048, env: 0.72, aniso: 16, exposure: 1.14, dustOpacity: 0.40, dustSize: 0.30 },
+      ultra:    { label: '极致', dpr: DPR, shadow: 4096, env: 0.72, aniso: 16, exposure: 1.14, dustOpacity: 0.40, dustSize: 0.30 },
       high:     { label: '高',   dpr: Math.min(1.5, DPR), shadow: 2048, env: 0.55, aniso: 8,  exposure: 1.10, dustOpacity: 0.34, dustSize: 0.27 },
       balanced: { label: '均衡', dpr: Math.min(1.25, DPR), shadow: 1024, env: 0.40, aniso: 4,  exposure: 1.06, dustOpacity: 0.28, dustSize: 0.24 },
       low:      { label: '流畅', dpr: Math.min(1, DPR),   shadow: 512,  env: 0.25, aniso: 2,  exposure: 1.04, dustOpacity: 0.22, dustSize: 0.22 }
@@ -3224,7 +3239,12 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     const scene = new THREE.Scene();
     const pickables = [];
     const envMats = new Set();
-    let envTex = null;
+    let envTex = null, envDayTex = null, envNightTex = null, currentNightFlag = false;
+    const setEnvironment = tex => {
+      if (!tex) return;
+      scene.environment = tex;
+      envMats.forEach(m => { if (m && 'envMap' in m) { m.envMap = tex; m.needsUpdate = true; } });
+    };
     if (RoomEnvironment) {
       try {
         const pmrem = new THREE.PMREMGenerator(renderer);
@@ -3242,7 +3262,7 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         mats.forEach(m => {
           if (m && 'envMapIntensity' in m && !m.envMap) {
-            m.envMap = envTex; m.envMapIntensity = currentPreset().env; m.needsUpdate = true; envMats.add(m);
+            m.envMap = scene.environment || envTex; m.envMapIntensity = nightIntensityBase(); m.needsUpdate = true; envMats.add(m);
           }
         });
       });
@@ -3275,22 +3295,70 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       t.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
       return t;
     };
+    const loadDataTex = (id, rx = 1, ry = 1) => {
+      const url = texUrl(id);
+      if (!url) return null;
+      const t = loader.load(url);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(rx, ry);
+      t.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+      return t;
+    };
 
     const soilTex = loadTex('asset-soil', 9, 9);
     const wallTex = loadTex('asset-wall', 3, 1.4);
+    const corrTex = loadTex('asset-corrugated', 1, 1);
+    const concTex = loadTex('asset-concrete', 5, 5);
+    const soilN = loadDataTex('asset-soil-normal', 9, 9);
+    const soilR = loadDataTex('asset-soil-rough', 9, 9);
+    const wallN = loadDataTex('asset-wall-normal', 3, 1.4);
+    const wallR = loadDataTex('asset-wall-rough', 3, 1.4);
+    const corrN = loadDataTex('asset-corr-normal', 1, 1);
+    const corrR = loadDataTex('asset-corr-rough', 1, 1);
+    const concN = loadDataTex('asset-conc-normal', 5, 5);
+    const concR = loadDataTex('asset-conc-rough', 5, 5);
     const bgDay = loadTex('asset-day');
     const bgNight = loadTex('asset-night');
     if (bgDay) { bgDay.wrapS = bgDay.wrapT = THREE.ClampToEdgeWrapping; scene.background = bgDay; }
     else scene.background = new THREE.Color(0xd8cbb6);
 
-    const soilMat = new THREE.MeshStandardMaterial({ map: soilTex || null, color: soilTex ? 0xffffff : 0xc7a87f, roughness: 1.0, metalness: 0 });
-    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex || null, color: wallTex ? 0xffffff : 0x9a9488, roughness: 0.86, metalness: 0.06, side: THREE.DoubleSide });
-    const floorMat = new THREE.MeshStandardMaterial({ map: soilTex || null, color: soilTex ? 0xbdac8d : 0x8b7352, roughness: 1.0 });
+    // 360° 等距柱状 HDRI 环境：真实天光与工地环境反射，替代通用室内环境
+    try {
+      const pm = new THREE.PMREMGenerator(renderer);
+      pm.compileEquirectangularShader();
+      const loadEquirect = (id, isNight) => {
+        const img = document.getElementById(id);
+        if (!img || !img.src) return;
+        loader.load(img.src, tex => {
+          try {
+            tex.mapping = THREE.EquirectangularReflectionMapping;
+            tex.colorSpace = THREE.SRGBColorSpace;
+            const rt = pm.fromEquirectangular(tex);
+            if (isNight) envNightTex = rt.texture; else envDayTex = rt.texture;
+            tex.dispose();
+            if (isNight === currentNightFlag) {
+              setEnvironment(rt.texture);
+              envMats.forEach(m => { m.envMapIntensity = nightIntensityBase(); m.needsUpdate = true; });
+            }
+          } catch (e) { console.warn('equirect PMREM failed', e); }
+        }, undefined, e => console.warn('equirect env load failed', e));
+      };
+      loadEquirect('asset-envday', false);
+      loadEquirect('asset-envnight', true);
+    } catch (envBuildErr) { console.warn('equirect setup failed', envBuildErr); }
+    const nightIntensityBase = () => {
+      try { return currentNightFlag ? 0.22 : currentPreset().env; } catch (e) { return 0.55; }
+    };
+
+    const soilMat = new THREE.MeshStandardMaterial({ map: soilTex || null, normalMap: soilN, roughnessMap: soilR, normalScale: new THREE.Vector2(1.25, 1.25), color: soilTex ? 0xffffff : 0xc7a87f, roughness: soilR ? 1.0 : 0.96, metalness: 0 });
+    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex || null, normalMap: wallN, roughnessMap: wallR, normalScale: new THREE.Vector2(1.35, 1.35), color: wallTex ? 0xffffff : 0x9a9488, roughness: wallR ? 1.0 : 0.86, metalness: 0.06, side: THREE.DoubleSide });
+    const floorMat = new THREE.MeshStandardMaterial({ map: soilTex || null, normalMap: soilN, roughnessMap: soilR, normalScale: new THREE.Vector2(1.1, 1.1), color: soilTex ? 0xbdac8d : 0x8b7352, roughness: 1.0 });
+    const padMat = new THREE.MeshStandardMaterial({ map: concTex || null, normalMap: concN, roughnessMap: concR, normalScale: new THREE.Vector2(1.15, 1.15), color: concTex ? 0xffffff : 0xaba598, roughness: concR ? 1.0 : 0.84, metalness: 0.02 });
     const concreteMat = new THREE.MeshStandardMaterial({ color: 0xaba598, roughness: 0.86, metalness: 0.04 });
-    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xe2a01b, roughness: 0.55, metalness: 0.22 });
-    const yellowDark = new THREE.MeshStandardMaterial({ color: 0xb77c0a, roughness: 0.62, metalness: 0.24 });
-    const darkMetal = new THREE.MeshStandardMaterial({ color: 0x293a40, roughness: 0.6, metalness: 0.35 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x1d3a45, roughness: 0.18, metalness: 0.35 });
+    const yellowMat = new THREE.MeshPhysicalMaterial({ color: 0xe2a01b, roughness: 0.38, metalness: 0.30, clearcoat: 0.62, clearcoatRoughness: 0.22 });
+    const yellowDark = new THREE.MeshPhysicalMaterial({ color: 0xb77c0a, roughness: 0.5, metalness: 0.32, clearcoat: 0.32, clearcoatRoughness: 0.3 });
+    const darkMetal = new THREE.MeshStandardMaterial({ color: 0x293a40, roughness: 0.46, metalness: 0.72 });
+    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x1d3a45, roughness: 0.06, metalness: 0.08, clearcoat: 1.0, clearcoatRoughness: 0.04, transparent: true, opacity: 0.72 });
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xdca37d, roughness: 0.8 });
     const vestMat = new THREE.MeshStandardMaterial({ color: 0xf26b1d, roughness: 0.68, emissive: 0x2a0d00, emissiveIntensity: 0.1 });
     const helmetMat = new THREE.MeshStandardMaterial({ color: 0xffd43b, roughness: 0.45, metalness: 0.08 });
@@ -3309,6 +3377,14 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     addSoilBox(23, 0.6, 16, 23.5, -0.3, 0);
     addSoilBox(23, 0.6, 16, -23.5, -0.3, 0);
     scene.add(groundGroup);
+
+    // 坑周混凝土作业平台（高清混凝土地坪 PBR 贴图）
+    const padGroup = new THREE.Group();
+    [[27, 0.12, 2.7, 0, 0.06, -9.7], [27, 0.12, 2.7, 0, 0.06, 9.7], [2.7, 0.12, 16.4, -13.6, 0.06, 0], [2.7, 0.12, 16.4, 13.6, 0.06, 0]].forEach(([w, h, d, x, y, z]) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), padMat);
+      m.position.set(x, y, z); m.receiveShadow = true; m.castShadow = false; padGroup.add(m);
+    });
+    scene.add(padGroup);
 
     const pitFloor = new THREE.Mesh(new THREE.PlaneGeometry(17, 12), floorMat);
     pitFloor.rotation.x = -Math.PI / 2;
@@ -3362,7 +3438,7 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     });
 
     // puddle on pit floor
-    const puddleMat = new THREE.MeshStandardMaterial({ color: 0x4e8c9b, transparent: true, opacity: 0.42, roughness: 0.15, metalness: 0.35 });
+    const puddleMat = new THREE.MeshPhysicalMaterial({ color: 0x3f7f90, transparent: true, opacity: 0.58, roughness: 0.05, metalness: 0.12, clearcoat: 1.0, clearcoatRoughness: 0.03 });
     const puddle = new THREE.Mesh(new THREE.CircleGeometry(2.1, 36), puddleMat);
     puddle.rotation.x = -Math.PI / 2; puddle.position.set(5.2, -4.11, 2.8); scene.add(puddle);
 
@@ -3370,7 +3446,7 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     const rampAngle = Math.atan2(4.2, 9.5);
     const rampLen = Math.hypot(9.5, 4.2);
     const rampGroup = new THREE.Group();
-    const rampMat = new THREE.MeshStandardMaterial({ map: wallTex || null, color: wallTex ? 0xc8bfae : 0xaba598, roughness: 0.93 });
+    const rampMat = new THREE.MeshStandardMaterial({ map: concTex || wallTex || null, normalMap: concN || wallN, roughnessMap: concR || wallR, normalScale: new THREE.Vector2(1.3, 1.3), color: concTex ? 0xd9cfbd : (wallTex ? 0xc8bfae : 0xaba598), roughness: (concR || wallR) ? 1.0 : 0.93 });
     const rampDeck = new THREE.Mesh(new THREE.BoxGeometry(rampLen, 0.28, 4.2), rampMat);
     rampDeck.castShadow = false; rampDeck.receiveShadow = true; rampGroup.add(rampDeck);
     [-2.0, 2.0].forEach(z => {
@@ -3385,9 +3461,9 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     /* ===== 现场细节：装配式围挡、塔吊、材料堆场、防汛沙袋与灯杆 ===== */
     const detailGroup = new THREE.Group();
     detailGroup.name = 'site-details';
-    const hoardBlue = new THREE.MeshStandardMaterial({ color: 0x255f86, roughness: 0.72, metalness: 0.18 });
-    const hoardWhite = new THREE.MeshStandardMaterial({ color: 0xd8d6cc, roughness: 0.78, metalness: 0.08 });
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x485b60, roughness: 0.42, metalness: 0.6 });
+    const hoardBlue = new THREE.MeshPhysicalMaterial({ map: corrTex || null, normalMap: corrN, roughnessMap: corrR, normalScale: new THREE.Vector2(1.2, 1.2), color: corrTex ? 0xa8cfee : 0x255f86, roughness: corrR ? 1.0 : 0.62, metalness: 0.32, clearcoat: 0.35, clearcoatRoughness: 0.36 });
+    const hoardWhite = new THREE.MeshPhysicalMaterial({ normalMap: corrN || null, roughnessMap: corrR || null, normalScale: new THREE.Vector2(1.2, 1.2), color: 0xe6e4da, roughness: corrR ? 1.0 : 0.68, metalness: 0.16, clearcoat: 0.28, clearcoatRoughness: 0.4 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x485b60, roughness: 0.34, metalness: 0.78 });
     const rustMat = new THREE.MeshStandardMaterial({ color: 0x8b5a3c, roughness: 0.82, metalness: 0.25 });
     const hoardGeo = new THREE.BoxGeometry(2.02, 1.85, 0.08);
     const addHoardRow = (x0, x1, z, alongX = true) => {
@@ -3409,8 +3485,8 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     // 塔吊：格构式标准节 + 起重臂 + 配重 + 小车吊钩
     const craneGroup = new THREE.Group();
     craneGroup.position.set(-17.2, 0, -15.8);
-    const craneMat = new THREE.MeshStandardMaterial({ color: 0xdfa21d, roughness: 0.44, metalness: 0.35 });
-    const craneDark = new THREE.MeshStandardMaterial({ color: 0x2c3b40, roughness: 0.5, metalness: 0.5 });
+    const craneMat = new THREE.MeshPhysicalMaterial({ color: 0xdfa21d, roughness: 0.36, metalness: 0.38, clearcoat: 0.55, clearcoatRoughness: 0.24 });
+    const craneDark = new THREE.MeshStandardMaterial({ color: 0x2c3b40, roughness: 0.42, metalness: 0.62 });
     const mastH = 17.6, mw = 0.95;
     for(const sx of [-1, 1]) for(const sz of [-1, 1]){
       const chord = new THREE.Mesh(new THREE.BoxGeometry(0.14, mastH, 0.14), craneMat);
@@ -3477,10 +3553,14 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     // 变幅小车、吊索与吊钩
     const trolley = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.28, 1.05), craneDark);
     trolley.position.set(11.4, 0.48, 0); craneSlew.add(trolley);
-    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 5.6, 5), craneDark);
-    cable.position.set(11.4, -2.25, 0); craneSlew.add(cable);
+    // 吊钩组绕小车悬挂点做阻尼单摆：风载与塔吊回转会带动吊索和吊钩摆动
+    const hookPivot = new THREE.Group();
+    hookPivot.position.set(11.4, 0.48, 0); craneSlew.add(hookPivot);
+    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 5.6, 6), craneDark);
+    cable.position.set(0, -2.8, 0); hookPivot.add(cable);
     const hookBlock = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.45, 0.32), craneDark);
-    hookBlock.position.set(11.4, -5.05, 0); craneSlew.add(hookBlock);
+    hookBlock.position.set(0, -5.58, 0); hookPivot.add(hookBlock);
+    const hookState = { ax: 0.035, az: 0.025, vx: 0, vz: 0 };
     const craneBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff4d4f }));
     craneBeacon.position.set(0, 4.66, 0); craneSlew.add(craneBeacon);
     scene.add(craneGroup);
@@ -3516,6 +3596,93 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     });
     detailGroup.add(poleGroup);
     scene.add(detailGroup);
+
+    // 接触阴影（径向渐变软阴影，增强设备与地面的接触真实感）
+    const contactShadowTex = (() => {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+      const x = c.getContext('2d');
+      const g = x.createRadialGradient(64, 64, 4, 64, 64, 64);
+      g.addColorStop(0, 'rgba(0,0,0,.68)'); g.addColorStop(.55, 'rgba(0,0,0,.32)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+      const t = new THREE.CanvasTexture(c); return t;
+    })();
+    const addContactShadow = (parent, w, d, opacity = 0.55, x = 0, z = 0) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: contactShadowTex, transparent: true, opacity, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2; m.position.set(x, 0.025, z); m.renderOrder = 1; parent.add(m);
+    };
+
+    /* ===== 刚体物理：cannon-es 重力、碰撞、玩家可推动的交通锥与油桶 ===== */
+    let physics = null;
+    const physicsProps = [];
+    if (CANNON) {
+      try {
+        const pWorld = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
+        pWorld.broadphase = new CANNON.SAPBroadphase(pWorld);
+        pWorld.allowSleep = false;
+        pWorld.defaultContactMaterial.friction = 0.55;
+        pWorld.defaultContactMaterial.restitution = 0.16;
+        const staticBox = (hx, hy, hz, x, y, z, rz = 0) => {
+          const b = new CANNON.Body({ mass: 0, shape: new CANNON.Box(new CANNON.Vec3(hx, hy, hz)) });
+          b.position.set(x, y, z);
+          if (rz) b.quaternion.setFromEuler(0, 0, rz);
+          pWorld.addBody(b);
+          return b;
+        };
+        // 坑外地面（与可见土方地面一致）
+        staticBox(35, 0.3, 13.5, 0, -0.3, -21.5);
+        staticBox(35, 0.3, 13.5, 0, -0.3, 21.5);
+        staticBox(11.5, 0.3, 8, 23.5, -0.3, 0);
+        staticBox(11.5, 0.3, 8, -23.5, -0.3, 0);
+        // 坑底、东侧坡道与坑底挡墙（坡道入口留空）
+        staticBox(8.5, 0.25, 6, 0, -4.45, 0);
+        staticBox(rampLen / 2, 0.16, 2.1, 7.25, -2.1, 4, rampAngle);
+        staticBox(0.2, 2.2, 6.5, -8.8, -2.0, 0);
+        staticBox(8.8, 2.2, 0.2, 0, -2.0, -6.3);
+        staticBox(8.8, 2.2, 0.2, 0, -2.0, 6.3);
+        staticBox(0.2, 2.2, 3.9, 8.8, -2.0, -2.1);
+
+        const coneOrange = new THREE.MeshPhysicalMaterial({ color: 0xf0621a, roughness: 0.46, metalness: 0.05, clearcoat: 0.25, clearcoatRoughness: 0.3 });
+        const coneWhite = new THREE.MeshStandardMaterial({ color: 0xf5f2e8, roughness: 0.38, metalness: 0.05 });
+        const coneBaseMat = new THREE.MeshStandardMaterial({ color: 0x2c3437, roughness: 0.82 });
+        const addProp = (mesh, x, y, z, half, mass) => {
+          mesh.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+          scene.add(mesh);
+          const body = new CANNON.Body({ mass, shape: new CANNON.Box(new CANNON.Vec3(...half)), linearDamping: 0.18, angularDamping: 0.32 });
+          body.position.set(x, y, z);
+          pWorld.addBody(body);
+          mesh.position.set(x, y, z);
+          physicsProps.push({ mesh, body, home: { x, y, z } });
+        };
+        const addCone = (x, z) => {
+          const g = new THREE.Group();
+          const base = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.055, 0.46), coneBaseMat); base.position.y = -0.27; g.add(base);
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.56, 18), coneOrange); cone.position.y = 0; g.add(cone);
+          const band = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.135, 0.125, 18), coneWhite); band.position.y = 0.04; g.add(band);
+          const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.175, 0.045, 18), coneWhite); stripe.position.y = -0.15; g.add(stripe);
+          addProp(g, x, -3.9, z, [0.23, 0.30, 0.23], 1.15);
+        };
+        [[0.7, 3.0], [1.5, 1.6], [-0.8, -2.8], [2.8, -1.4]].forEach(([x, z]) => addCone(x, z));
+        // 油桶
+        const barrel = new THREE.Group();
+        const drumMat = new THREE.MeshPhysicalMaterial({ color: 0x2c6b8a, roughness: 0.38, metalness: 0.55, clearcoat: 0.35, clearcoatRoughness: 0.3 });
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.7, 20), drumMat); barrel.add(drum);
+        [-0.24, 0, 0.24].forEach(y => {
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.295, 0.022, 8, 24), steelMat);
+          ring.rotation.x = Math.PI / 2; ring.position.y = y; barrel.add(ring);
+        });
+        addProp(barrel, 6.2, -3.84, 1.2, [0.30, 0.36, 0.30], 2.4);
+
+        const playerBody = new CANNON.Body({
+          mass: 0, type: CANNON.Body.KINEMATIC || 4, shape: new CANNON.Sphere(0.42)
+        });
+        playerBody.position.set(0, -60, 0);
+        pWorld.addBody(playerBody);
+        physics = { world: pWorld, playerBody };
+      } catch (physInitErr) {
+        console.warn('rigid body physics init failed, keep kinematic visuals', physInitErr);
+        physics = null;
+      }
+    }
 
     /* ===== 挖掘机 ===== */
     const excavator = new THREE.Group();
@@ -3616,6 +3783,11 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     worker2.position.set(10.2, 0, 9.2);
     worker2.userData.pick = 'worker2'; pickables.push(worker2);
     scene.add(worker2);
+    // 接触阴影绑定到已创建机械/人员
+    addContactShadow(excavator, 6.6, 4.0, 0.6, 0.3, 0);
+    addContactShadow(truck, 7.0, 3.4, 0.58, -0.2, 0);
+    addContactShadow(worker, 1.7, 1.7, 0.42);
+    addContactShadow(worker2, 1.6, 1.6, 0.38);
     /* ===== CC0 glTF 模型（Grab3D Cozy Vehicles Kit）优先替换程序化低模 ===== */
     // 模型源：Grab3D（CC0 1.0），excavator-light.glb 与 dump-truck.glb；
     // 构建后端完整程序时 tools/build_web.py 会把下面 URL 替换成本地 ./assets/models/*.glb。
@@ -3781,10 +3953,11 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     function applyQuality(){
       const p = currentPreset();
       applyRendererScale();
-      sun.shadow.mapSize.set(p.shadow, p.shadow);
+      const shadowSize = Math.min(p.shadow, renderer.capabilities.maxTextureSize || 2048);
+      sun.shadow.mapSize.set(shadowSize, shadowSize);
       if (sun.shadow.map) { try { sun.shadow.map.dispose(); } catch(e){} sun.shadow.map = null; }
       sun.shadow.needsUpdate = true;
-      [soilTex, wallTex, floorMat.map].filter(Boolean).forEach(t => {
+      [soilTex, wallTex, corrTex, concTex, soilN, soilR, wallN, wallR, corrN, corrR, concN, concR].filter(Boolean).forEach(t => {
         t.anisotropy = Math.min(p.aniso, renderer.capabilities.getMaxAnisotropy());
         t.needsUpdate = true;
       });
@@ -4123,9 +4296,12 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       fill.intensity = night ? 0.14 : 0.42;
       nightGroup.visible = night;
       nightGroup.children.forEach(c => { if (c.isPointLight) c.intensity = 18; });
+      currentNightFlag = night;
       const p = currentPreset();
+      const chosenEnv = night ? (envNightTex || envDayTex) : (envDayTex || envNightTex);
+      if (chosenEnv) setEnvironment(chosenEnv);
       renderer.toneMappingExposure = night ? 0.99 : p.exposure;
-      envMats.forEach(m => { m.envMapIntensity = night ? Math.max(0.14, p.env * 0.3) : p.env; });
+      envMats.forEach(m => { m.envMapIntensity = night ? Math.max(0.14, p.env * 0.34) : p.env; });
       const tag = document.getElementById('twinModeTag');
       if (tag) tag.textContent = night ? '夜间 · 现场照明' : '日间 · PBR 实景';
       updateQualityText();
@@ -4264,6 +4440,13 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     document.querySelectorAll('.tw-pad [data-world-toggle="fly"]').forEach(btn => btn.addEventListener('click', () => toggleWorldFly()));
     canvas.addEventListener('dblclick', () => { if (world.active && !world.locked) lockWorldPointer(); });
 
+    scene.traverse(o => {
+      if (!o.isMesh || !o.material) return;
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
+        if (m && (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial)) envMats.add(m);
+      });
+    });
+
     window.addEventListener('pit-state', e => syncUI(e.detail || {}));
     applyScenario(document.documentElement.dataset.scenario || 'mixed');
     night = document.documentElement.dataset.night === '1';
@@ -4359,6 +4542,18 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       // 塔吊缓慢回转与航空灯闪烁
       if (typeof craneSlew !== 'undefined') craneSlew.rotation.y = -0.62 + Math.sin(t * 0.075) * 0.16;
       if (typeof craneBeacon !== 'undefined') craneBeacon.material.color.setHex((Math.sin(t * 2.4) > 0.55) ? 0xff4d4f : 0x4a1515);
+      // 吊钩阻尼单摆（风载 + 塔吊回转激励）：小角度非线性恢复力 + 空气阻尼
+      if (typeof hookState !== 'undefined') {
+        const gAcc = 9.82, len = 5.6, damp = 0.55;
+        const windX = Math.sin(t * 1.55) * 0.075 + Math.sin(t * 0.63 + 1.1) * 0.04;
+        const windZ = Math.cos(t * 1.27) * 0.06 + Math.sin(t * 0.81) * 0.03;
+        hookState.vx += (-(gAcc / len) * Math.sin(hookState.ax) - damp * hookState.vx + windX * 0.22) * dt;
+        hookState.vz += (-(gAcc / len) * Math.sin(hookState.az) - damp * hookState.vz + windZ * 0.22) * dt;
+        hookState.ax = clamp(hookState.ax + hookState.vx * dt, -0.26, 0.26);
+        hookState.az = clamp(hookState.az + hookState.vz * dt, -0.26, 0.26);
+        hookPivot.rotation.z = hookState.ax;
+        hookPivot.rotation.x = hookState.az;
+      }
       // excavator boom animation (procedural fallback)
       boomPivot.rotation.z = 0.5 + Math.sin(t * 1.25) * 0.12;
       armPivot.rotation.z = -1.38 + Math.sin(t * 1.25 + 0.5) * 0.1;
@@ -4431,6 +4626,34 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       // puddle shimmer
       puddle.rotation.z = t * 0.05;
       puddle.scale.setScalar(1 + Math.sin(t * 0.9) * 0.015);
+
+      // 刚体物理世界：玩家胶囊推动交通锥/油桶，重力、碰撞、摩擦与翻倒
+      if (physics) {
+        const pb = physics.playerBody;
+        if (world.active) {
+          const ty = world.pos.y - 1.30;
+          if (pb.position.y < -40) {
+            pb.position.set(world.pos.x, ty, world.pos.z);
+            pb.velocity.set(0, 0, 0);
+          } else {
+            const invDt = 1 / Math.max(dt, 0.001);
+            pb.velocity.set((world.pos.x - pb.position.x) * invDt, (ty - pb.position.y) * invDt, (world.pos.z - pb.position.z) * invDt);
+            pb.position.set(world.pos.x, ty, world.pos.z);
+          }
+        } else {
+          pb.position.set(0, -60, 0); pb.velocity.set(0, 0, 0);
+        }
+        physics.world.step(1 / 60, Math.min(dt, 0.05), 4);
+        for (const pr of physicsProps) {
+          if (pr.body.position.y < -7 || Math.abs(pr.body.position.x) > 32 || Math.abs(pr.body.position.z) > 32) {
+            pr.body.position.set(pr.home.x, pr.home.y, pr.home.z);
+            pr.body.velocity.set(0, 0, 0); pr.body.angularVelocity.set(0, 0, 0);
+            pr.body.quaternion.set(0, 0, 0, 1);
+          }
+          pr.mesh.position.copy(pr.body.position);
+          pr.mesh.quaternion.copy(pr.body.quaternion);
+        }
+      }
 
       if (selected) selBox.setFromObject(selected);
       renderer.render(scene, camera);
