@@ -1,0 +1,48 @@
+{
+  "id": "deep_pit",
+  "name": "深基坑工程",
+  "category": "基坑 / 地下工程",
+  "engine": "deep_pit",
+  "description": "赛题 06 主场景：人员进入回转半径、机械交叉间距、坡道异常、监测异常融合（沿用专用 R1–R4 引擎）。",
+  "sensors": [
+    {
+      "kind": "axial_force",
+      "label": "支撑轴力",
+      "unit": "kN",
+      "warn": 3000,
+      "alarm": 3800,
+      "rate_warn_pct": 5
+    },
+    {
+      "kind": "groundwater",
+      "label": "地下水位",
+      "unit": "m",
+      "warn": 0.3,
+      "alarm": 0.5,
+      "rate_warn_abs": 0.3
+    },
+    {
+      "kind": "settlement",
+      "label": "地表沉降",
+      "unit": "mm",
+      "warn": 20,
+      "alarm": 35
+    },
+    {
+      "kind": "anchor_force",
+      "label": "锚索拉力",
+      "unit": "kN",
+      "warn": 4000,
+      "alarm": 5000,
+      "rate_warn_pct": 5
+    }
+  ],
+  "video_labels": [
+    "person",
+    "worker",
+    "excavator",
+    "machinery",
+    "truck",
+    "vehicle"
+  ]
+}

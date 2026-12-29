@@ -1,0 +1,72 @@
+{
+  "id": "tunnel",
+  "name": "隧道 / 地铁工程",
+  "category": "隧道与地下空间",
+  "engine": "generic",
+  "description": "隧道拱顶沉降、净空收敛、地下水位、有害气体与烟雾/明火识别。",
+  "sensors": [
+    {
+      "kind": "crown_settlement",
+      "label": "拱顶沉降",
+      "unit": "mm",
+      "warn": 15,
+      "alarm": 30,
+      "rate_warn_abs": 2
+    },
+    {
+      "kind": "convergence",
+      "label": "净空收敛",
+      "unit": "mm",
+      "warn": 10,
+      "alarm": 20,
+      "rate_warn_abs": 2
+    },
+    {
+      "kind": "groundwater_level",
+      "label": "地下水位变化",
+      "unit": "m",
+      "warn": 0.3,
+      "alarm": 0.5
+    },
+    {
+      "kind": "gas_concentration",
+      "label": "有害气体浓度",
+      "unit": "%",
+      "warn": 0.5,
+      "alarm": 1.0
+    }
+  ],
+  "video_rules": [
+    {
+      "id": "tunnel_smoke",
+      "title": "隧道内烟雾/明火识别",
+      "detect_labels": [
+        "smoke",
+        "fire"
+      ],
+      "min_count": 1,
+      "severity": "high",
+      "suggestion": "立即停止施工、切断非必要电源并启动应急疏散与通风。"
+    },
+    {
+      "id": "tunnel_unhelmet",
+      "title": "隧道作业未佩戴安全帽",
+      "detect_labels": [
+        "no_helmet"
+      ],
+      "min_count": 1,
+      "severity": "medium",
+      "suggestion": "立即提醒作业人员佩戴安全帽。"
+    },
+    {
+      "id": "tunnel_unvest",
+      "title": "隧道作业未穿反光衣",
+      "detect_labels": [
+        "no_vest"
+      ],
+      "min_count": 1,
+      "severity": "medium",
+      "suggestion": "督促作业人员穿戴反光背心。"
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "id": "scaffold",
+  "name": "脚手架工程",
+  "category": "脚手架 / 作业架体",
+  "engine": "generic",
+  "description": "脚手架立杆沉降、架体倾斜、水平位移、荷载与防护缺失监测。",
+  "sensors": [
+    {
+      "kind": "vertical_settlement",
+      "label": "架体沉降",
+      "unit": "mm",
+      "warn": 8,
+      "alarm": 15,
+      "rate_warn_abs": 2
+    },
+    {
+      "kind": "horizontal_displacement",
+      "label": "架体水平位移",
+      "unit": "mm",
+      "warn": 10,
+      "alarm": 20
+    },
+    {
+      "kind": "tilt",
+      "label": "架体倾斜",
+      "unit": "deg",
+      "warn": 0.5,
+      "alarm": 1.0
+    },
+    {
+      "kind": "load_ratio",
+      "label": "架体荷载比",
+      "unit": "",
+      "warn": 0.8,
+      "alarm": 1.0
+    }
+  ],
+  "video_rules": [
+    {
+      "id": "scaffold_unhelmet",
+      "title": "脚手架作业未佩戴安全帽",
+      "detect_labels": [
+        "no_helmet"
+      ],
+      "min_count": 1,
+      "severity": "medium",
+      "suggestion": "立即提醒作业人员佩戴安全帽。"
+    },
+    {
+      "id": "scaffold_unvest",
+      "title": "脚手架作业未穿反光衣",
+      "detect_labels": [
+        "no_vest"
+      ],
+      "min_count": 1,
+      "severity": "low",
+      "suggestion": "提醒作业人员穿戴反光背心。"
+    },
+    {
+      "id": "scaffold_guardrail",
+      "title": "脚手架临边防护缺失",
+      "detect_labels": [
+        "guardrail_missing",
+        "edge_open"
+      ],
+      "min_count": 1,
+      "severity": "high",
+      "suggestion": "立即停止该层作业并补齐防护栏杆、挡脚板与安全网。"
+    }
+  ]
+}

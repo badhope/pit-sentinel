@@ -1,0 +1,6 @@
+Line Worker With Torque Tool (Car Factory Production Line)
+Source: https://3dassets.dev/assets/car-factory-production-line-line-worker-with-torque-to-4150bc18
+Direct model: https://cdn.3dassets.dev/assets/27861/v1/model.glb
+License: CC0 1.0 Universal (public domain)
+Dimensions: 0.75 x 1.925 x 0.794 m, +Y up, +Z front, origin at ground
+Triangles: 2,100; 6 meshes; static posed figure; no rig/animation

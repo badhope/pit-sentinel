@@ -1,0 +1,74 @@
+{
+  "id": "general_site",
+  "name": "通用工地安全",
+  "category": "房建市政通用",
+  "engine": "generic",
+  "description": "扬尘噪声、明火烟雾、安全帽反光衣、临边洞口防护等通用工地安全监测。",
+  "sensors": [
+    {
+      "kind": "dust_pm10",
+      "label": "PM10 扬尘",
+      "unit": "μg/m³",
+      "warn": 80,
+      "alarm": 150
+    },
+    {
+      "kind": "noise_db",
+      "label": "施工噪声",
+      "unit": "dB",
+      "warn": 80,
+      "alarm": 95
+    },
+    {
+      "kind": "wind_speed",
+      "label": "现场风速",
+      "unit": "m/s",
+      "warn": 12,
+      "alarm": 20
+    }
+  ],
+  "video_rules": [
+    {
+      "id": "site_fire",
+      "title": "现场明火/烟雾",
+      "detect_labels": [
+        "fire",
+        "smoke"
+      ],
+      "min_count": 1,
+      "severity": "high",
+      "suggestion": "立即核查火源并启动消防应急流程。"
+    },
+    {
+      "id": "site_unhelmet",
+      "title": "人员未佩戴安全帽",
+      "detect_labels": [
+        "no_helmet"
+      ],
+      "min_count": 1,
+      "severity": "medium",
+      "suggestion": "提醒进入现场人员佩戴安全帽。"
+    },
+    {
+      "id": "site_unvest",
+      "title": "人员未穿反光衣",
+      "detect_labels": [
+        "no_vest"
+      ],
+      "min_count": 1,
+      "severity": "low",
+      "suggestion": "提醒现场人员穿戴反光背心。"
+    },
+    {
+      "id": "site_cover",
+      "title": "洞口盖板缺失/临边开口",
+      "detect_labels": [
+        "cover_missing",
+        "edge_open"
+      ],
+      "min_count": 1,
+      "severity": "high",
+      "suggestion": "立即封闭洞口并设置警示标识。"
+    }
+  ]
+}

@@ -1,0 +1,3081 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>基坑哨兵 · 深基坑施工现场安全智能检测</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e8590c'/%3E%3Cpath d='M4 21.5 16 5l12 16.5' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M8.5 21.5h15M11 25.5h10' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='14' r='2.2' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;600;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+:root{
+  --paper:#f2f0ea; --panel:#fffdf9; --panel-2:#f8f5ee; --ink:#172126; --muted:#5f6e70;
+  --line:#d9dfda; --soft:#eef1ec; --orange:#e8590c; --orange-2:#ff922b; --red:#c92a2a;
+  --red-soft:#fff1ef; --amber:#b45309; --amber-soft:#fff7e8; --green:#2b8a3e; --green-soft:#eef8f0;
+  --blue:#1c7ed6; --blue-soft:#edf6ff; --side:#132226; --side-2:#1c3237;
+  --shadow:0 14px 38px rgba(27,38,35,.07);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:
+  radial-gradient(circle at 88% 8%, rgba(232,89,12,.08), transparent 28%),
+  radial-gradient(circle at 12% 92%, rgba(28,126,214,.06), transparent 26%), var(--paper);
+  color:var(--ink);font-family:"Noto Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;}
+button{font:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+a{color:inherit}
+.app{display:grid;grid-template-columns:228px minmax(0,1fr);min-height:100vh}
+.sidebar{position:sticky;top:0;height:100vh;padding:24px 16px 18px;background:var(--side);color:#edf4f1;display:flex;flex-direction:column;gap:22px;overflow:auto;z-index:5}
+.brand{display:flex;gap:12px;align-items:center;padding:0 8px}
+.brand-mark{width:42px;height:42px;flex:0 0 42px;border-radius:13px;background:var(--orange);display:grid;place-items:center;box-shadow:0 6px 18px rgba(232,89,12,.3)}
+.brand-mark svg{width:28px;height:28px}
+.brand-name{font-weight:900;letter-spacing:.08em;font-size:18px;line-height:1.1}
+.brand-sub{font-size:10px;color:#98b0b1;letter-spacing:.14em;margin-top:4px;font-family:"IBM Plex Mono",monospace}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:0;border-radius:10px;background:transparent;color:#b9cbca;text-align:left;font-size:13px;font-weight:500;transition:.2s}
+.nav button .ico{width:18px;text-align:center;font-family:"IBM Plex Mono",monospace;font-size:12px;color:#77999a}
+.nav button:hover{background:rgba(255,255,255,.06);color:#f4fbf8}
+.nav button.active{background:linear-gradient(90deg,rgba(232,89,12,.22),rgba(232,89,12,.06));color:#fff;box-shadow:inset 3px 0 0 var(--orange)}
+.nav button.active .ico{color:var(--orange-2)}
+.side-note{margin-top:auto;border:1px solid rgba(255,255,255,.11);border-radius:12px;padding:12px;background:rgba(255,255,255,.035)}
+.demo-pill{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-family:"IBM Plex Mono",monospace;letter-spacing:.08em;color:#ffc078}
+.demo-pill i{width:6px;height:6px;border-radius:50%;background:var(--orange-2);box-shadow:0 0 0 4px rgba(255,146,43,.15);animation:pulse 1.6s infinite}
+.side-note p{margin:8px 0 0;font-size:11px;line-height:1.65;color:#92aaab}
+.seq{margin-top:8px;font-size:10px;color:#6e9192;font-family:"IBM Plex Mono",monospace}
+.main{min-width:0}
+.topbar{height:64px;padding:0 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid rgba(23,33,38,.08);background:rgba(242,240,234,.78);backdrop-filter:blur(12px);position:sticky;top:0;z-index:4}
+.crumb{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--muted)}
+.crumb b{color:var(--ink);font-weight:600}
+.crumb .dot{width:4px;height:4px;border-radius:50%;background:#aeb9b5}
+.top-right{display:flex;align-items:center;gap:10px}
+.clock{font-family:"IBM Plex Mono",monospace;font-size:12px;color:#516064;background:rgba(255,255,255,.62);border:1px solid var(--line);padding:8px 11px;border-radius:9px;white-space:nowrap}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px 12px;border-radius:9px;font-size:12px;font-weight:600;transition:.18s;white-space:nowrap}
+.btn:hover{border-color:#b7c4bf;transform:translateY(-1px);box-shadow:0 4px 12px rgba(23,33,38,.07)}
+.btn.primary{border-color:var(--orange);background:var(--orange);color:white}
+.btn.primary:hover{background:#cf4e07}
+.btn.dark{border-color:#29454a;background:#173035;color:#e5f0ed}
+.btn.ghost{background:transparent}
+.btn.sm{padding:5px 9px;font-size:11px;border-radius:7px}
+.btn.danger{border-color:#e7b4ae;color:var(--red);background:var(--red-soft)}
+.content{padding:22px 28px 54px;max-width:1600px;width:100%;margin:0 auto}
+.view{display:none;animation:fade .35s ease}
+.view.active{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,146,43,.3)}50%{box-shadow:0 0 0 6px rgba(255,146,43,0)}}
+.view-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin:2px 0 20px}
+.eyebrow{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--orange);font-weight:600;margin-bottom:5px}
+.view-head h1{margin:0;font-size:clamp(25px,2.4vw,38px);letter-spacing:-.04em;line-height:1.1;font-weight:900}
+.view-head p{margin:8px 0 0;color:var(--muted);font-size:13px;max-width:700px;line-height:1.65}
+.head-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.stat{position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px 13px;box-shadow:0 6px 20px rgba(23,33,38,.04)}
+.stat::after{content:"";position:absolute;right:-16px;bottom:-28px;width:92px;height:92px;border-radius:50%;background:var(--soft);z-index:0}
+.stat span,.stat small{position:relative;z-index:1}
+.stat span{display:block;color:var(--muted);font-size:11px;letter-spacing:.04em}
+.stat strong{display:block;font-size:27px;line-height:1.15;margin-top:3px;font-weight:900;letter-spacing:-.03em;position:relative;z-index:1}
+.stat strong em{font-style:normal;font-size:12px;font-weight:500;color:var(--muted);letter-spacing:0;margin-left:3px}
+.stat small{display:block;margin-top:2px;color:var(--muted);font-size:11px}
+.stat.hot strong{color:var(--red)}
+.stat.warm strong{color:var(--orange)}
+.overview-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(340px,.8fr);gap:16px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:15px 18px 12px}
+.panel-head h2,.panel-head h3{margin:0;font-size:14px;font-weight:700;letter-spacing:-.01em}
+.panel-head .sub{color:var(--muted);font-size:11px;font-weight:400;margin-left:8px}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:600;border-radius:999px;padding:5px 9px;background:var(--soft);color:#516064;white-space:nowrap}
+.tag.red{background:var(--red-soft);color:var(--red)}
+.tag.orange{background:#fff2e3;color:var(--orange)}
+.tag.green{background:var(--green-soft);color:var(--green)}
+.tag.blue{background:var(--blue-soft);color:var(--blue)}
+.video-frame{position:relative;margin:0 16px;border-radius:12px;overflow:hidden;background:#0f1b1f;aspect-ratio:16/9;border:1px solid #263b3d}
+.video-frame canvas{display:block;width:100%;height:100%}
+.video-hud{position:absolute;left:14px;top:12px;display:flex;gap:8px;align-items:center;pointer-events:none}
+.hud-pill{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.04em;color:#f3fbf8;background:rgba(9,18,21,.64);border:1px solid rgba(255,255,255,.16);border-radius:6px;padding:5px 7px}
+.hud-pill.live::before{content:"";display:inline-block;width:6px;height:6px;background:#ff6b6b;border-radius:50%;margin-right:6px;box-shadow:0 0 0 4px rgba(255,107,107,.16)}
+.video-hud-right{position:absolute;right:14px;top:12px;pointer-events:none}
+.cam-tabs{display:flex;gap:8px;padding:12px 16px 0;flex-wrap:wrap}
+.cam-tab{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 10px;text-align:left;min-width:158px;transition:.18s}
+.cam-tab:hover{border-color:#b6c3bf}
+.cam-tab.active{border-color:var(--orange);box-shadow:0 0 0 2px rgba(232,89,12,.1)}
+.cam-tab b{display:block;font-size:11px;font-weight:700}
+.cam-tab span{display:block;font-size:10px;color:var(--muted);margin-top:2px;font-family:"IBM Plex Mono",monospace}
+.trigger-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px 15px}
+.trigger-label{font-size:11px;color:var(--muted);margin-right:2px}
+.trigger{border:1px solid #e3d8ca;background:#fffaf4;color:#6b3b17;border-radius:999px;padding:7px 11px;font-size:11px;font-weight:600;transition:.18s}
+.trigger:hover{border-color:var(--orange);background:#fff3e5;transform:translateY(-1px)}
+.trigger.active{border-color:var(--orange);background:#fff3e5;color:var(--orange);box-shadow:0 0 0 2px rgba(232,89,12,.08)}
+.risk-panel{padding-bottom:16px}
+.risk-top{display:flex;align-items:center;gap:16px;padding:0 18px 12px}
+.ring-wrap{position:relative;width:126px;height:126px;flex:0 0 126px}
+.ring-wrap svg{width:126px;height:126px;transform:rotate(-90deg)}
+.ring-bg{fill:none;stroke:#edf0ea;stroke-width:10}
+.ring-fg{fill:none;stroke:var(--orange);stroke-width:10;stroke-linecap:round;transition:stroke-dashoffset .5s ease, stroke .3s ease}
+.ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring-center strong{font-family:"IBM Plex Mono",monospace;font-size:31px;line-height:1;letter-spacing:-.07em}
+.ring-center span{font-size:10px;color:var(--muted);margin-top:5px}
+.risk-copy h3{margin:0 0 4px;font-size:18px;letter-spacing:-.03em}
+.risk-copy p{margin:0;font-size:11px;line-height:1.65;color:var(--muted)}
+.risk-strip{display:flex;gap:8px;flex-wrap:wrap;padding:0 18px 12px}
+.risk-item{border:1px solid var(--line);background:var(--panel-2);border-radius:9px;padding:9px 10px;flex:1;min-width:90px}
+.risk-item span{display:block;font-size:10px;color:var(--muted)}
+.risk-item b{display:block;font-size:12px;margin-top:3px}
+.suggestion{margin:0 18px 12px;padding:13px 14px;border-radius:11px;background:linear-gradient(135deg,#fff4e8,#fffaf3);border:1px solid #f2d7b8}
+.suggestion .k{display:flex;align-items:center;gap:6px;font-size:10px;letter-spacing:.08em;color:var(--orange);font-weight:700;font-family:"IBM Plex Mono",monospace}
+.suggestion p{margin:7px 0 0;font-size:12px;line-height:1.7;color:#4c3828}
+.risk-foot{display:flex;gap:8px;padding:0 18px;align-items:center;justify-content:space-between}
+.risk-foot small{font-size:10px;color:var(--muted)}
+.grid-2{display:grid;grid-template-columns:1fr 1.1fr;gap:16px;margin-top:16px}
+.spark-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0 16px 16px}
+.spark-card{border:1px solid var(--line);border-radius:11px;padding:10px 10px 8px;background:#fff}
+.spark-card .sc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
+.spark-card b{font-size:11px;font-weight:600;line-height:1.4}
+.spark-card .sc-val{font-family:"IBM Plex Mono",monospace;font-size:15px;font-weight:600;margin-top:4px}
+.spark-card .sc-val small{font-size:10px;color:var(--muted);font-weight:400}
+.spark-card .sc-delta{font-size:10px;color:var(--muted);margin-top:2px}
+.spark-card .spark-chart{display:block;width:100%;height:64px;margin-top:8px}
+.alert-list{padding:0 14px 14px;display:flex;flex-direction:column;gap:8px}
+.alert-card{border:1px solid var(--line);border-left:3px solid #aeb9b5;border-radius:10px;padding:10px 11px;background:#fff;transition:.18s}
+.alert-card.high{border-left-color:var(--red)}
+.alert-card.medium{border-left-color:var(--orange-2)}
+.alert-card.low{border-left-color:var(--blue)}
+.alert-card.closed{opacity:.62}
+.alert-top{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.alert-top strong{font-size:12px;line-height:1.4;flex:1;min-width:150px}
+.level{font-size:9px;letter-spacing:.03em;padding:3px 6px;border-radius:5px;font-weight:700;white-space:nowrap}
+.level.high{background:var(--red-soft);color:var(--red)}
+.level.medium{background:#fff2e3;color:var(--orange)}
+.level.low{background:var(--blue-soft);color:var(--blue)}
+.alert-time{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--muted)}
+.alert-meta{font-size:10px;color:var(--muted);margin-top:4px;font-family:"IBM Plex Mono",monospace}
+.alert-detail{font-size:11px;line-height:1.6;color:#435356;margin:6px 0 0}
+.alert-detail.suggestion-line{color:var(--muted);margin-top:4px}
+.scroll-hint{display:none;padding:0 16px 8px;font-size:10px;color:var(--muted);text-align:right}
+.alert-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.status{font-size:10px;color:var(--muted);font-weight:600}
+.status.ok{color:var(--green)}
+.status.warn{color:var(--orange)}
+.status.danger{color:var(--red)}
+.empty{padding:20px 16px;color:var(--muted);font-size:12px;text-align:center}
+.table-wrap{overflow:auto;padding:0 16px 16px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{font-size:10px;letter-spacing:.05em;color:var(--muted);text-align:left;font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:11px 10px;border-bottom:1px solid #edf0ea;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+.mono{font-family:"IBM Plex Mono",monospace}
+.num{font-family:"IBM Plex Mono",monospace;font-weight:600}
+.badge{display:inline-flex;align-items:center;border-radius:999px;padding:4px 8px;font-size:10px;font-weight:600;white-space:nowrap}
+.badge.ok{background:var(--green-soft);color:var(--green)}
+.badge.warn{background:#fff2e3;color:var(--amber)}
+.badge.danger{background:var(--red-soft);color:var(--red)}
+.badge.blue{background:var(--blue-soft);color:var(--blue)}
+.cam-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.cam-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
+.cam-card .cam-shot{aspect-ratio:16/9;background:#101c20;position:relative}
+.cam-card .cam-shot canvas{width:100%;height:100%;display:block}
+.cam-card .cam-info{padding:12px 13px 13px}
+.cam-card h3{margin:0;font-size:12px}
+.cam-card p{margin:5px 0 0;font-size:11px;line-height:1.65;color:var(--muted)}
+.cam-chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.cam-chip{font-size:10px;padding:4px 7px;border-radius:5px;background:var(--soft);color:#516064;font-family:"IBM Plex Mono",monospace}
+.cam-chip.hot{background:var(--red-soft);color:var(--red)}
+.sensor-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.sensor-card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:13px 14px}
+.sensor-card .s-label{font-size:11px;color:var(--muted)}
+.sensor-card .s-value{font-family:"IBM Plex Mono",monospace;font-size:23px;font-weight:600;letter-spacing:-.04em;margin-top:4px}
+.sensor-card .s-value small{font-size:10px;font-weight:400;color:var(--muted);letter-spacing:0;margin-left:3px}
+.sensor-card .s-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;font-size:10px;color:var(--muted)}
+.sensor-card .spark-chart{display:block;width:100%;height:76px;margin-top:8px}
+.architecture{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:0 16px 16px}
+.arch-step{border:1px solid var(--line);border-radius:11px;padding:12px 11px;background:#fff;position:relative;min-height:140px}
+.arch-step::after{content:"→";position:absolute;right:-12px;top:42%;color:#aeb9b5;font-size:15px;z-index:1}
+.arch-step:last-child::after{display:none}
+.arch-step .n{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--orange);font-weight:600}
+.arch-step h4{margin:6px 0 5px;font-size:12px}
+.arch-step p{margin:0;font-size:10px;line-height:1.65;color:var(--muted)}
+.rule-list{padding:0 16px 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.rule{border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff;display:flex;gap:10px;align-items:flex-start}
+.rule .rn{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--orange);font-weight:600;flex:0 0 22px}
+.rule b{font-size:11px;display:block}
+.rule p{margin:4px 0 0;font-size:10px;line-height:1.65;color:var(--muted)}
+.note-box{margin:0 16px 18px;padding:14px 15px;border-radius:11px;background:#f8f5ee;border:1px solid var(--line);font-size:11px;line-height:1.8;color:#4e5f61}
+.note-box b{color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);opacity:0;pointer-events:none;background:#132226;color:#f4fbf8;border:1px solid #2f4e53;border-radius:10px;padding:10px 14px;font-size:12px;box-shadow:0 16px 40px rgba(0,0,0,.18);transition:.25s;z-index:20}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.dual-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.twin-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(290px,.68fr);gap:16px;align-items:start}
+.twin-stage-panel .panel-head{padding-bottom:10px}
+.twin-stage{position:relative;margin:0 16px;aspect-ratio:16/10;min-height:420px;border-radius:14px;overflow:hidden;background:#0f1c20;border:1px solid #263b3d}
+.twin-stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.twin-stage canvas:active{cursor:grabbing}
+.twin-overlay{position:absolute;left:14px;right:14px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;pointer-events:none}
+.twin-overlay.top{top:12px}
+.twin-overlay.bottom{bottom:10px;font-family:"IBM Plex Mono",monospace;font-size:10px;color:rgba(240,248,245,.82);text-shadow:0 1px 4px rgba(0,0,0,.5)}
+.twin-fallback{position:absolute;inset:0;z-index:1;display:grid;place-items:center;text-align:center;padding:22px;color:#dce9e5;font-size:12px;line-height:1.7;background:linear-gradient(160deg,#172b30,#0d1a1e 65%)}
+.twin-stage.loaded .twin-fallback{display:none}
+.twin-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px 15px}
+.twin-presets{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:0 16px 14px;border-top:1px dashed var(--line);padding-top:12px}
+.twin-preset{border:1px solid #d7e2df;background:#f7fbfa;color:#315f59;border-radius:999px;padding:6px 11px;font-size:11px;font-weight:600;transition:.18s}
+.twin-preset:hover{border-color:#0f766e;background:#eaf6f3}
+.twin-preset.active{background:#0f6b63;border-color:#0f6b63;color:#fff}
+.pick-body{padding:0 16px 14px;font-size:11px;line-height:1.6}
+.pick-empty{margin:0;color:var(--muted);font-size:11px;line-height:1.75}
+.pick-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 7px;font-size:13px}
+.pick-name b{font-weight:700}
+.pick-row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px dashed var(--line)}
+.pick-row span{color:var(--muted);flex:0 0 62px}
+.pick-row b{font-weight:600;text-align:right}
+.pick-tip{margin:8px 0 0;padding:8px 9px;border-radius:8px;background:var(--soft);color:#5b6668;font-size:10px;line-height:1.65}
+.twin-note{margin-left:auto;color:var(--muted);font-size:10px;line-height:1.65;max-width:48%;text-align:right}
+.twin-side{display:flex;flex-direction:column;gap:16px}
+.layer-list{padding:0 16px 14px;display:flex;flex-direction:column;gap:9px}
+.layer-item{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px 11px;background:#fff}
+.layer-item .dot{width:8px;height:8px;border-radius:50%;flex:0 0 8px;margin-top:4px;background:var(--orange)}
+.layer-item .dot.blue{background:var(--blue)}.layer-item .dot.red{background:var(--red)}.layer-item .dot.green{background:var(--green)}
+.layer-item b{display:block;font-size:11px;line-height:1.4}
+.layer-item p{margin:3px 0 0;color:var(--muted);font-size:10px;line-height:1.65}
+.twin-kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 16px 16px}
+.twin-kpi{border:1px solid var(--line);border-radius:10px;padding:9px 10px;background:var(--panel-2)}
+.twin-kpi span{display:block;color:var(--muted);font-size:10px}
+.twin-kpi b{display:block;margin-top:3px;font-size:12px;line-height:1.4}
+@media (max-width:1120px){.twin-layout{grid-template-columns:1fr}}
+@media (max-width:760px){.twin-stage{aspect-ratio:4/3;min-height:280px;margin:0 12px}.twin-controls{padding:12px 12px 14px}.twin-note{max-width:100%;margin-left:0;text-align:left}.twin-side{gap:12px}.twin-kpis{grid-template-columns:1fr 1fr}.twin-presets{padding:12px 12px 12px}.pick-body{padding:0 12px 12px}}
+@media (max-width:500px){
+  .twin-overlay.top{left:10px;right:10px;top:10px;flex-direction:column;align-items:flex-start;gap:4px}
+  .twin-overlay.bottom{left:10px;right:10px;bottom:8px;flex-direction:column;align-items:flex-start;gap:2px;font-size:9px}
+  .twin-overlay .hud-pill{font-size:9px;padding:4px 6px}
+}
+.footer-note{margin-top:18px;font-size:10px;color:#95a19e;line-height:1.7}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+.mobile-note{display:none}
+@media (max-width:1120px){
+  .overview-grid{grid-template-columns:1fr}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sensor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cam-grid{grid-template-columns:1fr}
+  .architecture{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .arch-step::after{display:none}
+}
+@media (max-width:760px){
+  .app{display:block}
+  .sidebar{position:relative;height:auto;padding:14px 14px 12px;gap:12px}
+  .brand-sub,.side-note{display:none}
+  .nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;overflow:visible;padding-bottom:0}
+  .nav button{display:flex;align-items:center;justify-content:center;width:100%;min-height:40px;white-space:normal;padding:8px 2px;font-size:10px;line-height:1.15;text-align:center;border-radius:8px;box-shadow:none}
+  .nav button .ico{display:none}
+  .nav button.active{box-shadow:inset 0 -2px 0 var(--orange)}
+  .topbar{height:auto;min-height:0;padding:9px 14px;align-items:center;gap:8px;flex-wrap:nowrap}
+  .crumb{flex:1;min-width:0;display:block;font-size:11px;overflow:hidden;white-space:nowrap}
+  .crumb span:not(b){display:none}
+  .crumb b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .top-right{flex-wrap:nowrap;justify-content:flex-end;flex:0 0 auto;gap:6px}
+  .clock{display:none}
+  .content{padding:16px 14px 40px}
+  .view-head{align-items:flex-start;flex-direction:column}
+  .head-actions{justify-content:flex-start}
+  .grid-2{grid-template-columns:1fr}
+  .spark-grid{grid-template-columns:1fr}
+  .rule-list{grid-template-columns:1fr}
+  .stats{grid-template-columns:1fr 1fr}
+  .risk-top{flex-direction:column;align-items:flex-start}
+  .risk-foot{flex-wrap:wrap;gap:10px}
+  .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .table-wrap table{min-width:700px}
+  .scroll-hint{display:block}
+  .mobile-note{display:block}
+  .panel-head h2 .sub{display:block;margin:4px 0 0}
+  .panel-head h2 .sub:empty{display:none}
+  .btn{padding:9px 12px;min-height:40px}
+  .btn.sm{padding:8px 11px;min-height:36px;font-size:11px}
+  .trigger{padding:9px 12px}
+  .cam-tab{padding:10px 11px}
+}
+@media (max-width:500px){
+  .eyebrow-extra{display:none}
+  .eyebrow{letter-spacing:.07em}
+  #timeHud{display:none}
+  .video-hud-right{display:none}
+  .video-hud{left:10px;top:10px}
+  .hud-pill{font-size:9px;padding:4px 6px}
+  .view-head h1{font-size:23px}
+}
+
+/* ===== Agent 安全助手抽屉 ===== */
+.agent-fab{position:fixed;right:18px;bottom:22px;z-index:70;border:0;border-radius:999px;padding:11px 16px;background:linear-gradient(135deg,#e8590c,#ff922b);color:#fff;font:600 12px/1.2 "Noto Sans SC",sans-serif;letter-spacing:.02em;box-shadow:0 10px 26px rgba(232,89,12,.35);cursor:pointer;display:flex;align-items:center;gap:7px;transition:.18s}
+.agent-fab:hover{transform:translateY(-1px);box-shadow:0 14px 30px rgba(232,89,12,.42)}
+.agent-drawer{position:fixed;right:0;top:0;bottom:0;width:min(420px,100vw);z-index:80;background:#fbf7f0;border-left:1px solid #e6d8c8;box-shadow:-18px 0 50px rgba(23,33,38,.18);transform:translateX(102%);transition:transform .24s ease;display:flex;flex-direction:column;color:#172126}
+.agent-drawer.open{transform:translateX(0)}
+.agent-head{padding:15px 16px 12px;background:linear-gradient(135deg,#1f2e33,#2d4145);color:#f4fbf8;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.agent-head h3{margin:0;font-size:15px;letter-spacing:.02em}
+.agent-head p{margin:4px 0 0;font-size:10px;color:#b9cbca;line-height:1.5}
+.agent-head .agent-close{background:rgba(255,255,255,.1);border:0;color:#fff;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:15px;line-height:1}
+.agent-status-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:9px 14px;border-bottom:1px solid #eadfce;background:#fffaf2}
+.agent-badge{font-size:10px;padding:3px 8px;border-radius:999px;background:#eef2ef;color:#516361;border:1px solid #dce4df;font-family:"IBM Plex Mono",monospace}
+.agent-badge.green{background:#e6f4ea;color:#1f6b3b;border-color:#bfe3ca}
+.agent-badge.orange{background:#fff0e2;color:#b34a08;border-color:#f5cda8}
+.agent-badge.red{background:#fdebec;color:#b22a2a;border-color:#f3c0c0}
+.agent-body{flex:1;overflow-y:auto;padding:12px 14px 20px;display:flex;flex-direction:column;gap:10px}
+.agent-empty{font-size:11px;color:#6a7875;line-height:1.7;border:1px dashed #d9cbb8;border-radius:12px;padding:12px;background:#fffdf9}
+.agent-quick{display:flex;flex-wrap:wrap;gap:6px}
+.agent-quick button{border:1px solid #e3d4c1;background:#fff;color:#3c4b4d;border-radius:999px;padding:6px 10px;font-size:10px;cursor:pointer}
+.agent-quick button:hover{border-color:#e8590c;color:#b34a08}
+.agent-task-card{border:1px solid #e6d8c8;border-radius:12px;background:#fff;overflow:hidden}
+.agent-task-head{padding:9px 11px;background:#f7efe2;display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:10px;color:#5c6b68;font-family:"IBM Plex Mono",monospace}
+.agent-task-head b{font-family:"Noto Sans SC",sans-serif;font-size:12px;color:#172126}
+.agent-events{padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.agent-event{border:1px solid #eee3d3;border-radius:9px;padding:7px 8px;font-size:11px;line-height:1.55;background:#fffdf9}
+.agent-event .agent-ev-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px}
+.agent-event .agent-ev-type{font-family:"IBM Plex Mono",monospace;font-size:9px;text-transform:uppercase;color:#697875}
+.agent-event .agent-ev-status{font-family:"IBM Plex Mono",monospace;font-size:9px;padding:1px 5px;border-radius:5px;background:#eef2ef;color:#516361}
+.agent-event .agent-ev-status.done{background:#e6f4ea;color:#1f6b3b}
+.agent-event .agent-ev-status.error,.agent-event .agent-ev-status.denied{background:#fdebec;color:#b22a2a}
+.agent-event .agent-ev-status.waiting{background:#fff0e2;color:#b34a08}
+.agent-event pre{white-space:pre-wrap;word-break:break-word;margin:4px 0 0;font:10px/1.55 "IBM Plex Mono",monospace;color:#4b5a5c;max-height:150px;overflow:auto}
+.agent-event .agent-approval-actions{display:flex;gap:7px;margin-top:7px}
+.agent-event .agent-approval-actions button{border:0;border-radius:7px;padding:6px 11px;font-size:10px;cursor:pointer}
+.agent-event .agent-approval-actions .allow{background:#1f6b3b;color:#fff}
+.agent-event .agent-approval-actions .deny{background:#efe4d3;color:#4d3b2a}
+.agent-answer{border:1px solid #d9e7dc;border-radius:12px;background:#f6fbf7;padding:10px 11px;font-size:12px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+.agent-live{font-size:11px;line-height:1.7;color:#455557;white-space:pre-wrap;border-left:2px solid #e8590c;padding-left:8px}
+.agent-input-wrap{border-top:1px solid #eadfce;background:#fffaf2;padding:10px 12px 12px}
+.agent-input-wrap textarea{width:100%;resize:vertical;min-height:54px;max-height:130px;border:1px solid #dccdbb;border-radius:10px;padding:8px 10px;font:12px/1.5 "Noto Sans SC",sans-serif;background:#fff;color:#172126;box-sizing:border-box}
+.agent-input-wrap textarea:focus{outline:2px solid rgba(232,89,12,.35);border-color:#e8590c}
+.agent-input-row{display:flex;align-items:center;gap:8px;margin-top:7px}
+.agent-input-row select{border:1px solid #dccdbb;border-radius:8px;background:#fff;color:#415052;padding:7px 8px;font-size:10px;min-width:86px}
+.agent-input-row .agent-send{flex:1;border:0;border-radius:8px;padding:9px 12px;background:#1f2e33;color:#fff;font-size:11px;font-weight:600;cursor:pointer}
+.agent-input-row .agent-send:disabled{opacity:.55;cursor:wait}
+@media (max-width:760px){.agent-fab{right:12px;bottom:14px;padding:10px 13px;font-size:11px}.agent-drawer{width:100vw}.agent-head{padding:13px 14px 11px}}
+
+/* ===== 多工程场景域切换 ===== */
+.domain-bar{display:flex;align-items:center;gap:10px;margin:0 0 14px;padding:9px 11px;border:1px solid #e6d8c8;border-radius:12px;background:#fffdf8;overflow:hidden}
+.domain-bar .domain-label{flex:0 0 auto;font-size:10px;letter-spacing:.08em;color:#6a7875;font-family:"IBM Plex Mono",monospace;text-transform:uppercase}
+.domain-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding-bottom:1px}
+.domain-chip{flex:0 0 auto;border:1px solid #e3d4c1;background:#fff;color:#3d4c4e;border-radius:999px;padding:5px 10px;font-size:10px;line-height:1.2;cursor:pointer;transition:.15s}
+.domain-chip:hover{border-color:#e8590c;color:#b34a08}
+.domain-chip.active{background:#1f2e33;color:#fff;border-color:#1f2e33}
+.domain-chip .d-dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:#e8590c;margin-right:5px;vertical-align:1px}
+.domain-chip.active .d-dot{background:#c8f36a}
+@media (max-width:760px){.domain-bar{align-items:flex-start;flex-direction:column;gap:6px;padding:8px 10px}.domain-chips{width:100%}.domain-bar .domain-label{font-size:9px}}
+
+/* ===== 工业级主题 / 分级导航 / 主题面板 / 命令面板 / 图谱 / 系统中心 ===== */
+.nav{gap:12px}
+.nav-group{display:flex;flex-direction:column;gap:4px}
+.nav-label{font:600 9px/1 "IBM Plex Mono",monospace;letter-spacing:.14em;color:#5e8284;padding:0 12px 3px;text-transform:uppercase}
+.icon-btn{font-size:11px;padding:8px 10px}
+.menu-wrap{position:relative}
+.menu-panel{position:absolute;right:0;top:calc(100% + 6px);min-width:172px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:5px;box-shadow:0 14px 34px rgba(23,33,40,.16);display:none;z-index:30}
+.menu-panel.open{display:block}
+.menu-panel button{display:flex;width:100%;align-items:center;gap:8px;border:0;background:transparent;color:var(--ink);padding:8px 10px;border-radius:8px;font-size:11px;text-align:left}
+.menu-panel button:hover{background:var(--soft)}
+.select{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:9px;padding:8px 10px;font-size:11px;min-height:34px}
+.theme-panel{position:fixed;right:18px;top:66px;z-index:95;width:246px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:0 18px 40px rgba(10,20,24,.25);display:none}
+.theme-panel.open{display:block}
+.tp-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:8px}
+.tp-head button{border:0;background:transparent;color:var(--muted);font-size:16px;line-height:1}
+.tp-section{margin-top:10px}
+.tp-label{font-size:10px;color:var(--muted);margin-bottom:5px}
+.tp-options{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+#densityOptions{grid-template-columns:repeat(2,1fr)}
+.tp-options button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:7px 4px;font-size:10px}
+.tp-options button.active{background:var(--orange);border-color:var(--orange);color:#fff;font-weight:600}
+.tp-hint{margin-top:10px;font-size:10px;line-height:1.55;color:var(--muted)}
+.filter-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+.filter-bar input,.filter-bar select{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:9px;padding:8px 10px;font-size:11px;min-height:36px}
+.filter-bar input{flex:1;min-width:190px}
+.graph-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+.graph-panel{min-height:620px}
+.graph-canvas{width:100%;height:590px}
+.graph-side{display:flex;flex-direction:column;gap:14px}
+.graph-summary{padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gs-card{border:1px solid var(--line);border-radius:10px;padding:8px 9px;background:var(--panel-2)}
+.gs-card strong{display:block;font-size:20px;line-height:1.2}
+.gs-card span{font-size:10px;color:var(--muted)}
+.graph-top{padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.graph-top .gt-row{display:flex;align-items:center;gap:7px;font-size:11px;border-bottom:1px dashed var(--line);padding-bottom:5px}
+.graph-top .gt-row:last-child{border-bottom:0}
+.gt-rank{font:600 10px/1 "IBM Plex Mono",monospace;color:var(--orange)}
+.gt-kind{margin-left:auto;font-size:9px;color:var(--muted);font-family:"IBM Plex Mono",monospace}
+.graph-hint{padding:12px;font-size:11px;line-height:1.7;color:var(--muted)}
+.sys-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.sys-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px 14px;box-shadow:var(--shadow)}
+.sys-card .sc-label{font-size:10px;color:var(--muted);letter-spacing:.04em}
+.sys-card .sc-value{font-size:20px;font-weight:900;margin-top:4px;line-height:1.2}
+.sys-card .sc-sub{font-size:10px;color:var(--muted);margin-top:3px;line-height:1.5}
+.sys-card.ok .sc-value{color:var(--green)} .sys-card.warn .sc-value{color:var(--orange)} .sys-card.bad .sc-value{color:var(--red)}
+.audit-list{padding:10px 12px;display:flex;flex-direction:column;gap:6px;max-height:480px;overflow:auto}
+.audit-row{border:1px solid var(--line);border-radius:9px;padding:7px 9px;font-size:11px;background:var(--panel-2)}
+.audit-row .ar-top{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.audit-row .ar-action{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--orange)}
+.audit-row .ar-actor{margin-left:auto;font-size:10px;color:var(--muted)}
+.audit-row .ar-detail{margin-top:3px;color:var(--muted);font-size:10px;word-break:break-word}
+.audit-row .ar-time{font-size:9px;color:var(--muted);font-family:"IBM Plex Mono",monospace}
+.cmdk{position:fixed;inset:0;z-index:120;background:rgba(5,12,15,.5);backdrop-filter:blur(3px);display:none;align-items:flex-start;justify-content:center;padding-top:11vh}
+.cmdk.open{display:flex}
+.cmdk-box{width:min(560px,92vw);background:var(--panel);border:1px solid var(--line);border-radius:15px;box-shadow:0 24px 70px rgba(0,0,0,.35);overflow:hidden}
+.cmdk-input-row{display:flex;align-items:center;gap:8px;padding:11px 13px;border-bottom:1px solid var(--line)}
+.cmdk-input-row span{color:var(--orange);font-family:"IBM Plex Mono",monospace;font-size:12px}
+.cmdk-input-row input{flex:1;border:0;outline:0;background:transparent;color:var(--ink);font-size:13px;min-width:0}
+.cmdk-input-row kbd{font:10px "IBM Plex Mono",monospace;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:2px 5px}
+.cmdk-list{max-height:360px;overflow:auto;padding:6px}
+.cmdk-item{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:9px;font-size:12px;cursor:pointer}
+.cmdk-item:hover,.cmdk-item.active{background:var(--soft)}
+.cmdk-item .ci-kind{margin-left:auto;font-size:9px;color:var(--muted);font-family:"IBM Plex Mono",monospace}
+/* 告警复制按钮 */
+.alert-act-right{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.alert-copy{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:6px;padding:3px 7px;font-size:9px}
+.alert-copy:hover{color:var(--orange);border-color:var(--orange)}
+/* 主题变量：夜间指挥 */
+html[data-theme="dark"]{
+  --paper:#081317; --panel:#111f24; --panel-2:#152a30; --ink:#e8f2ef; --muted:#9bb1af;
+  --line:#274047; --soft:#1a3036; --orange:#ff922b; --orange-2:#ffb066; --red:#ff6b6b;
+  --red-soft:#341d20; --amber:#ffb454; --amber-soft:#332a1a; --green:#69db7c; --green-soft:#193423;
+  --blue:#4dabf7; --blue-soft:#162b3a; --side:#050d10; --side-2:#0d2026;
+  --shadow:0 14px 38px rgba(0,0,0,.3);
+}
+html[data-theme="dark"] body{background:radial-gradient(circle at 88% 8%,rgba(255,146,43,.09),transparent 30%),radial-gradient(circle at 12% 92%,rgba(77,171,247,.07),transparent 28%),var(--paper);color:var(--ink)}
+html[data-theme="dark"] .topbar{background:rgba(8,19,23,.82);border-bottom-color:rgba(255,255,255,.08)}
+html[data-theme="dark"] .clock{background:rgba(255,255,255,.05);color:#b7cfcc;border-color:var(--line)}
+html[data-theme="dark"] .panel,html[data-theme="dark"] .stat,html[data-theme="dark"] .sys-card{background:var(--panel);border-color:var(--line)}
+html[data-theme="dark"] .stat::after{background:#172e34}
+html[data-theme="dark"] .alert-card,html[data-theme="dark"] .domain-bar,html[data-theme="dark"] .note-box,html[data-theme="dark"] .filter-bar select,html[data-theme="dark"] .filter-bar input,html[data-theme="dark"] .select,html[data-theme="dark"] .btn,html[data-theme="dark"] .theme-panel,html[data-theme="dark"] .menu-panel,html[data-theme="dark"] .cmdk-box{background:var(--panel);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .btn.dark{background:linear-gradient(135deg,#e8590c,#ff922b);border-color:#ff922b;color:#fff}
+html[data-theme="dark"] .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .domain-chip{background:var(--panel-2);color:#d3e3e0;border-color:var(--line)}
+html[data-theme="dark"] .domain-chip.active{background:var(--orange);border-color:var(--orange);color:#17120b}
+html[data-theme="dark"] .agent-drawer{background:#0d1a1f;border-left-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .agent-head{background:linear-gradient(135deg,#071014,#10252b)}
+html[data-theme="dark"] .agent-status-row,html[data-theme="dark"] .agent-input-wrap{background:#101f25;border-color:var(--line)}
+html[data-theme="dark"] .agent-task-card,html[data-theme="dark"] .agent-event,html[data-theme="dark"] .agent-input-wrap textarea,html[data-theme="dark"] .agent-input-row select{background:var(--panel);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .agent-task-head{background:#172a30;color:#b7cfcc}
+html[data-theme="dark"] .agent-answer{background:#12251e;border-color:#2c5843;color:#ddf3e2}
+html[data-theme="dark"] .agent-empty,html[data-theme="dark"] .agent-quick button{background:var(--panel-2);color:#cddfdc;border-color:var(--line)}
+html[data-theme="dark"] .agent-task-head b{color:#fff}
+html[data-theme="dark"] .alert-detail{color:#c2d5d2}
+html[data-theme="dark"] .alert-detail.suggestion-line,html[data-theme="dark"] .alert-meta,html[data-theme="dark"] .view-head p,html[data-theme="dark"] .stat span,html[data-theme="dark"] .stat small{color:var(--muted)}
+html[data-theme="dark"] .note-box{background:#102329;color:#bed3d1}
+html[data-theme="dark"] .tag{background:#183038;color:#b9d6d3;border-color:#2a464e}
+html[data-theme="dark"] .alert-copy{border-color:#365158;color:#a9c0bd}
+html[data-theme="dark"] .gs-card,html[data-theme="dark"] .audit-row{background:var(--panel-2);border-color:var(--line)}
+html[data-theme="dark"] .cam-tab,html[data-theme="dark"] .trigger,html[data-theme="dark"] .spark-card,html[data-theme="dark"] .suggestion,html[data-theme="dark"] .risk-item,html[data-theme="dark"] .twin-kpi{background:var(--panel-2);border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .cam-tab.active,html[data-theme="dark"] .trigger.active{border-color:var(--orange);background:#1f2a22;color:var(--orange)}
+html[data-theme="dark"] .cam-tab span,html[data-theme="dark"] .suggestion p{color:#cdbfb2}
+html[data-theme="dark"] .cam-chip{background:var(--soft);color:#b6cbc8}
+html[data-theme="dark"] .ring-bg{stroke:#243b41}
+html[data-theme="dark"] .agent-context,html[data-theme="dark"] .agent-approval,html[data-theme="dark"] .agent-form,html[data-theme="dark"] .agent-task{background:var(--panel);border-color:var(--line);color:var(--ink)}
+/* 紧凑密度 */
+html[data-density="compact"] .content{padding-top:14px;padding-bottom:36px}
+html[data-density="compact"] .view-head{margin-bottom:12px}
+html[data-density="compact"] .view-head h1{font-size:clamp(22px,2.1vw,31px)}
+html[data-density="compact"] .stats{gap:8px;margin-bottom:12px}
+html[data-density="compact"] .stat{padding:10px 12px}
+html[data-density="compact"] .stat strong{font-size:22px}
+html[data-density="compact"] .panel-head{padding:9px 12px}
+html[data-density="compact"] .panel{padding:0}
+html[data-density="compact"] .alert-card{padding:7px 9px;border-radius:8px}
+html[data-density="compact"] .btn{padding:6px 10px;font-size:11px}
+html[data-density="compact"] .nav button{padding:7px 10px;font-size:12px}
+html[data-density="compact"] .graph-canvas{height:520px}
+html[data-density="compact"] .topbar{height:54px}
+@media (max-width:760px){
+  .nav{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:4px!important}
+  .nav-group{display:contents}
+  .nav-label{display:none}
+  .top-right{gap:5px}
+  .top-right .icon-btn{padding:7px 8px;font-size:10px}
+  .graph-layout{grid-template-columns:1fr}
+  .graph-panel{min-height:0}
+  .graph-canvas{height:380px}
+  .graph-side{display:grid;grid-template-columns:1fr;gap:10px}
+  .sys-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sys-card{padding:10px 11px}
+  .sys-card .sc-value{font-size:16px}
+  .filter-bar input{min-width:0;flex-basis:100%}
+  .theme-panel{right:10px;left:10px;width:auto;top:58px}
+}
+</style>
+<script defer src="https://fastly.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" onload="window.dispatchEvent(new Event('echarts-ready'))"></script>
+<script type="importmap">
+{"imports":{"three":"https://fastly.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://fastly.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none"><path d="M4 21.5 16 5l12 16.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.5 21.5h15M11 25.5h10" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="14" r="2.2" fill="#fff"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">基坑哨兵</div>
+        <div class="brand-sub">PIT SENTINEL / 06</div>
+      </div>
+    </div>
+    <nav class="nav" aria-label="主导航">
+      <div class="nav-group">
+        <div class="nav-label">态势感知</div>
+        <button class="active" data-view-btn="overview"><span class="ico">01</span>态势总览</button>
+        <button data-view-btn="twin"><span class="ico">02</span>三维现场</button>
+        <button data-view-btn="cameras"><span class="ico">03</span>视频巡检</button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">风险研判</div>
+        <button data-view-btn="alerts"><span class="ico">04</span>告警闭环</button>
+        <button data-view-btn="sensors"><span class="ico">05</span>监测数据</button>
+        <button data-view-btn="graph"><span class="ico">06</span>安全图谱</button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">系统治理</div>
+        <button data-view-btn="system"><span class="ico">07</span>系统中心</button>
+        <button data-view-btn="about"><span class="ico">08</span>原型说明</button>
+      </div>
+    </nav>
+    <div class="side-note">
+      <div class="demo-pill"><i></i> INTERACTIVE PROTOTYPE</div>
+      <p id="sideNoteText">交互原型，使用模拟视频场景与合成监测数据，用于赛题 06 方案演示。所有数值均为演示数据。</p>
+      <div class="seq">SOLUTION / 2026.12</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div class="crumb"><span>2026 江苏创青春 · AI+住建</span><span class="dot"></span><span>揭榜挂帅</span><span class="dot"></span><b>06 深基坑施工现场安全智能检测</b></div>
+      <div class="top-right">
+        <span class="tag" id="apiStatus" title="后端连接状态">检测后端…</span>
+        <div class="clock" id="clock">2026-12-28 14:32:08</div>
+        <button class="btn ghost icon-btn" id="themeBtn" type="button" aria-haspopup="dialog" title="主题与界面设置">☾ 主题</button>
+        <button class="btn ghost icon-btn" id="nightBtn" type="button" aria-pressed="false" title="切换三维/视频夜间工况演示">夜间工况</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <!-- ===== 态势总览 ===== -->
+      <section class="view active" id="view-overview">
+        <div class="view-head">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-extra">FIELD SITUATION / </span>INTERACTIVE PROTOTYPE · 演示数据</div>
+            <h1>深基坑现场安全态势</h1>
+            <p>视频、监测与告警闭环在同一张态势图上联动：先看风险在哪里，再看为什么报警，最后完成确认、处置和销项。</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn dark" id="autoBtn">▶ 自动演示</button>
+            <div class="menu-wrap">
+              <button class="btn ghost" id="moreActionsBtn" type="button" aria-expanded="false">更多 ▾</button>
+              <div class="menu-panel" id="moreActionsMenu" role="menu">
+                <button type="button" id="resetBtn" role="menuitem">↺ 恢复初始态势</button>
+                <button type="button" data-view-btn="twin" role="menuitem">▣ 三维现场</button>
+                <button type="button" data-view-btn="alerts" role="menuitem">⚠ 告警闭环</button>
+                <button type="button" data-view-btn="graph" role="menuitem">◉ 安全图谱</button>
+                <button type="button" data-view-btn="system" role="menuitem">⚙ 系统中心</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="domain-bar" aria-label="工程场景域">
+          <span class="domain-label">工程场景 / DOMAIN</span>
+          <div class="domain-chips" id="domainChips"></div>
+        </div>
+        <div class="stats">
+          <div class="stat hot" title="演示用综合风险分，由视频事件与监测事件按规则权重合成"><span>综合风险指数</span><strong id="statRisk">64<em>/100</em></strong><small id="statRiskSub">中风险 · 需现场确认</small></div>
+          <div class="stat warm"><span>未闭环告警</span><strong id="statAlerts">3<em>条</em></strong><small>待确认 / 已确认 / 处置中</small></div>
+          <div class="stat"><span>在线摄像头</span><strong>3<em>/3</em></strong><small>既有监控复用 · RTSP/ONVIF</small></div>
+          <div class="stat"><span>在线监测点</span><strong>12<em>/12</em></strong><small>轴力 / 水位 / 沉降 / 锚索</small></div>
+        </div>
+
+        <div class="overview-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>现场视频智能识别 <span class="sub" id="activeCamName">CAM-03 · 西侧作业面</span></h2>
+              <span class="tag orange" id="videoModeTag">夜间低照度 · 增强 ON</span>
+            </div>
+            <div class="video-frame">
+              <canvas id="mainCanvas" width="960" height="540" aria-label="模拟现场视频画面"></canvas>
+              <div class="video-hud">
+                <span class="hud-pill live" id="camHud">CAM-03 · 西侧作业面</span>
+                <span class="hud-pill" id="timeHud">14:32:08</span>
+              </div>
+              <div class="video-hud-right"><span class="hud-pill">DEMO · 模拟画面</span></div>
+            </div>
+            <div class="cam-tabs" id="camTabs">
+              <button class="cam-tab" data-cam-btn="0"><b>CAM-01 · 南侧基坑</b><span>机械交叉作业</span></button>
+              <button class="cam-tab" data-cam-btn="1"><b>CAM-02 · 东侧坡道</b><span>坡道车辆状态</span></button>
+              <button class="cam-tab active" data-cam-btn="2"><b>CAM-03 · 西侧作业面</b><span>夜间低照度 / 人员侵入</span></button>
+            </div>
+            <div class="trigger-row">
+              <span class="trigger-label">场景触发</span>
+              <button class="trigger" data-scenario="cross">机械交叉</button>
+              <button class="trigger" data-scenario="intrusion">人员进入半径</button>
+              <button class="trigger" data-scenario="ramp">坡道异常</button>
+              <button class="trigger" data-scenario="sensor">监测异常</button>
+            </div>
+          </div>
+
+          <div class="panel risk-panel">
+            <div class="panel-head"><h2>风险研判</h2><span class="tag" id="riskTag">AI 辅助 · 规则裁决</span></div>
+            <div class="risk-top">
+              <div class="ring-wrap">
+                <svg viewBox="0 0 126 126"><circle class="ring-bg" cx="63" cy="63" r="42"/><circle class="ring-fg" id="riskRing" cx="63" cy="63" r="42" stroke-dasharray="263.89" stroke-dashoffset="95"/></svg>
+                <div class="ring-center"><strong id="riskBig">64</strong><span id="riskLevel">中风险</span></div>
+              </div>
+              <div class="risk-copy">
+                <h3 id="riskHeadline">机械交叉 + 人员侵入</h3>
+                <p id="riskNarrative">视频事件与监测数据共同进入规则引擎，输出可解释的分级预警。</p>
+              </div>
+            </div>
+            <div class="risk-strip">
+              <div class="risk-item"><span>最高风险</span><b id="topRiskTitle">人员进入挖掘机旋转半径</b></div>
+              <div class="risk-item"><span>证据</span><b id="topRiskMeta">CAM-03 · 置信度 0.92</b></div>
+            </div>
+            <div class="suggestion">
+              <div class="k">AGENT · 处置建议（模板生成）</div>
+              <p id="suggestionText">立即通过对讲机提醒挖掘机司机停止回转，安全员到现场复核并引导人员撤至警戒线外；保留 10 秒证据片段。</p>
+            </div>
+            <div class="risk-foot"><small>告警触发由确定性阈值与规则裁定，大模型只负责解释与文书。</small><button class="btn primary sm" id="ackTopBtn">确认当前告警</button></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head"><h2>监测数据 · 异常趋势</h2><span class="tag blue">模拟序列</span></div>
+            <div class="spark-grid">
+              <div class="spark-card">
+                <div class="sc-top"><b>支撑轴力 ZL-03</b><span class="badge warn" id="sparkBadge-axial">关注</span></div>
+                <div class="sc-val" id="sparkVal-axial">3420 <small>kN</small></div>
+                <div class="sc-delta">+8.2% / 1h</div>
+                <div class="spark-chart" data-sensor="axial"></div>
+              </div>
+              <div class="spark-card">
+                <div class="sc-top"><b>地下水位 SW-02</b><span class="badge ok">正常</span></div>
+                <div class="sc-val">-5.42 <small>m</small></div>
+                <div class="sc-delta">+0.12 m / 1h</div>
+                <div class="spark-chart" data-sensor="water"></div>
+              </div>
+              <div class="spark-card">
+                <div class="sc-top"><b>地表沉降 DB-04</b><span class="badge warn">关注</span></div>
+                <div class="sc-val">18.6 <small>mm</small></div>
+                <div class="sc-delta">+1.4 mm / 24h</div>
+                <div class="spark-chart" data-sensor="settle"></div>
+              </div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>最近告警 <span class="sub">按风险等级与时间排序</span></h2><button class="btn ghost sm" data-view-btn="alerts">查看全部 →</button></div>
+            <div class="alert-list" id="overviewAlerts"></div>
+          </div>
+        </div>
+        <div class="footer-note">演示说明：本页面用 Canvas 模拟工地摄像头画面、检测框与部分告警事件；风险分值、传感器曲线和处置建议为可交互原型数据，不代表现场实测结果。真实接入时将替换为 RTSP 视频流、监测序列和既有监管平台接口。</div>
+      </section>
+
+      <!-- ===== 三维现场 ===== -->
+      <section class="view" id="view-twin">
+        <div class="view-head">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-extra">DIGITAL TWIN / </span>三维现场 · 高清贴图与物理效果</div>
+            <h1>三维数字孪生现场</h1>
+            <p>把深基坑、支护墙、挖掘机、渣土车和作业人员放进同一个三维场景；用高清贴图、光照、扬尘和机械运动还原现场，点击场景里的设备还能查看对象详情与处置建议。</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn dark" id="twinTourBtn" aria-pressed="false">▶ 自动巡检</button>
+            <button class="btn ghost" id="twinResetViewBtn">重置视角</button>
+            <button class="btn dark" id="twinOrbitBtn" aria-pressed="false">▶ 自动环绕</button>
+          </div>
+        </div>
+
+        <div class="twin-layout">
+          <div class="panel twin-stage-panel">
+            <div class="panel-head">
+              <h2>深基坑作业面 · 实时三维 <span class="sub" id="twinModeTag">日间 · 高清贴图</span></h2>
+              <span class="tag blue" id="twinSourceTag">AI 贴图 · 程序化建模</span>
+            </div>
+            <div class="twin-stage" id="twinStage">
+              <canvas id="twinCanvas" aria-label="三维深基坑施工现场数字孪生"></canvas>
+              <div class="twin-overlay top">
+                <span class="hud-pill live">3D DIGITAL TWIN · DEMO</span>
+                <span class="hud-pill" id="twinScenarioLabel">场景：机械交叉 + 人员侵入</span>
+              </div>
+              <div class="twin-overlay bottom">
+                <span>拖拽旋转 · 滚轮/双指缩放 · 点击设备查看详情</span>
+                <span id="twinPerf">WebGL</span>
+              </div>
+              <div class="twin-fallback" id="twinFallback">正在加载三维场景与高清贴图…</div>
+            </div>
+            <div class="twin-controls">
+              <span class="trigger-label">场景触发</span>
+              <button class="trigger" data-scenario="cross">机械交叉</button>
+              <button class="trigger" data-scenario="intrusion">人员进入半径</button>
+              <button class="trigger" data-scenario="ramp">坡道异常</button>
+              <button class="trigger" data-scenario="sensor">监测异常</button>
+              <span class="twin-note">物理效果：机械臂液压摆动 · 渣土车行驶与坡道倾斜 · 扬尘粒子下落 · 警戒圈脉冲 · 相机惯性</span>
+            </div>
+            <div class="twin-presets" role="group" aria-label="三维视角预设">
+              <span class="trigger-label">视角</span>
+              <button class="twin-preset active" data-twin-view="overview" aria-pressed="true">全景</button>
+              <button class="twin-preset" data-twin-view="excavator" aria-pressed="false">挖掘机</button>
+              <button class="twin-preset" data-twin-view="ramp" aria-pressed="false">坡道</button>
+              <button class="twin-preset" data-twin-view="wall" aria-pressed="false">支护墙</button>
+            </div>
+          </div>
+
+          <div class="twin-side">
+            <div class="panel" id="twinPickPanel">
+              <div class="panel-head"><h2>对象详情</h2><span class="tag" id="twinPickTag">未选择</span></div>
+              <div class="pick-body" id="twinPickBody"><p class="pick-empty">点击三维场景中的挖掘机、渣土车、作业人员、坡道、支护墙或监测点，查看对象状态、关联规则与处置建议。</p></div>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><h2>当前演练态势</h2><span class="tag" id="twinRiskTag">中风险</span></div>
+              <div class="twin-kpis">
+                <div class="twin-kpi"><span>综合风险</span><b id="twinRisk">64 / 100</b></div>
+                <div class="twin-kpi"><span>未闭环告警</span><b id="twinAlerts">3 条</b></div>
+                <div class="twin-kpi"><span>场景模式</span><b id="twinMode">机械交叉 + 人员侵入</b></div>
+                <div class="twin-kpi"><span>渲染方式</span><b id="twinBackend">WebGL · 低模贴图</b></div>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><h2>三维图层</h2><span class="tag orange">高保真贴图</span></div>
+              <div class="layer-list">
+                <div class="layer-item"><span class="dot orange"></span><div><b>深基坑 / 支护墙</b><p>AI 生成高清土壤与喷射混凝土贴图，叠加放坡、围挡与安全护栏。</p></div></div>
+                <div class="layer-item"><span class="dot blue"></span><div><b>机械与人员</b><p>Grab3D 挖掘机/渣土车 + 3DAssets CC0 作业人员 glTF 模型；机械臂与车辆按场景联动。</p></div></div>
+                <div class="layer-item"><span class="dot red"></span><div><b>动态风险边界</b><p>机械旋转警戒半径、机械交叉危险连线、人员侵入高亮，随场景变化。</p></div></div>
+                <div class="layer-item"><span class="dot green"></span><div><b>环境物理效果</b><p>扬尘粒子、车辙、坡道坡度、夜间照明和相机阻尼惯性。</p></div></div>
+              </div>
+            </div>
+            <div class="note-box" style="margin:0"><b>真实性说明：</b>三维场景为浏览器实时渲染的交互原型；土壤、支护墙和背景为 AI 生成贴图，挖掘机/渣土车为 Grab3D CC0 glTF 模型、作业人员为 3DAssets CC0 glTF 模型（均保留程序化低模兜底），“物理效果”是确定性的运动学与粒子模拟，不是现场实测或高精度 CFD/FEM 仿真。</div>
+          </div>
+        </div>
+        <div class="asset-preload" hidden aria-hidden="true">
+          <img id="asset-soil" crossorigin="anonymous" alt="" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/CqSAbgDz6oAvt0x9gOAcefumnzf">
+          <img id="asset-wall" crossorigin="anonymous" alt="" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/G6x7b4hV6oIhcXxuXnfcWNXRnpg">
+          <img id="asset-day" crossorigin="anonymous" alt="" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/M5aZbKYfOo7ns5xzcQHccombnne">
+          <img id="asset-night" crossorigin="anonymous" alt="" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Bbo1b9bmHoFDCvxJpnrcm2QlnCc">
+        </div>
+      </section>
+
+      <!-- ===== 视频巡检 ===== -->
+      <section class="view" id="view-cameras">
+        <div class="view-head">
+          <div><div class="eyebrow">VIDEO INSPECTION / 3 CHANNELS</div><h1>三路视频巡检</h1><p>分别覆盖机械交叉作业、坡道车辆和夜间低照度作业面。画面中的检测框、风险半径与置信度均为演示模拟。</p></div>
+          <div class="head-actions"><button class="btn ghost" data-view-btn="overview">← 返回总览</button></div>
+        </div>
+        <div class="cam-grid">
+          <div class="cam-card">
+            <div class="cam-shot"><canvas class="cam-canvas" data-cam="0" width="640" height="360" aria-label="CAM-01 模拟监控画面"></canvas></div>
+            <div class="cam-info"><h3>CAM-01 · 南侧基坑</h3><p>机械交叉作业区域，重点识别挖掘机与渣土车距离、人员闯入回转半径。</p><div class="cam-chips"><span class="cam-chip hot">交叉碰撞风险</span><span class="cam-chip">置信度 0.94</span><span class="cam-chip">间距 3.2m</span></div></div>
+          </div>
+          <div class="cam-card">
+            <div class="cam-shot"><canvas class="cam-canvas" data-cam="1" width="640" height="360" aria-label="CAM-02 模拟监控画面"></canvas></div>
+            <div class="cam-info"><h3>CAM-02 · 东侧坡道</h3><p>坡道通行与车辆状态监测，结合坡比、行驶速度和车身偏移识别车辆倾覆风险。</p><div class="cam-chips"><span class="cam-chip">坡比 1:1.25</span><span class="cam-chip">速度 18 km/h</span><span class="cam-chip hot">偏移 0.42m</span></div></div>
+          </div>
+          <div class="cam-card">
+            <div class="cam-shot"><canvas class="cam-canvas" data-cam="2" width="640" height="360" aria-label="CAM-03 模拟监控画面"></canvas></div>
+            <div class="cam-info"><h3>CAM-03 · 西侧作业面</h3><p>夜间低照度增强后的作业面，识别人员进入机械旋转警戒半径及机械盲区。</p><div class="cam-chips"><span class="cam-chip hot">人员侵入</span><span class="cam-chip">低照度增强 ON</span><span class="cam-chip">半径 6.5m</span></div></div>
+          </div>
+        </div>
+        <div class="note-box"><b>真实接入说明：</b>试点阶段优先复用既有摄像头 RTSP/ONVIF 流，不更换主体设备；边缘端完成视频解码、低照度增强、目标检测与跟踪，仅上传结构化事件与 10–15 秒证据片段。模型输入不包含与安全监测无关的个人信息，人员面部与车牌可按需打码。</div>
+      </section>
+
+      <!-- ===== 监测数据 ===== -->
+      <section class="view" id="view-sensors">
+        <div class="view-head">
+          <div><div class="eyebrow">MONITORING / SENSOR FUSION</div><h1>监测数据与异常趋势</h1><p>把基坑监测时序异常与视频违章事件放在同一时间轴判断：单点数值异常不一定报警，只有与施工阶段、现场行为共同满足规则时才升级。</p></div>
+          <div class="head-actions"><button class="btn ghost" id="sensorTriggerBtn">模拟一次监测异常</button><button class="btn ghost" data-view-btn="overview">← 返回总览</button></div>
+        </div>
+        <div class="sensor-grid">
+          <div class="sensor-card"><div class="s-label">支撑轴力 ZL-03</div><div class="s-value" id="sensorCardVal-axial">3420 <small>kN</small></div><div class="s-meta"><span>+8.2% / 1h</span><span class="badge warn" id="sensorCardBadge-axial">关注</span></div><div class="spark-chart" data-sensor="axial"></div></div>
+          <div class="sensor-card"><div class="s-label">地下水位 SW-02</div><div class="s-value">-5.42 <small>m</small></div><div class="s-meta"><span>+0.12 m / 1h</span><span class="badge ok">正常</span></div><div class="spark-chart" data-sensor="water"></div></div>
+          <div class="sensor-card"><div class="s-label">地表沉降 DB-04</div><div class="s-value">18.6 <small>mm</small></div><div class="s-meta"><span>+1.4 mm / 24h</span><span class="badge warn">关注</span></div><div class="spark-chart" data-sensor="settle"></div></div>
+          <div class="sensor-card"><div class="s-label">锚索拉力 MS-01</div><div class="s-value">512 <small>kN</small></div><div class="s-meta"><span>+2.1% / 24h</span><span class="badge ok">正常</span></div><div class="spark-chart" data-sensor="anchor"></div></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>监测点明细与规则判断</h2><span class="tag">阈值 + 趋势 + 工况</span></div>
+          <div class="scroll-hint">← 左右滑动查看完整表格 →</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>监测点</th><th>当前值</th><th>变化</th><th>阈值</th><th>关联工况</th><th>判断</th></tr></thead>
+              <tbody id="sensorRows"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="note-box"><b>融合规则示例：</b>当 ZL-03 支撑轴力 1 小时变化超过 5%，且现场处于土方开挖工况、视频同时检测到机械交叉作业时，系统把风险等级由“关注”升级为“黄色预警”；若数值继续超过报警阈值并出现支护结构异常，则升级为“红色预警”并同步推送监管平台。</div>
+      </section>
+
+      <!-- ===== 告警闭环 ===== -->
+      <section class="view" id="view-alerts">
+        <div class="view-head">
+          <div><div class="eyebrow">ALERT LOOP / HUMAN IN THE LOOP</div><h1>告警闭环</h1><p>每条告警都保留触发依据、证据片段、责任人和处置记录。点击卡片上的按钮，可走完“待确认 → 已确认 → 处置中 → 已销项”。</p></div>
+          <div class="head-actions"><button class="btn ghost" id="exportAlertsBtn">导出当前台账</button><button class="btn ghost" data-view-btn="overview">← 返回总览</button></div>
+        </div>
+        <div class="filter-bar" aria-label="告警筛选">
+          <input id="alertSearch" type="search" placeholder="搜索告警编号 / 标题 / 规则 / 处置人…" aria-label="搜索告警">
+          <select id="alertStatusFilter" aria-label="按状态筛选">
+            <option value="">全部状态</option><option value="待确认">待确认</option><option value="已确认">已确认</option>
+            <option value="处置中">处置中</option><option value="已销项">已销项</option>
+          </select>
+          <select id="alertDomainFilter" aria-label="按工程域筛选"><option value="">全部工程域</option></select>
+          <button class="btn ghost sm" id="alertFilterReset" type="button">重置</button>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>全部告警 <span class="sub" id="alertCountText"></span></h2><span class="tag red">演示事件流</span></div>
+          <div class="alert-list" id="allAlerts"></div>
+        </div>
+        <div class="note-box"><b>闭环记录字段：</b>告警编号、触发时间、风险等级、触发规则/模型分数、证据片段索引、责任人、确认时间、处置动作、销项时间、复核人。正式试点时可按此结构写入监管平台台账。</div>
+      </section>
+
+      <!-- ===== 安全图谱 ===== -->
+      <section class="view" id="view-graph">
+        <div class="view-head">
+          <div><div class="eyebrow">KNOWLEDGE GRAPH / ENGINEERING SAFETY</div><h1>工程安全图谱</h1><p>把“工程场景 → 风险规则 → 告警事件 → 监测点位 / 派单任务”连成可交互关系图，先看关键节点，再追每一条证据链。</p></div>
+          <div class="head-actions">
+            <select id="graphDomainSelect" class="select" aria-label="图谱工程域筛选"><option value="">全部工程域</option></select>
+            <button class="btn ghost" id="graphRefreshBtn" type="button">↻ 刷新图谱</button>
+          </div>
+        </div>
+        <div class="graph-layout">
+          <div class="panel graph-panel">
+            <div class="panel-head"><h2>风险关系图 <span class="sub" id="graphStatsTag">加载中…</span></h2><span class="tag">networkx + ECharts</span></div>
+            <div id="graphCanvas" class="graph-canvas" role="img" aria-label="工程安全知识图谱"></div>
+          </div>
+          <aside class="graph-side">
+            <div class="panel"><div class="panel-head"><h2>图谱摘要</h2></div><div id="graphSummary" class="graph-summary"></div></div>
+            <div class="panel"><div class="panel-head"><h2>关键节点 Top 6</h2><span class="sub">度中心性 + PageRank</span></div><div id="graphTopNodes" class="graph-top"></div></div>
+            <div class="panel"><div class="panel-head"><h2>怎么用</h2></div><div class="graph-hint">拖拽节点、滚轮缩放；点击<strong>告警节点</strong>跳到告警闭环并自动筛选该告警；点击<strong>工程域节点</strong>切换图谱范围；节点越大表示连接越关键。</div></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ===== 系统中心 ===== -->
+      <section class="view" id="view-system">
+        <div class="view-head">
+          <div><div class="eyebrow">SYSTEM CENTER / OBSERVABILITY & GOVERNANCE</div><h1>系统中心</h1><p>工业级运行面板：健康/就绪探针、运行指标、审计日志和阈值配置版本。只读展示，修改阈值请走配置接口并留审计。</p></div>
+          <div class="head-actions"><button class="btn ghost" id="systemRefreshBtn" type="button">↻ 刷新状态</button></div>
+        </div>
+        <div class="sys-grid" id="sysOverview"></div>
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head"><h2>最近审计日志 <span class="sub">告警流转 / 审批 / 配置 / 演示</span></h2><span class="tag" id="auditCountTag">0 条</span></div>
+            <div id="auditList" class="audit-list"><div class="empty">加载中…</div></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>阈值配置版本</h2><span class="tag orange">只读展示</span></div>
+            <div id="configVersions" class="audit-list"><div class="empty">加载中…</div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 原型说明 ===== -->
+      <section class="view" id="view-about">
+        <div class="view-head">
+          <div><div class="eyebrow">PROTOTYPE NOTES / TASK 06</div><h1>原型说明</h1><p>这不是单纯的大屏：它对应赛题 06 的四个核心动作——看见机械与人员、算清风险半径与坡道状态、把监测异常和现场违章关联、把预警真正推到责任人。</p></div>
+          <div class="head-actions"><button class="btn ghost" data-view-btn="overview">返回总览</button></div>
+        </div>
+        <div class="note-box"><b>建议演示路径：</b>① 态势总览点“自动演示”或四个场景触发按钮；② 看主视频检测框、风险指数与处置建议变化；③ 进入“三维现场”点“自动巡检”，看四个场景联动、视角切换和对象详情；也可以直接点击场景里的挖掘机、渣土车、作业人员或测点；④ 进入“告警闭环”依次确认 → 开始处置 → 确认销项；⑤ 到“监测数据”模拟一次监测异常，观察监测异常与视频违章的融合升级。</div>
+        <div class="panel" style="margin-bottom:16px">
+          <div class="panel-head"><h2>系统链路</h2><span class="tag orange">端—边—云</span></div>
+          <div class="architecture">
+            <div class="arch-step"><div class="n">01 / SENSE</div><h4>感知接入</h4><p>复用既有 RTSP/ONVIF 摄像头、GNSS、测斜仪、水位计、支撑轴力计与施工进度。</p></div>
+            <div class="arch-step"><div class="n">02 / EDGE</div><h4>边缘识别</h4><p>低照度增强、人员/车辆/挖掘机检测、跟踪与轨迹预测；只上传事件与证据片段。</p></div>
+            <div class="arch-step"><div class="n">03 / FUSE</div><h4>融合研判</h4><p>视频事件、监测时序、施工阶段与三违规则统一时空对齐，生成可解释风险分。</p></div>
+            <div class="arch-step"><div class="n">04 / ALERT</div><h4>分级预警</h4><p>蓝/黄/红三级预警，实时推送现场责任人和监管平台，保留证据链。</p></div>
+            <div class="arch-step"><div class="n">05 / LOOP</div><h4>人工闭环</h4><p>确认、处置、复核、销项；Agent 生成处置建议与日报，不替代规则裁决。</p></div>
+          </div>
+        </div>
+        <div class="panel" style="margin-bottom:16px">
+          <div class="panel-head"><h2>赛题 06 规则映射</h2><span class="tag">演示规则</span></div>
+          <div class="rule-list">
+            <div class="rule"><div class="rn">R1</div><div><b>机械交叉碰撞</b><p>挖掘机与渣土车最近距离低于 5 m，且连续 3 帧保持接近趋势 → 黄色预警；距离继续缩小且人员位于两者之间 → 红色预警。</p></div></div>
+            <div class="rule"><div class="rn">R2</div><div><b>人员进入机械旋转半径</b><p>人员检测框中心进入挖掘机动态回转半径（默认 6.5 m，可按设备型号配置）→ 红色预警，推送司机与安全员。</p></div></div>
+            <div class="rule"><div class="rn">R3</div><div><b>坡道车辆状态</b><p>坡比 1:1.25 条件下，下行速度超过 15 km/h 或车身横向偏移超过 0.35 m → 黄色预警并联动坡道口声光提示。</p></div></div>
+            <div class="rule"><div class="rn">R4</div><div><b>监测异常 + 违章作业</b><p>支撑轴力 1h 变化 &gt; 5% 或水位/沉降超阈值，且现场处于开挖工况并检测到交叉作业 → 风险升级并关联监测点。</p></div></div>
+          </div>
+        </div>
+        <div class="note-box"><b>当前原型边界：</b>本页为纯前端交互原型，用 Canvas 模拟摄像头场景和合成监测数据，用于讲清产品逻辑、交互流程和规则映射。后端已另备规则引擎、FastAPI 与双模型检测管线原型；本页尚未接实时 API，真实模型精度与现场部署仍需赛题包数据验证。</div>
+      </section>
+    </div>
+  </main>
+</div>
+<div class="theme-panel" id="themePanel" role="dialog" aria-label="主题与界面设置" aria-hidden="true">
+  <div class="tp-head"><b>主题与界面</b><button type="button" id="themeClose" aria-label="关闭">×</button></div>
+  <div class="tp-section"><div class="tp-label">外观主题</div><div class="tp-options" id="themeOptions">
+    <button type="button" data-theme-mode="auto">跟随系统</button>
+    <button type="button" data-theme-mode="light">昼间工地</button>
+    <button type="button" data-theme-mode="dark">夜间指挥</button>
+  </div></div>
+  <div class="tp-section"><div class="tp-label">信息密度</div><div class="tp-options" id="densityOptions">
+    <button type="button" data-density-mode="comfortable">舒适</button>
+    <button type="button" data-density-mode="compact">紧凑</button>
+  </div></div>
+  <div class="tp-hint">主题选择保存在本机浏览器；夜间工况（灯光模拟）在顶部单独切换。</div>
+</div>
+
+<div class="cmdk" id="cmdk" role="dialog" aria-modal="true" aria-label="命令面板" aria-hidden="true">
+  <div class="cmdk-box">
+    <div class="cmdk-input-row"><span>⌘</span><input id="cmdkInput" type="text" placeholder="搜索页面、工程域、快捷操作…" autocomplete="off"><kbd>Esc</kbd></div>
+    <div class="cmdk-list" id="cmdkList"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<button class="agent-fab" id="agentFab" type="button" aria-controls="agentDrawer" aria-expanded="false">✦ 安全助手</button>
+<aside class="agent-drawer" id="agentDrawer" aria-hidden="true" aria-label="基坑哨兵安全助手">
+  <div class="agent-head">
+    <div><h3>安全助手 <span style="font-size:10px;font-weight:400;color:#b9cbca">/ AGENT</span></h3><p>可解释安全智能体 · 只读工具 + 派单审批 + 本地规则降级</p></div>
+    <button class="agent-close" id="agentClose" type="button" aria-label="关闭安全助手">×</button>
+  </div>
+  <div class="agent-status-row">
+    <span class="agent-badge" id="agentModelBadge">检测模型中…</span>
+    <span class="agent-badge" id="agentModeBadge">确认模式</span>
+    <span class="agent-badge" id="agentApiBadge">等待后端</span>
+  </div>
+  <div class="agent-body" id="agentBody">
+    <div class="agent-empty" id="agentEmpty">
+      点击下方快捷问题，或直接输入现场问题。<br>
+      助手只能读取现场、告警、传感器与知识库；创建派单任务会弹出审批卡；不会关闭告警或修改安全阈值。
+    </div>
+    <div class="agent-quick" id="agentQuick">
+      <button type="button" data-agent-prompt="当前有什么告警？">当前有什么告警</button>
+      <button type="button" data-agent-prompt="解释最近一条未闭环告警">解释一条告警</button>
+      <button type="button" data-agent-prompt="生成当前班次安全复盘">生成班次复盘</button>
+      <button type="button" data-agent-prompt="查一下人员进入机械回转半径的处置要求">查规范/处置要求</button>
+    </div>
+    <div id="agentTask"></div>
+  </div>
+  <div class="agent-input-wrap">
+    <textarea id="agentInput" placeholder="例如：解释当前告警，或问最近传感器是否有异常…" rows="2"></textarea>
+    <div class="agent-input-row">
+      <select id="agentModeSelect" title="权限模式">
+        <option value="confirm" selected>确认模式</option>
+        <option value="plan">只读模式</option>
+        <option value="auto">自动模式</option>
+      </select>
+      <button class="agent-send" id="agentSend" type="button">发送任务</button>
+    </div>
+  </div>
+</aside>
+
+
+<script>
+/* ================= 状态与模拟数据 ================= */
+const state = {
+  view: 'overview',
+  camera: 2,
+  night: false,
+  scenario: 'mixed',
+  auto: false,
+  autoTimer: null,
+  twinTour: false,
+  twinTourTimer: null,
+  apiEnabled: false,
+  remoteRisk: null,
+  activeDomain: 'deep_pit',
+  alertSearch: '',
+  alertStatus: '',
+  alertDomain: '',
+  domains: [
+    { id:'deep_pit', name:'深基坑工程' }, { id:'slope', name:'边坡工程' },
+    { id:'high_formwork', name:'高支模/模板支架' }, { id:'scaffold', name:'脚手架工程' },
+    { id:'lifting', name:'塔吊/施工升降机' }, { id:'tunnel', name:'隧道/地铁工程' },
+    { id:'bridge', name:'桥梁/高架工程' }, { id:'general_site', name:'通用工地安全' }
+  ],
+  clockTick: 0,
+  sensors: {
+    axial: { label:'支撑轴力 ZL-03', value:3420, unit:'kN', delta:'+8.2% / 1h', limit:3800, status:'关注', tone:'warn' },
+    water: { label:'地下水位 SW-02', value:-5.42, unit:'m', delta:'+0.12 m / 1h', limit:-4.50, status:'正常', tone:'ok' },
+    settle: { label:'地表沉降 DB-04', value:18.6, unit:'mm', delta:'+1.4 mm / 24h', limit:25, status:'关注', tone:'warn' },
+    anchor: { label:'锚索拉力 MS-01', value:512, unit:'kN', delta:'+2.1% / 24h', limit:600, status:'正常', tone:'ok' }
+  },
+  alerts: [
+    { id:'A-01', sim:'intrusion', time:'14:32:08', level:'high', cam:'CAM-03 · 西侧作业面', title:'人员进入挖掘机旋转半径', status:'待确认',
+      detail:'作业人员距挖掘机回转中心 4.1 m，进入 6.5 m 动态警戒半径；视频连续 4 帧确认，置信度 0.92。',
+      suggestion:'立即通过对讲机提醒挖掘机司机停止回转，安全员到现场复核并引导人员撤至警戒线外；保留 10 秒证据片段。' },
+    { id:'A-02', sim:'cross', time:'14:29:41', level:'high', cam:'CAM-01 · 南侧基坑', title:'机械交叉作业间距不足', status:'已确认',
+      detail:'挖掘机尾部与渣土车最近距离 3.2 m，低于 5 m 安全间距；视频连续 3 帧确认，置信度 0.94。',
+      suggestion:'暂停渣土车倒车，挖机收臂并调整作业方向，待安全员确认后恢复作业。' },
+    { id:'A-03', sim:'ramp', time:'14:21:17', level:'medium', cam:'CAM-02 · 东侧坡道', title:'坡道行驶状态异常', status:'处置中',
+      detail:'坡道坡比 1:1.25，车辆下行速度 18 km/h 且横向偏移 0.42 m，触发坡道倾覆风险规则。',
+      suggestion:'通知坡道口安全员进行交通管制，车辆降速并保持直线行驶；复核坡道防滑与排水情况。' },
+    { id:'A-04', sim:'sensor', time:'14:18:02', level:'medium', cam:'监测点 ZL-03', title:'支撑轴力变化速率异常', status:'已销项',
+      detail:'ZL-03 支撑轴力 1 小时变化 +8.2%，超过日变化速率预警阈值 5%，与现场土方开挖工况关联。',
+      suggestion:'核查支撑轴力计与现场开挖台账，已由监测组复核确认无异常，关闭告警。' }
+  ]
+};
+
+const camNames = ['CAM-01 · 南侧基坑','CAM-02 · 东侧坡道','CAM-03 · 西侧作业面'];
+const levelText = { high:'高', medium:'中', low:'低' };
+const statusText = { '待确认':'danger', '已确认':'warn', '处置中':'blue', '已销项':'ok' };
+const riskMap = {
+  mixed:{score:64,label:'中风险',headline:'机械交叉 + 人员侵入',narrative:'视频事件与监测数据共同进入规则引擎，输出可解释的分级预警。'},
+  cross:{score:78,label:'高风险',headline:'机械交叉间距不足',narrative:'挖掘机与渣土车接近，视频轨迹预测连续 3 帧确认，距离低于 5 m 安全阈值。'},
+  intrusion:{score:91,label:'高风险',headline:'人员进入旋转半径',narrative:'人员检测框进入挖掘机动态回转半径，属于最高优先级红色预警。'},
+  ramp:{score:76,label:'高风险',headline:'坡道车辆状态异常',narrative:'坡比、速度与车身偏移组合满足坡道倾覆风险规则。'},
+  sensor:{score:82,label:'高风险',headline:'监测数据与现场违章关联',narrative:'支撑轴力变化速率超阈值，同时现场存在机械交叉作业，风险等级升级。'}
+};
+function currentRiskInfo(){
+  const base = riskMap[state.scenario] || riskMap.mixed;
+  if(state.apiEnabled && state.remoteRisk){
+    return { ...base, score: state.remoteRisk.score, label: state.remoteRisk.label, headline: state.remoteRisk.headline || base.headline };
+  }
+  return base;
+}
+
+/* ================= DOM 快捷 ================= */
+const $ = (s, root=document) => root.querySelector(s);
+const $$ = (s, root=document) => Array.from(root.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ================= 导航与通用 ================= */
+function switchView(view){
+  state.view = view;
+  $$('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + view));
+  $$('.nav [data-view-btn]').forEach(b => {
+    const on = b.dataset.viewBtn === view;
+    b.classList.toggle('active', on);
+    if(on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  window.scrollTo({top:0, behavior:'smooth'});
+  renderAll();
+  window.dispatchEvent(new CustomEvent('pit-view', {detail: view}));
+}
+document.addEventListener('click', e => {
+  const nav = e.target.closest('[data-view-btn]');
+  if(nav) switchView(nav.dataset.viewBtn);
+  const camBtn = e.target.closest('[data-cam-btn]');
+  if(camBtn){ state.camera = Number(camBtn.dataset.camBtn); renderCameraUI(); }
+  const sc = e.target.closest('button[data-scenario]');
+  if(sc) triggerScenario(sc.dataset.scenario);
+  const act = e.target.closest('[data-alert-action]');
+  if(act) advanceAlert(act.dataset.alertId, act.dataset.alertAction);
+});
+
+function toast(msg){
+  const el = $('#toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(window.__toastT); window.__toastT = setTimeout(()=>el.classList.remove('show'), 2200);
+}
+
+/* ================= 渲染 ================= */
+function activeAlerts(){ return state.alerts.filter(a => a.status !== '已销项'); }
+function sortedAlerts(){
+  const statusOrder = { '待确认':0, '已确认':1, '处置中':2, '已销项':3 };
+  const levelOrder = { high:0, medium:1, low:2 };
+  return [...state.alerts].sort((a,b) => (statusOrder[a.status] ?? 9) - (statusOrder[b.status] ?? 9) || (levelOrder[a.level] ?? 9) - (levelOrder[b.level] ?? 9));
+}
+
+function renderStats(){
+  const info = currentRiskInfo();
+  $('#statRisk').innerHTML = info.score + '<em>/100</em>';
+  $('#statRiskSub').textContent = info.label + ' · 需现场确认';
+  $('#statAlerts').innerHTML = activeAlerts().length + '<em>条</em>';
+  $('#statRisk').style.color = info.score >= 75 ? 'var(--red)' : (info.score >= 55 ? 'var(--orange)' : 'var(--green)');
+}
+
+function renderCameraUI(){
+  $$('#camTabs .cam-tab').forEach(b => b.classList.toggle('active', Number(b.dataset.camBtn) === state.camera));
+  const names = camNames;
+  $('#activeCamName').textContent = names[state.camera];
+  $('#camHud').textContent = names[state.camera];
+  const nightMode = state.night || state.camera === 2;
+  $('#videoModeTag').textContent = nightMode ? '夜间低照度 · 增强 ON' : '日间工况 · 实时识别';
+  $('#videoModeTag').className = 'tag ' + (nightMode ? 'blue' : 'orange');
+}
+
+function renderRisk(){
+  const info = currentRiskInfo();
+  $('#riskBig').textContent = info.score;
+  $('#riskLevel').textContent = info.label;
+  $('#riskHeadline').textContent = info.headline;
+  $('#riskNarrative').textContent = info.narrative;
+  const c = 2 * Math.PI * 42;
+  const ring = $('#riskRing');
+  ring.style.strokeDasharray = c;
+  ring.style.strokeDashoffset = c * (1 - info.score / 100);
+  ring.style.stroke = info.score >= 75 ? 'var(--red)' : (info.score >= 55 ? 'var(--orange)' : 'var(--green)');
+  const top = sortedAlerts().find(a => a.status !== '已销项');
+  if(top){
+    $('#topRiskTitle').textContent = top.title;
+    $('#topRiskMeta').textContent = top.cam + ' · 置信度 ' + (typeof top.confidence === 'number' ? top.confidence.toFixed(2) : (top.level === 'high' ? '0.92' : top.level === 'medium' ? '0.90' : '0.86'));
+    $('#suggestionText').textContent = top.suggestion;
+    const btn = $('#ackTopBtn');
+    const actionMap = { '待确认':['confirm','确认当前告警'], '已确认':['start','开始处置'], '处置中':['close','确认销项'] };
+    const a = actionMap[top.status] || ['',''];
+    btn.dataset.alertId = top.id; btn.dataset.alertAction = a[0]; btn.textContent = a[1];
+    btn.style.display = a[0] ? '' : 'none';
+  } else {
+    $('#topRiskTitle').textContent = '当前无未闭环告警';
+    $('#topRiskMeta').textContent = '巡检运行中';
+    $('#suggestionText').textContent = '保持视频与监测数据自动巡检，按周复盘误报漏报并迭代阈值。';
+    $('#ackTopBtn').style.display = 'none';
+  }
+}
+
+function alertCardHtml(a, compact=false){
+  const stCls = statusText[a.status] || '';
+  const actions = a.status === '待确认' ? '<button class="btn primary sm" data-alert-action="confirm" data-alert-id="'+a.id+'">确认告警</button>'
+    : a.status === '已确认' ? '<button class="btn sm" data-alert-action="start" data-alert-id="'+a.id+'">开始处置</button>'
+    : a.status === '处置中' ? '<button class="btn sm" data-alert-action="close" data-alert-id="'+a.id+'">确认销项</button>' : '';
+  return `<div class="alert-card ${a.level} ${a.status==='已销项'?'closed':''}">
+    <div class="alert-top"><span class="level ${a.level}">${levelText[a.level]}</span><strong>${esc(a.title)}</strong><span class="alert-time">${a.time}</span></div>
+    <div class="alert-meta">${esc(a.domainName || '深基坑工程')} · ${esc(a.cam)} · ${a.id}</div>
+    ${compact ? '' : `<p class="alert-detail">${esc(a.detail)}</p><p class="alert-detail suggestion-line">处置建议：${esc(a.suggestion)}</p>`}
+    <div class="alert-actions"><span class="status ${stCls}">${a.status}</span><div class="alert-act-right">${actions}<button type="button" class="alert-copy" data-alert-copy="${a.id}">复制摘要</button></div></div>
+  </div>`;
+}
+
+function filteredAlerts(){
+  const q = (state.alertSearch || '').trim().toLowerCase();
+  return sortedAlerts().filter(a => {
+    if(state.alertStatus && a.status !== state.alertStatus) return false;
+    if(state.alertDomain && a.domain !== state.alertDomain) return false;
+    if(q){
+      const hay = [a.id, a.title, a.detail, a.rule, a.domainName, a.cam, a.assignee || ''].join(' ').toLowerCase();
+      if(!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+function renderAlerts(){
+  const ov = $('#overviewAlerts'), all = $('#allAlerts');
+  const sorted = sortedAlerts();
+  const filtered = filteredAlerts();
+  ov.innerHTML = sorted.slice(0,3).map(a => alertCardHtml(a, true)).join('') || '<div class="empty">当前没有告警</div>';
+  all.innerHTML = filtered.map(a => alertCardHtml(a, false)).join('') || '<div class="empty">没有匹配当前筛选条件的告警，试试重置筛选</div>';
+  const countEl = $('#alertCountText');
+  if(countEl) countEl.textContent = `共 ${state.alerts.length} 条 · 当前筛选 ${filtered.length} 条 · 未闭环 ${activeAlerts().length} 条`;
+}
+
+function renderSensors(){
+  const s = state.sensors;
+  // overview cards
+  const av = $('#sparkVal-axial'); if(av) av.innerHTML = s.axial.value + ' <small>kN</small>';
+  const ab = $('#sparkBadge-axial'); if(ab){ ab.textContent = s.axial.status; ab.className = 'badge ' + (s.axial.tone === 'danger' ? 'danger' : s.axial.tone === 'warn' ? 'warn' : 'ok'); }
+  const sv = $('#sensorCardVal-axial'); if(sv) sv.innerHTML = s.axial.value + ' <small>kN</small>';
+  const sb = $('#sensorCardBadge-axial'); if(sb){ sb.textContent = s.axial.status; sb.className = 'badge ' + (s.axial.tone === 'danger' ? 'danger' : s.axial.tone === 'warn' ? 'warn' : 'ok'); }
+  // table
+  const rows = [
+    ['支撑轴力 ZL-03', s.axial.value + ' kN', s.axial.delta, '3800 kN', '土方开挖', s.axial.status, s.axial.tone],
+    ['地下水位 SW-02', s.water.value + ' m', s.water.delta, '-4.50 m', '基坑降水', s.water.status, s.water.tone],
+    ['地表沉降 DB-04', s.settle.value + ' mm', s.settle.delta, '25 mm', '周边道路', s.settle.status, s.settle.tone],
+    ['锚索拉力 MS-01', s.anchor.value + ' kN', s.anchor.delta, '600 kN', '支护结构', s.anchor.status, s.anchor.tone]
+  ];
+  const el = $('#sensorRows');
+  if(el) el.innerHTML = rows.map(r => `<tr><td><b>${r[0]}</b></td><td class="num">${r[1]}</td><td class="mono">${r[2]}</td><td class="mono">${r[3]}</td><td>${r[4]}</td><td><span class="badge ${r[5]==='超限'||r[6]==='danger'?'danger':(r[6]==='warn'?'warn':'ok')}">${r[5]}</span></td></tr>`).join('');
+  renderSparkCharts();
+}
+
+function renderAll(){
+  renderStats(); renderCameraUI(); renderRisk(); renderAlerts(); renderSensors();
+  $$('.trigger').forEach(b => b.classList.toggle('active', b.dataset.scenario === state.scenario));
+  document.documentElement.dataset.scenario = state.scenario;
+  document.documentElement.dataset.night = state.night ? '1' : '0';
+  const info = currentRiskInfo();
+  window.dispatchEvent(new CustomEvent('pit-state', {detail:{
+    scenario: state.scenario, night: state.night, risk: info.score, label: info.label,
+    alerts: activeAlerts().length, headline: info.headline
+  }}));
+}
+
+/* ================= 交互：场景与告警 ================= */
+function currentTimeStr(){
+  const d = new Date();
+  return d.toLocaleTimeString('zh-CN', {hour12:false});
+}
+function advanceAlert(id, action){
+  if(state.apiEnabled){
+    const msgs = { confirm:'已确认告警 · 已写入 SQLite 台账', start:'已进入处置 · 已写入 SQLite 台账', close:'已销项 · 闭环记录已归档' };
+    toast('正在提交后端告警流转…');
+    API.transition(id, action).then(d => { applyRemoteDashboard(d); toast(msgs[action] || '告警状态已更新'); })
+      .catch(err => { console.warn('alert transition failed', err); toast('后端操作失败：' + (err.message || '请重试')); });
+    return;
+  }
+  const a = state.alerts.find(x => x.id === id); if(!a) return;
+  if(action === 'confirm' && a.status === '待确认'){ a.status = '已确认'; toast('已确认告警 · 等待现场处置'); }
+  if(action === 'start' && a.status === '已确认'){ a.status = '处置中'; toast('已进入处置 · 记录现场反馈'); }
+  if(action === 'close' && a.status === '处置中'){ a.status = '已销项'; toast('已销项 · 闭环记录已归档'); }
+  renderAll();
+}
+const scenarioToastLabels = { cross:'已触发：机械交叉作业间距不足', intrusion:'已触发：人员进入机械旋转半径', ramp:'已触发：坡道车辆状态异常', sensor:'已触发：支撑轴力异常 + 现场违章' };
+function prepareScenarioBase(sc){
+  state.scenario = sc;
+  if(sc === 'cross') state.camera = 0;
+  if(sc === 'ramp') state.camera = 1;
+  if(sc === 'intrusion' || sc === 'sensor') state.camera = 2;
+  if(sc === 'sensor'){
+    state.sensors.axial.value = 3920; state.sensors.axial.delta = '+11.8% / 1h'; state.sensors.axial.status = '超限'; state.sensors.axial.tone = 'danger';
+  } else {
+    state.sensors.axial.value = 3420; state.sensors.axial.delta = '+8.2% / 1h'; state.sensors.axial.status = '关注'; state.sensors.axial.tone = 'warn';
+  }
+  state.remoteRisk = null;
+}
+function triggerScenarioLocal(sc){
+  const prevScene = state.scenario;
+  if(prevScene === 'sensor' && sc !== 'sensor'){
+    const sensorAlert = state.alerts.find(x => x.sim === 'sensor');
+    if(sensorAlert && sensorAlert.status !== '已销项') sensorAlert.status = '已销项';
+  }
+  prepareScenarioBase(sc);
+  const a = state.alerts.find(x => x.sim === sc);
+  if(a){ a.status = '待确认'; a.time = currentTimeStr(); }
+  renderAll();
+  toast(scenarioToastLabels[sc] || '场景已更新');
+}
+function triggerScenario(sc){
+  if(!state.apiEnabled){ triggerScenarioLocal(sc); return; }
+  prepareScenarioBase(sc);
+  renderAll();
+  toast('正在提交后端规则引擎…');
+  API.runScenario(sc).then(d => {
+    applyRemoteDashboard(d);
+    toast(scenarioToastLabels[sc] || '场景已更新');
+  }).catch(err => {
+    console.warn('API scenario failed', err);
+    setApiBadge(false, '后端未响应 · 静态演示');
+    triggerScenarioLocal(sc);
+    toast('后端未响应，已切回本地演示');
+  });
+}
+function resetAll(){
+  state.night = false; state.auto = false;
+  clearInterval(state.autoTimer); state.autoTimer = null; $('#autoBtn').textContent = '▶ 自动演示'; $('#autoBtn').classList.remove('primary');
+  stopTwinTour();
+  $('#nightBtn').classList.remove('primary'); $('#nightBtn').setAttribute('aria-pressed', 'false');
+  if(state.apiEnabled){
+    toast('正在重置后端演示台账…');
+    API.reset().then(d => { applyRemoteDashboard(d); toast('已恢复初始演示态势 · 后端台账已重置'); })
+      .catch(err => { console.warn('reset failed', err); toast('后端重置失败：' + (err.message || '请重试')); });
+    return;
+  }
+  state.scenario = 'mixed'; state.camera = 2;
+  state.alerts.forEach((a,i) => { a.status = i === 0 ? '待确认' : i === 1 ? '已确认' : i === 2 ? '处置中' : '已销项'; });
+  state.sensors.axial.value = 3420; state.sensors.axial.delta = '+8.2% / 1h'; state.sensors.axial.status = '关注'; state.sensors.axial.tone = 'warn';
+  state.sensors.settle.value = 18.6; state.sensors.settle.delta = '+1.4 mm / 24h'; state.sensors.settle.status = '关注'; state.sensors.settle.tone = 'warn';
+  renderAll(); toast('已恢复初始演示态势');
+}
+
+/* ================= 完整程序：FastAPI 后端接入层 ================= */
+const API = {
+  async request(url, opts = {}){
+    const r = await fetch(url, { cache: 'no-store', ...opts });
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const ct = r.headers.get('content-type') || '';
+    if(!ct.includes('application/json')) throw new Error('非 JSON 响应');
+    return r.json();
+  },
+  async init(){
+    const hinted = document.querySelector('meta[name="pitsentinel-backend"]')?.content === '1' || new URLSearchParams(location.search).get('api') === '1';
+    if(!hinted){ setApiBadge(false); return; }
+    try {
+      const h = await this.request('/api/health');
+      if(!h || h.status !== 'ok' || h.service !== 'pitsentinel') throw new Error('不是基坑哨兵后端');
+      try {
+        const dm = await this.request('/api/domains');
+        if(dm && Array.isArray(dm.items) && dm.items.length) state.domains = dm.items;
+      } catch(e){ /* 旧后端无 domains 接口时保留内置列表 */ }
+      renderDomainBar();
+      let d = await this.request('/api/dashboard');
+      if((!d.alerts || !d.alerts.length) && !d.latest){
+        try { d = await this.request('/api/demo/seed', { method:'POST' }); } catch(e){ /* 保留空台账 */ }
+      }
+      setApiBadge(true);
+      applyRemoteDashboard(d);
+      this.connectEvents();
+    } catch(e){
+      setApiBadge(false);
+    }
+  },
+  connectEvents(){
+    if (typeof EventSource === 'undefined' || this._es) return;
+    try {
+      const es = new EventSource('/api/events');
+      this._es = es;
+      es.addEventListener('dashboard', ev => {
+        try {
+          const d = JSON.parse(ev.data);
+          if (d && d.connected) applyRemoteDashboard(d);
+        } catch (err) { console.warn('SSE parse failed', err); }
+      });
+    } catch (e) { console.warn('SSE unavailable, keep manual refresh', e); }
+  },
+  async runScenario(sc){
+    await this.request('/api/demo/run/' + encodeURIComponent(sc), { method:'POST' });
+    return this.request('/api/dashboard');
+  },
+  async transition(id, action){
+    await this.request('/api/alerts/' + encodeURIComponent(id) + '/transition', {
+      method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ action })
+    });
+    return this.request('/api/dashboard');
+  },
+  async reset(){
+    return this.request('/api/demo/reset', { method:'POST' });
+  },
+  async domainDemo(id){
+    return this.request('/api/domains/' + encodeURIComponent(id) + '/demo', { method:'POST' });
+  }
+};
+function setApiBadge(on, label){
+  state.apiEnabled = !!on;
+  const el = $('#apiStatus');
+  if(el){
+    el.textContent = on ? '后端已连接 · SQLite' : (label || '静态演示模式');
+    el.className = 'tag ' + (on ? 'green' : '');
+    el.title = on ? 'FastAPI 后端已连接：规则引擎实时计算，告警写入 SQLite 台账' : '未检测到后端服务，当前使用前端模拟数据';
+  }
+  const note = $('#sideNoteText');
+  if(note) note.textContent = on
+    ? '已连接 FastAPI 后端：规则引擎实时计算，告警写入 SQLite 台账；三维现场、监测与告警闭环同步联动。'
+    : '交互原型，使用模拟视频场景与合成监测数据，用于赛题 06 方案演示。所有数值均为演示数据。';
+  if(typeof AgentUI !== 'undefined') AgentUI.refreshStatus();
+}
+function mapBackendAlert(a){
+  const ruleToSim = { intrusion:'intrusion', cross:'cross', ramp:'ramp', sensor:'sensor' };
+  const camMap = { 'CAM-01':'CAM-01 · 南侧基坑', 'CAM-02':'CAM-02 · 东侧坡道', 'CAM-03':'CAM-03 · 西侧作业面' };
+  const statusMap = { pending:'待确认', confirmed:'已确认', in_progress:'处置中', closed:'已销项' };
+  const ts = Number(a.created_at || a.updated_at || 0);
+  let time = '--:--:--';
+  if(ts){ const d = new Date(ts * 1000); time = d.toLocaleTimeString('zh-CN', { hour12:false }); }
+  const domain = a.domain || 'deep_pit';
+  const domainName = (state.domains.find(d => d.id === domain) || {}).name || (domain === 'deep_pit' ? '深基坑工程' : domain);
+  return {
+    id: a.id, sim: ruleToSim[a.rule] || 'cross', time, domain, domainName,
+    level: a.severity || 'medium', cam: camMap[a.camera_id] || a.camera_id || '现场',
+    title: a.title, status: a.status_label || statusMap[a.status] || '待确认',
+    detail: a.detail, suggestion: a.suggestion, confidence: typeof a.confidence === 'number' ? a.confidence : undefined
+  };
+}
+function deriveScenarioFromLatest(latest){
+  if(latest && latest.scenario && riskMap[latest.scenario]) return latest.scenario;
+  const rules = new Set(((latest && latest.events) || []).map(e => e.rule));
+  if(rules.has('sensor')) return 'sensor';
+  if(rules.has('intrusion')) return 'intrusion';
+  if(rules.has('ramp')) return 'ramp';
+  if(rules.has('cross')) return 'cross';
+  return null;
+}
+function applyRemoteDashboard(d){
+  if(!d || !d.connected) return;
+  if(Array.isArray(d.alerts)) state.alerts = d.alerts.map(mapBackendAlert);
+  const latest = d.latest || null;
+  if(latest){
+    const sc = deriveScenarioFromLatest(latest);
+    if(sc){
+      state.scenario = sc;
+      state.camera = sc === 'cross' ? 0 : sc === 'ramp' ? 1 : (sc === 'intrusion' || sc === 'sensor') ? 2 : state.camera;
+    }
+    const topEvent = (latest.events || [])[0];
+    state.remoteRisk = {
+      score: Number(latest.risk_score ?? 0),
+      label: latest.risk_level || '低风险',
+      headline: topEvent && topEvent.title ? topEvent.title : undefined
+    };
+    if(sc === 'sensor'){
+      state.sensors.axial.value = 3920; state.sensors.axial.delta = '+11.8% / 1h'; state.sensors.axial.status = '超限'; state.sensors.axial.tone = 'danger';
+    } else {
+      state.sensors.axial.value = 3420; state.sensors.axial.delta = '+8.2% / 1h'; state.sensors.axial.status = '关注'; state.sensors.axial.tone = 'warn';
+    }
+  } else {
+    state.remoteRisk = null;
+    const active = state.alerts.find(a => a.status !== '已销项');
+    if(active && active.sim) state.scenario = active.sim;
+  }
+  renderAll();
+}
+
+$('#nightBtn').addEventListener('click', () => { state.night = !state.night; $('#nightBtn').classList.toggle('primary', state.night); $('#nightBtn').setAttribute('aria-pressed', String(state.night)); renderCameraUI(); toast(state.night ? '已切换：夜间工况灯光模拟' : '已恢复：日间工况'); });
+$('#resetBtn').addEventListener('click', resetAll);
+$('#exportAlertsBtn').addEventListener('click', () => {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+  const payload = {
+    project: '基坑哨兵——深基坑施工现场安全智能检测系统',
+    scenario: state.scenario,
+    riskScore: currentRiskInfo().score,
+    riskLevel: currentRiskInfo().label,
+    exportedAt: d.toISOString(),
+    alerts: state.alerts
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `基坑哨兵_告警台账_${stamp}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('当前告警台账已导出');
+});
+$('#sensorTriggerBtn').addEventListener('click', () => triggerScenario('sensor'));
+$('#autoBtn').addEventListener('click', () => {
+  state.auto = !state.auto;
+  const btn = $('#autoBtn');
+  if(state.auto){
+    stopTwinTour();
+    btn.textContent = '■ 停止自动演示'; btn.classList.add('primary');
+    const seq = ['cross','intrusion','ramp','sensor']; let idx = 0;
+    triggerScenario(seq[idx]);
+    state.autoTimer = setInterval(() => { idx = (idx + 1) % seq.length; triggerScenario(seq[idx]); }, 5600);
+  } else {
+    btn.textContent = '▶ 自动演示'; btn.classList.remove('primary');
+    clearInterval(state.autoTimer); state.autoTimer = null;
+  }
+});
+
+/* ===== 三维现场自动巡检 ===== */
+const twinTourSeq = [
+  { scenario: 'cross', preset: 'overview', pick: 'truck', step: '机械交叉' },
+  { scenario: 'intrusion', preset: 'excavator', pick: 'worker', step: '人员进入半径' },
+  { scenario: 'ramp', preset: 'ramp', pick: 'truck', step: '坡道异常' },
+  { scenario: 'sensor', preset: 'wall', pick: 'sensor', step: '监测异常' }
+];
+let twinTourIdx = 0;
+function stopTwinTour(){
+  if(state.twinTourTimer){ clearInterval(state.twinTourTimer); state.twinTourTimer = null; }
+  state.twinTour = false;
+  const btn = $('#twinTourBtn');
+  if(btn){ btn.textContent = '▶ 自动巡检'; btn.classList.remove('primary'); btn.setAttribute('aria-pressed', 'false'); }
+}
+function twinTourStep(){
+  const step = twinTourSeq[twinTourIdx % twinTourSeq.length];
+  triggerScenario(step.scenario);
+  const preset = document.querySelector(`.twin-preset[data-twin-view="${step.preset}"]`);
+  if(preset) preset.click();
+  window.dispatchEvent(new CustomEvent('pit-twin-select', { detail: { key: step.pick } }));
+  const btn = $('#twinTourBtn');
+  if(btn) btn.textContent = `■ 停止巡检 · ${twinTourIdx % twinTourSeq.length + 1}/4`;
+  twinTourIdx = (twinTourIdx + 1) % twinTourSeq.length;
+}
+$('#twinTourBtn').addEventListener('click', () => {
+  if(state.twinTour){ stopTwinTour(); return; }
+  if(state.auto){
+    state.auto = false; clearInterval(state.autoTimer); state.autoTimer = null;
+    $('#autoBtn').textContent = '▶ 自动演示'; $('#autoBtn').classList.remove('primary');
+  }
+  state.twinTour = true; twinTourIdx = 0;
+  const btn = $('#twinTourBtn'); btn.classList.add('primary'); btn.setAttribute('aria-pressed', 'true');
+  twinTourStep();
+  state.twinTourTimer = setInterval(twinTourStep, 5200);
+});
+window.addEventListener('pit-view', e => { if(e.detail !== 'twin' && state.twinTour) stopTwinTour(); });
+$$('#view-twin .trigger').forEach(b => b.addEventListener('click', () => { if(state.twinTour) stopTwinTour(); }));
+
+/* ================= 时钟 ================= */
+function tickClock(){
+  const d = new Date();
+  const p = n => String(n).padStart(2,'0');
+  const s = `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  $('#clock').textContent = s;
+  const hud = $('#timeHud'); if(hud) hud.textContent = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+setInterval(tickClock, 1000); tickClock();
+
+/* ================= Canvas 通用绘图 ================= */
+function rr(ctx,x,y,w,h,r){
+  const rad = Math.min(r, w/2, h/2);
+  ctx.beginPath(); ctx.moveTo(x+rad,y); ctx.arcTo(x+w,y,x+w,y+h,rad); ctx.arcTo(x+w,y+h,x,y+h,rad); ctx.arcTo(x,y+h,x,y,rad); ctx.arcTo(x,y,x+w,y,rad); ctx.closePath();
+}
+function drawLabel(ctx,text,x,y,bg='#142126',fg='#fff',size=15){
+  ctx.save(); ctx.font = `600 ${size}px "IBM Plex Mono", monospace`;
+  const w = ctx.measureText(text).width + 16;
+  ctx.fillStyle = bg; rr(ctx,x,y- size - 6,w,size+10,6); ctx.fill();
+  ctx.fillStyle = fg; ctx.fillText(text,x+8,y-5); ctx.restore();
+}
+function drawDetection(ctx,x,y,w,h,label,conf,color='#ff922b'){
+  ctx.save();
+  ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.setLineDash([10,7]); ctx.strokeRect(x,y,w,h);
+  ctx.setLineDash([]);
+  // corner accents
+  const len=18; ctx.lineWidth=4; ctx.strokeStyle=color;
+  [[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]].forEach(([px,py,sx,sy])=>{ ctx.beginPath(); ctx.moveTo(px+sx*len,py); ctx.lineTo(px,py); ctx.lineTo(px,py+sy*len); ctx.stroke(); });
+  const text = `${label}  ${conf.toFixed(2)}`;
+  ctx.font = '600 15px "IBM Plex Mono", monospace';
+  const tw = ctx.measureText(text).width + 16;
+  ctx.fillStyle = color; rr(ctx,x,y-30,tw,26,5); ctx.fill();
+  ctx.fillStyle = '#071012'; ctx.fillText(text,x+8,y-11);
+  ctx.restore();
+}
+function drawSky(ctx,cam,night){
+  if(night){
+    const g = ctx.createLinearGradient(0,0,0,330); g.addColorStop(0,'#0a161e'); g.addColorStop(1,'#1b2d31');
+    ctx.fillStyle=g; ctx.fillRect(0,0,960,540);
+  } else {
+    const g = ctx.createLinearGradient(0,0,0,330); g.addColorStop(0,'#cfe0df'); g.addColorStop(.62,'#f2eee2'); g.addColorStop(1,'#e3d4bd');
+    ctx.fillStyle=g; ctx.fillRect(0,0,960,540);
+  }
+}
+function drawSkyline(ctx,night,baseY){
+  ctx.save(); ctx.fillStyle = night ? 'rgba(8,20,25,.85)' : 'rgba(131,154,150,.32)';
+  const boxes = [[40,60,70],[120,38,90],[230,55,62],[410,34,110],[545,52,60],[630,44,84],[730,25,72],[830,58,86]];
+  boxes.forEach(([x,h,w])=>{ ctx.fillRect(x, baseY-h, w, h); });
+  ctx.restore();
+}
+function drawFence(ctx,y,x1=0,x2=960){
+  ctx.save();
+  ctx.strokeStyle='#697b7a'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(x1,y); ctx.lineTo(x2,y); ctx.stroke();
+  for(let x=x1; x<x2; x+=44){ ctx.fillStyle = (Math.floor(x/44)%2===0) ? '#d9480f' : '#f8f4ec'; ctx.fillRect(x,y-15,20,15); ctx.fillStyle = '#5c6d6b'; ctx.fillRect(x+20,y-15,20,15); }
+  ctx.restore();
+}
+function drawExcavator(ctx,x,y,s=1,boom=0,palette='#e8a317'){
+  ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+  // shadow
+  ctx.fillStyle='rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(0,17,95,16,0,0,Math.PI*2); ctx.fill();
+  // tracks
+  ctx.fillStyle='#25353a'; rr(ctx,-76,-15,152,31,15); ctx.fill();
+  ctx.fillStyle='#587174'; for(let i=-58;i<=58;i+=29){ ctx.beginPath(); ctx.arc(i,1,7,0,Math.PI*2); ctx.fill(); }
+  // body
+  ctx.fillStyle=palette; rr(ctx,-52,-73,104,60,11); ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.16)'; rr(ctx,-44,-66,88,10,5); ctx.fill();
+  // cab
+  ctx.fillStyle='#1d343b'; rr(ctx,-23,-67,57,38,7); ctx.fill();
+  ctx.fillStyle='#68a7b3'; rr(ctx,-16,-60,41,23,4); ctx.fill();
+  // boom
+  ctx.save(); ctx.translate(24,-59); ctx.rotate(boom);
+  ctx.strokeStyle='#d8950c'; ctx.lineWidth=16; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(74,-58); ctx.stroke();
+  ctx.strokeStyle='#ebb338'; ctx.lineWidth=7; ctx.beginPath(); ctx.moveTo(4,-2); ctx.lineTo(70,-55); ctx.stroke();
+  // arm
+  ctx.strokeStyle='#d8950c'; ctx.lineWidth=12; ctx.beginPath(); ctx.moveTo(74,-58); ctx.lineTo(112,-6); ctx.stroke();
+  ctx.strokeStyle='#2d4146'; ctx.lineWidth=10; ctx.beginPath(); ctx.moveTo(112,-6); ctx.lineTo(130,12); ctx.stroke();
+  ctx.fillStyle='#2d4146'; ctx.beginPath(); ctx.moveTo(124,8); ctx.lineTo(146,12); ctx.lineTo(138,27); ctx.lineTo(119,18); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.restore();
+}
+function drawTruck(ctx,x,y,s=1,tilt=0,night=false){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(tilt); ctx.scale(s,s);
+  ctx.fillStyle='rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(0,20,112,16,0,0,Math.PI*2); ctx.fill();
+  // wheels
+  ctx.fillStyle='#202f34'; [-68,-22,56,88].forEach(wx=>{ ctx.beginPath(); ctx.arc(wx,10,15,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#6d8588'; ctx.beginPath(); ctx.arc(wx,10,6,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#202f34'; });
+  // cargo bed
+  ctx.fillStyle= night ? '#40585d' : '#3f6b7d'; rr(ctx,-92,-58,137,58,5); ctx.fill();
+  ctx.fillStyle= night ? 'rgba(227,205,164,.7)' : '#c9ad84'; ctx.beginPath(); ctx.moveTo(-86,-58); ctx.lineTo(-35,-82); ctx.lineTo(38,-70); ctx.lineTo(45,-58); ctx.closePath(); ctx.fill();
+  // cab
+  ctx.fillStyle= night ? '#7c9a9e' : '#e0a526'; rr(ctx,49,-72,56,72,10); ctx.fill();
+  ctx.fillStyle='#1a3037'; rr(ctx,62,-61,32,30,5); ctx.fill();
+  ctx.fillStyle='#d7e4e5'; rr(ctx,58,10,48,8,4); ctx.fill();
+  // warning light
+  ctx.fillStyle='#ffd43b'; ctx.beginPath(); ctx.arc(76,-76,5,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+function drawWorker(ctx,x,y,s=1,night=false){
+  ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+  ctx.fillStyle='rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(0,22,14,5,0,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='#273b40'; ctx.lineWidth=5; ctx.beginPath(); ctx.moveTo(-4,7); ctx.lineTo(-8,22); ctx.moveTo(4,7); ctx.lineTo(9,22); ctx.stroke();
+  ctx.fillStyle=night?'#9fb7b6':'#f0a020'; rr(ctx,-10,-22,20,32,6); ctx.fill();
+  ctx.fillStyle='#f4efe2'; ctx.beginPath(); ctx.arc(0,-30,9,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#d9480f'; ctx.beginPath(); ctx.arc(0,-34,10,Math.PI,Math.PI*2); ctx.fill(); ctx.fillRect(-10,-35,20,4);
+  ctx.strokeStyle='#283e43'; ctx.lineWidth=4; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(-8,-15); ctx.lineTo(-16,-5); ctx.moveTo(8,-15); ctx.lineTo(16,-7); ctx.stroke();
+  ctx.restore();
+}
+function drawNightOverlay(ctx){
+  ctx.save(); ctx.fillStyle='rgba(5,14,19,.25)'; ctx.fillRect(0,0,960,540);
+  // subtle vignette
+  const g=ctx.createRadialGradient(480,290,80,480,290,580); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,.35)'); ctx.fillStyle=g; ctx.fillRect(0,0,960,540);
+  ctx.restore();
+}
+
+/* ================= 三路场景 ================= */
+function drawCam0(ctx,t,night){
+  drawSky(ctx,0,night); drawSkyline(ctx,night,300);
+  // ground
+  ctx.fillStyle=night?'#1d2a2c':'#d8c8ad'; ctx.fillRect(0,300,960,240);
+  // pit
+  ctx.beginPath(); ctx.moveTo(120,318); ctx.lineTo(840,318); ctx.lineTo(760,540); ctx.lineTo(185,540); ctx.closePath(); ctx.fillStyle=night?'#101b1e':'#2c3c40'; ctx.fill();
+  ctx.strokeStyle=night?'#36595c':'#6f8987'; ctx.lineWidth=3; ctx.stroke();
+  // excavation strata
+  ctx.strokeStyle=night?'rgba(106,139,134,.25)':'rgba(102,85,62,.22)'; ctx.lineWidth=2; for(let i=0;i<4;i++){ ctx.beginPath(); ctx.moveTo(180+i*25,360+i*42); ctx.lineTo(780-i*18,360+i*42); ctx.stroke(); }
+  drawFence(ctx,302,60,900);
+  // equipment positions
+  const cross = state.scenario === 'cross';
+  const exX = cross ? 405 + Math.sin(t*.5)*8 : 340 + Math.sin(t*.35)*16;
+  const trX = cross ? 610 - Math.sin(t*.45)*10 : 670 + Math.sin(t*.28)*24;
+  // risk circle
+  ctx.save(); ctx.strokeStyle= cross ? 'rgba(201,42,42,.7)' : 'rgba(255,146,43,.42)'; ctx.lineWidth=2; ctx.setLineDash([12,10]); ctx.beginPath(); ctx.ellipse(exX, 370, 185, 96, 0, 0, Math.PI*2); ctx.stroke(); ctx.restore();
+  drawExcavator(ctx,exX,377,0.92,Math.sin(t*2.0)*0.09, night?'#a48a37':'#e8a317');
+  drawTruck(ctx,trX,398,0.86,0,night);
+  // distance line
+  ctx.save(); ctx.strokeStyle= cross ? '#ff6b6b' : '#74c0fc'; ctx.lineWidth=2; ctx.setLineDash([6,6]); ctx.beginPath(); ctx.moveTo(exX+72,388); ctx.lineTo(trX-88,388); ctx.stroke(); ctx.restore();
+  drawDetection(ctx,exX-104,250,244,176,'挖掘机',0.96,'#ff922b');
+  drawDetection(ctx,trX-100,286,214,144,'渣土车',0.94,'#4dabf7');
+  drawLabel(ctx, cross ? '间距 3.2m · 低于 5m' : '间距 7.8m', 490, 452, cross?'#c92a2a':'#1c7ed6', '#fff', 17);
+  if(cross) drawLabel(ctx,'! 机械交叉碰撞风险', 300, 90, '#c92a2a', '#fff', 19);
+  if(night) drawNightOverlay(ctx);
+}
+function drawCam1(ctx,t,night){
+  drawSky(ctx,1,night); drawSkyline(ctx,night,290);
+  ctx.fillStyle=night?'#1a282b':'#d6c6aa'; ctx.fillRect(0,290,960,250);
+  // ramp
+  ctx.beginPath(); ctx.moveTo(70,470); ctx.lineTo(640,260); ctx.lineTo(835,260); ctx.lineTo(240,500); ctx.closePath(); ctx.fillStyle=night?'#26383d':'#586d70'; ctx.fill();
+  ctx.strokeStyle='#e8b04a'; ctx.lineWidth=4; ctx.setLineDash([28,24]); ctx.beginPath(); ctx.moveTo(154,465); ctx.lineTo(735,288); ctx.stroke(); ctx.setLineDash([]);
+  // guardrails
+  ctx.strokeStyle='#d4a43e'; ctx.lineWidth=4; ctx.beginPath(); ctx.moveTo(70,470); ctx.lineTo(640,260); ctx.stroke();
+  // incline text
+  drawLabel(ctx,'坡比 1:1.25  ·  坡度 38.7°', 560, 122, night?'#3f5f64':'#fff4df', night?'#eaf6f4':'#523b27', 17);
+  // truck along ramp
+  const p = (Math.sin(t*.55)+1)/2; // 0..1
+  const ramp = state.scenario === 'ramp';
+  const tx = ramp ? 380 + Math.sin(t*1.4)*24 : 245 + p*420;
+  const ty = ramp ? 375 + Math.cos(t*1.4)*5 : 453 - p*168;
+  const tilt = ramp ? 0.05 + Math.sin(t*2)*0.035 : 0;
+  drawTruck(ctx, tx, ty, 0.72, tilt, night);
+  drawDetection(ctx, tx-90, ty-118, 214, 150, '坡道车辆', 0.93, ramp ? '#c92a2a' : '#4dabf7');
+  // labels
+  drawLabel(ctx, ramp ? '速度 18 km/h · 横向偏移 0.42m' : '速度 12 km/h · 状态稳定', 520, 455, ramp?'#c92a2a':'#1c7ed6', '#fff', 17);
+  // slope angle marker
+  ctx.save(); ctx.strokeStyle='rgba(255,255,255,.55)'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(100,470,55,-0.55,0,false); ctx.stroke(); ctx.restore();
+  if(ramp) drawLabel(ctx,'! 车辆倾覆风险', 330, 90, '#c92a2a','#fff',19);
+  if(night) drawNightOverlay(ctx);
+}
+function drawCam2(ctx,t,night){
+  drawSky(ctx,2,true);
+  // night light pools
+  ctx.fillStyle='#122126'; ctx.fillRect(0,300,960,240);
+  const g=ctx.createRadialGradient(190,130,10,190,130,330); g.addColorStop(0,'rgba(255,238,190,.27)'); g.addColorStop(1,'rgba(255,238,190,0)'); ctx.fillStyle=g; ctx.fillRect(0,0,960,420);
+  const g2=ctx.createRadialGradient(780,80,10,780,80,310); g2.addColorStop(0,'rgba(255,238,190,.18)'); g2.addColorStop(1,'rgba(255,238,190,0)'); ctx.fillStyle=g2; ctx.fillRect(0,0,960,420);
+  drawSkyline(ctx,true,310);
+  // pit edge and ground
+  ctx.fillStyle='#192a2e'; ctx.fillRect(0,310,960,230);
+  ctx.beginPath(); ctx.moveTo(60,330); ctx.lineTo(920,330); ctx.lineTo(830,540); ctx.lineTo(130,540); ctx.closePath(); ctx.fillStyle='#0d181c'; ctx.fill();
+  ctx.strokeStyle='#426267'; ctx.lineWidth=3; ctx.stroke();
+  // fence
+  ctx.save(); ctx.globalAlpha=.7; drawFence(ctx,314,0,960); ctx.restore();
+  // excavator + swing circle
+  const exX = 540, exY = 390;
+  ctx.save(); ctx.strokeStyle = state.scenario==='intrusion' ? 'rgba(255,107,107,.85)' : 'rgba(255,193,7,.55)'; ctx.lineWidth=3; ctx.setLineDash([14,11]); ctx.beginPath(); ctx.ellipse(exX, exY-12, 180, 98, 0, 0, Math.PI*2); ctx.stroke(); ctx.restore();
+  drawExcavator(ctx, exX, exY, 1.0, Math.sin(t*1.6)*0.2, '#b59334');
+  // worker path: if intrusion, worker is near ex; otherwise walking far
+  const intrude = state.scenario === 'intrusion';
+  const wx = intrude ? 445 + Math.sin(t*1.1)*8 : 250 + Math.sin(t*.32)*54;
+  const wy = intrude ? 418 : 405 + Math.cos(t*.4)*4;
+  drawWorker(ctx, wx, wy, 1.2, true);
+  drawDetection(ctx, exX-112, 245, 280, 200, '挖掘机', 0.95, '#ffb04a');
+  drawDetection(ctx, wx-34, wy-75, 74, 102, '人员', 0.92, intrude ? '#ff6b6b' : '#4dabf7');
+  drawLabel(ctx, '回转警戒半径 6.5m', 635, 470, '#b45309', '#fff', 17);
+  if(intrude) drawLabel(ctx,'! 人员进入机械旋转半径', 300, 92, '#c92a2a', '#fff', 20);
+  // low-light chips
+  drawLabel(ctx,'低照度增强 ON', 720, 72, 'rgba(43,138,62,.92)', '#fff', 14);
+  // grain
+  ctx.save(); for(let i=0;i<320;i++){ const x=(i*173+((t*37)%960))%960, y=(i*97+((t*13)%540))%540; ctx.fillStyle='rgba(255,255,255,'+(0.015+(i%5)*0.006)+')'; ctx.fillRect(x,y,1.2,1.2); } ctx.restore();
+  drawNightOverlay(ctx);
+}
+function drawScene(canvas, cam, t){
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0,0,W,H);
+  ctx.save(); ctx.scale(W/960, H/540);
+  const night = state.night;
+  if(cam===0) drawCam0(ctx,t,night); else if(cam===1) drawCam1(ctx,t,night); else drawCam2(ctx,t,night);
+  // watermark
+  ctx.save(); ctx.font='600 13px "IBM Plex Mono", monospace'; ctx.fillStyle='rgba(255,255,255,.7)'; ctx.textAlign='right'; ctx.fillText('DEMO · 模拟画面', 946, 530); ctx.restore();
+  ctx.restore();
+}
+
+/* ================= 传感器曲线 ================= */
+function sensorSeries(id){
+  const N = 30; const arr=[]; const seed = { axial:1, water:2, settle:3, anchor:4 }[id] || 1;
+  for(let i=0;i<N;i++){
+    let v = Math.sin(i*.45 + seed)*0.18 + Math.sin(i*.17 + seed*1.8)*0.12 + (i/N)*0.15;
+    if(id==='axial' && state.scenario==='sensor' && i>N-7) v += (i-(N-7))*0.22;
+    arr.push(v);
+  }
+  return arr;
+}
+let sparkResizeBound = false;
+function renderSparkCharts(){
+  if(!window.echarts) return;
+  if(!sparkResizeBound){
+    sparkResizeBound = true;
+    window.addEventListener('resize', () => $$('.spark-chart').forEach(el => { const c = echarts.getInstanceByDom(el); if(c) c.resize(); }));
+  }
+  $$('.spark-chart').forEach(el => {
+    const id = el.dataset.sensor;
+    const data = sensorSeries(id);
+    const danger = id === 'axial' && state.scenario === 'sensor';
+    const color = danger ? '#c92a2a' : ((id === 'axial' || id === 'settle') ? '#e8590c' : '#1c7ed6');
+    const unit = (id === 'axial' || id === 'anchor') ? 'kN' : id === 'water' ? 'm' : 'mm';
+    const chart = echarts.getInstanceByDom(el) || echarts.init(el, null, { renderer: 'canvas' });
+    chart.setOption({
+      animationDuration: 420,
+      grid: { left: 2, right: 2, top: 8, bottom: 2 },
+      xAxis: { type: 'category', show: false, boundaryGap: false, data: data.map((_, i) => i) },
+      yAxis: { type: 'value', show: false, min: 'dataMin', max: 'dataMax' },
+      tooltip: {
+        trigger: 'axis', confine: true, backgroundColor: 'rgba(23,33,38,.92)', borderWidth: 0,
+        textStyle: { color: '#fff', fontSize: 10 },
+        formatter: params => `${state.sensors[id]?.label || id}<br/>${Number(params[0].value).toFixed(id === 'water' ? 2 : 1)} ${unit}`
+      },
+      series: [{
+        type: 'line', smooth: true, symbol: 'none', data,
+        lineStyle: { width: 2.2, color },
+        areaStyle: {
+          color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [
+            { offset: 0, color: danger ? 'rgba(201,42,42,.2)' : (color === '#1c7ed6' ? 'rgba(28,126,214,.14)' : 'rgba(232,89,12,.16)') },
+            { offset: 1, color: 'rgba(255,255,255,0)' }
+          ] }
+        }
+      }]
+    });
+  });
+  requestAnimationFrame(() => $$('.spark-chart').forEach(el => { const c = echarts.getInstanceByDom(el); if(c) c.resize(); }));
+}
+window.addEventListener('echarts-ready', () => renderSparkCharts());
+
+/* ================= 主循环 ================= */
+let startTs = performance.now();
+function loop(now){
+  const t = (now - startTs)/1000;
+  const main = $('#mainCanvas');
+  if(main && main.offsetParent !== null) drawScene(main, state.camera, t);
+  $$('.cam-canvas').forEach(c => { if(c.offsetParent !== null) drawScene(c, Number(c.dataset.cam), t); });
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+
+/* ================= 多工程场景域 ================= */
+function renderDomainBar(){
+  const host = $('#domainChips'); if(!host) return;
+  const list = Array.isArray(state.domains) ? state.domains : [];
+  host.innerHTML = list.map(d => `<button type="button" class="domain-chip ${d.id===state.activeDomain?'active':''}" data-domain-id="${esc(d.id)}"><span class="d-dot"></span>${esc(d.name)}</button>`).join('');
+  if(typeof fillDomainSelects === 'function') fillDomainSelects();
+}
+function fillDomainSelects(){
+  const opts = ['<option value="">全部工程域</option>'].concat((state.domains || []).map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`)).join('');
+  const a = $('#alertDomainFilter'), g = $('#graphDomainSelect');
+  if(a){ const cur = a.value || state.alertDomain || ''; a.innerHTML = opts; a.value = cur; }
+  if(g){ const cur = g.value || (typeof GraphUI !== 'undefined' ? GraphUI.domain : '') || ''; g.innerHTML = opts; g.value = cur; }
+}
+async function triggerDomainDemo(id){
+  const d = state.domains.find(x => x.id === id) || { name: id };
+  state.activeDomain = id;
+  renderDomainBar();
+  if(!state.apiEnabled){
+    toast(`静态演示模式：已选择「${d.name}」工程域，连接后端后可触发该域实时规则`);
+    return;
+  }
+  try {
+    const result = await API.domainDemo(id);
+    const dash = await API.request('/api/dashboard');
+    applyRemoteDashboard(dash);
+    const ev = (result.events || [])[0];
+    toast(`已触发「${d.name}」工程域：${ev ? ev.title + ' · ' + result.risk_level : '未触发告警'}`);
+    if(ev && window.switchView) switchView('alerts');
+  } catch(e){
+    toast('工程域演示失败：' + (e.message || '请重试'));
+  }
+}
+document.addEventListener('click', e => {
+  const chip = e.target.closest('[data-domain-id]');
+  if(chip) triggerDomainDemo(chip.dataset.domainId);
+});
+
+
+/* ================= 主题与界面设置 ================= */
+const ThemeUI = {
+  themeKey: 'pitsentinel_theme', densityKey: 'pitsentinel_density',
+  mode: 'auto', density: 'comfortable',
+  effective(){ return this.mode === 'auto' ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : this.mode; },
+  apply(){
+    document.documentElement.dataset.theme = this.effective();
+    document.documentElement.dataset.density = this.density;
+    const themeBtn = $('#themeBtn');
+    if(themeBtn) themeBtn.textContent = (this.effective() === 'dark' ? '☀' : '☾') + ' 主题';
+    $$('#themeOptions [data-theme-mode]').forEach(b => b.classList.toggle('active', b.dataset.themeMode === this.mode));
+    $$('#densityOptions [data-density-mode]').forEach(b => b.classList.toggle('active', b.dataset.densityMode === this.density));
+    if(typeof renderSparkCharts === 'function') setTimeout(() => { try { renderSparkCharts(); } catch(e){} }, 30);
+    if(typeof GraphUI !== 'undefined' && GraphUI.chart && GraphUI.data) setTimeout(() => GraphUI.render(), 30);
+  },
+  setTheme(mode){ this.mode = ['auto','light','dark'].includes(mode) ? mode : 'auto'; try { localStorage.setItem(this.themeKey, this.mode); } catch(e){} this.apply(); },
+  setDensity(d){ this.density = d === 'compact' ? 'compact' : 'comfortable'; try { localStorage.setItem(this.densityKey, this.density); } catch(e){} this.apply(); },
+  init(){
+    try { this.mode = localStorage.getItem(this.themeKey) || 'auto'; this.density = localStorage.getItem(this.densityKey) || 'comfortable'; } catch(e){}
+    this.apply();
+    const panel = $('#themePanel'), btn = $('#themeBtn');
+    btn?.addEventListener('click', e => { e.stopPropagation(); const open = panel.classList.toggle('open'); panel.setAttribute('aria-hidden', open ? 'false' : 'true'); });
+    $('#themeClose')?.addEventListener('click', () => { panel.classList.remove('open'); panel.setAttribute('aria-hidden','true'); });
+    panel?.addEventListener('click', e => e.stopPropagation());
+    $('#themeOptions')?.addEventListener('click', e => { const b = e.target.closest('[data-theme-mode]'); if(b) this.setTheme(b.dataset.themeMode); });
+    $('#densityOptions')?.addEventListener('click', e => { const b = e.target.closest('[data-density-mode]'); if(b) this.setDensity(b.dataset.densityMode); });
+    document.addEventListener('click', () => { if(panel?.classList.contains('open')){ panel.classList.remove('open'); panel.setAttribute('aria-hidden','true'); } });
+    if(window.matchMedia){
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      if(mq.addEventListener) mq.addEventListener('change', () => { if(this.mode === 'auto') this.apply(); });
+    }
+  }
+};
+
+/* ================= 告警筛选、复制、更多菜单 ================= */
+function initFiltersMenus(){
+  fillDomainSelects();
+  const search = $('#alertSearch'), status = $('#alertStatusFilter'), domain = $('#alertDomainFilter');
+  search?.addEventListener('input', () => { state.alertSearch = search.value; renderAlerts(); });
+  status?.addEventListener('change', () => { state.alertStatus = status.value; renderAlerts(); });
+  domain?.addEventListener('change', () => { state.alertDomain = domain.value; renderAlerts(); });
+  $('#alertFilterReset')?.addEventListener('click', () => {
+    state.alertSearch = ''; state.alertStatus = ''; state.alertDomain = '';
+    if(search) search.value = ''; if(status) status.value = ''; if(domain) domain.value = '';
+    renderAlerts();
+  });
+  const moreBtn = $('#moreActionsBtn'), moreMenu = $('#moreActionsMenu');
+  moreBtn?.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = moreMenu.classList.toggle('open');
+    moreBtn.setAttribute('aria-expanded', String(open));
+  });
+  moreMenu?.addEventListener('click', e => { if(e.target.closest('button')){ moreMenu.classList.remove('open'); moreBtn?.setAttribute('aria-expanded','false'); } });
+  document.addEventListener('click', e => {
+    if(!e.target.closest('.menu-wrap') && moreMenu?.classList.contains('open')){ moreMenu.classList.remove('open'); moreBtn?.setAttribute('aria-expanded','false'); }
+  });
+  document.addEventListener('click', e => {
+    const cp = e.target.closest('[data-alert-copy]'); if(!cp) return;
+    const a = state.alerts.find(x => x.id === cp.dataset.alertCopy); if(!a) return;
+    const text = `【基坑哨兵告警摘要】\n编号：${a.id}\n工程域：${a.domainName || '深基坑工程'}\n标题：${a.title}\n等级：${levelText[a.level] || a.level}\n状态：${a.status}\n位置：${a.cam}\n详情：${a.detail}\n建议：${a.suggestion}`;
+    const done = () => toast('告警摘要已复制到剪贴板');
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done)); }
+    else fallbackCopy(text, done);
+  });
+}
+function fallbackCopy(text, done){
+  try {
+    const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); done();
+  } catch(e){ toast('复制失败，请手动选择文本'); }
+}
+
+/* ================= 安全图谱（networkx + ECharts） ================= */
+const GraphUI = {
+  chart: null, data: null, domain: '',
+  async load(){
+    const host = $('#graphCanvas'); if(!host) return;
+    if(!state.apiEnabled){
+      host.innerHTML = '<div class="empty" style="padding:40px 16px">静态演示模式：连接 FastAPI 后端后加载工程安全知识图谱</div>';
+      const sum = $('#graphSummary'); if(sum) sum.innerHTML = '<div class="empty">后端连接后显示图谱摘要</div>';
+      return;
+    }
+    const tag = $('#graphStatsTag'); if(tag) tag.textContent = '加载中…';
+    try {
+      const url = '/api/graph' + (this.domain ? '?domain=' + encodeURIComponent(this.domain) : '');
+      const d = await API.request(url);
+      this.data = d;
+      this.render();
+      this.renderSide(d);
+    } catch(e){
+      host.innerHTML = '<div class="empty" style="padding:40px 16px">图谱加载失败：' + esc(e.message || '请重试') + '</div>';
+      if(tag) tag.textContent = '加载失败';
+    }
+  },
+  render(){
+    const host = $('#graphCanvas'); if(!host || !this.data || !window.echarts) return;
+    if(!this.chart) this.chart = echarts.init(host);
+    const isDark = document.documentElement.dataset.theme === 'dark';
+    const cats = this.data.categories || [];
+    const sizeOf = n => n.kind === 'domain' ? 30 : n.kind === 'alert' ? 21 : n.kind === 'sensor' ? 17 : n.kind === 'task' ? 17 : 8;
+    const nodes = (this.data.nodes || []).map(n => ({ ...n, symbolSize: sizeOf(n), itemStyle: { color: (cats[n.category] || {}).itemStyle?.color || '#1c7ed6', borderColor: isDark ? '#0b171b' : '#fff', borderWidth: 1.5 } }));
+    const links = (this.data.links || []).map(l => ({ ...l, lineStyle: { color: 'source', opacity: isDark ? .42 : .32, curveness: .12 } }));
+    const textColor = isDark ? '#b7cfcc' : '#5f6e70';
+    const narrow = host.clientWidth < 520;
+    const option = {
+      backgroundColor: 'transparent',
+      tooltip: {
+        confine: true,
+        formatter: p => {
+          if(p.dataType !== 'node') return '';
+          const n = p.data;
+          const kind = ({domain:'工程场景域', rule:'风险规则', alert:'告警事件', sensor:'监测点位', task:'派单任务'})[n.kind] || n.kind;
+          let extra = n.kind === 'alert' ? `<br>状态：${esc(n.status || '')}` : (n.kind === 'domain' ? `<br>点击切换该工程域图谱` : '');
+          return `<b>${esc(n.name)}</b><br>类型：${kind}${extra}<br>中心性：${n.centrality ?? 0}`;
+        }
+      },
+      legend: { data: cats.map(c => c.name), bottom: 6, textStyle: { color: textColor, fontSize: 10 }, itemWidth: 10, itemHeight: 8 },
+      series: [{
+        type: 'graph', layout: 'force', roam: true, draggable: true, categories: cats.map(c => ({ name: c.name, itemStyle: { color: c.itemStyle.color } })),
+        data: nodes, links: links,
+        zoom: narrow ? 0.5 : 0.86,
+        force: { repulsion: 95, edgeLength: [26, 72], gravity: 0.16, friction: 0.2 },
+        label: { show: true, position: 'right', formatter: p => (p.data.kind === 'domain' ? String(p.data.name).slice(0, 12) : p.data.kind === 'alert' ? String(p.data.name).slice(0, 10) : ''), color: textColor, fontSize: 10 },
+        lineStyle: { color: 'source', opacity: isDark ? .42 : .32, curveness: .12 },
+        edgeSymbol: ['none', 'arrow'], edgeSymbolSize: 5,
+        emphasis: { focus: 'adjacency', lineStyle: { width: 2 } }
+      }]
+    };
+    this.chart.setOption(option, true);
+    this.chart.off('click');
+    this.chart.on('click', params => {
+      if(params.dataType !== 'node') return;
+      const n = params.data;
+      if(n.kind === 'alert' && n.alert_id){
+        state.alertSearch = n.alert_id; state.alertStatus = ''; state.alertDomain = '';
+        const se = $('#alertSearch'); if(se) se.value = n.alert_id;
+        const st = $('#alertStatusFilter'); if(st) st.value = '';
+        const de = $('#alertDomainFilter'); if(de) de.value = '';
+        switchView('alerts'); toast('已定位到告警 ' + n.alert_id);
+      } else if(n.kind === 'domain'){
+        const id = String(n.id).replace('domain:', '');
+        this.domain = id;
+        const sel = $('#graphDomainSelect'); if(sel) sel.value = id;
+        this.load();
+      }
+    });
+    setTimeout(() => this.chart && this.chart.resize(), 60);
+  },
+  renderSide(d){
+    const sum = d.summary || {};
+    const counts = sum.counts || {};
+    const tag = $('#graphStatsTag'); if(tag) tag.textContent = `约 ${sum.nodes || 0} 个节点 · ${sum.edges || 0} 条关系`;
+    const host = $('#graphSummary');
+    if(host){
+      host.innerHTML = `
+        <div class="gs-card"><strong>${sum.nodes || 0}</strong><span>图谱节点</span></div>
+        <div class="gs-card"><strong>${sum.edges || 0}</strong><span>关系连线</span></div>
+        <div class="gs-card"><strong>${sum.active_alerts || 0}</strong><span>未闭环告警</span></div>
+        <div class="gs-card"><strong>${sum.high_risk_alerts || 0}</strong><span>高风险告警</span></div>
+        ${Object.entries(counts).map(([k,v]) => `<div class="gs-card" style="grid-column:span 1"><strong>${v}</strong><span>${esc(k)}</span></div>`).join('')}
+      `;
+    }
+    const top = $('#graphTopNodes');
+    if(top){
+      top.innerHTML = (sum.top_nodes || []).map((n, i) => `<div class="gt-row"><span class="gt-rank">#${i+1}</span><span>${esc(n.name)}</span><span class="gt-kind">${esc(n.kind)} · ${n.centrality}</span></div>`).join('') || '<div class="empty">暂无节点</div>';
+    }
+  }
+};
+window.addEventListener('resize', () => { if(GraphUI.chart) GraphUI.chart.resize(); });
+
+/* ================= 系统中心 ================= */
+const SystemUI = {
+  loaded: false,
+  async load(){
+    if(!state.apiEnabled){
+      const ov = $('#sysOverview');
+      if(ov) ov.innerHTML = '<div class="sys-card"><div class="sc-label">当前状态</div><div class="sc-value" style="font-size:14px">静态演示模式</div><div class="sc-sub">连接 FastAPI 后端后显示健康、审计、配置与运行指标</div></div>';
+      const a = $('#auditList'); if(a) a.innerHTML = '<div class="empty">静态演示模式无审计数据</div>';
+      const c = $('#configVersions'); if(c) c.innerHTML = '<div class="empty">静态演示模式无配置版本</div>';
+      return;
+    }
+    try {
+      const [readyR, metricsR, auditR, cfgR] = await Promise.allSettled([
+        API.request('/api/ready'), API.request('/api/metrics'), API.request('/api/audit?limit=20'), API.request('/api/config/thresholds')
+      ]);
+      const ready = readyR.status === 'fulfilled' ? readyR.value : null;
+      const metrics = metricsR.status === 'fulfilled' ? metricsR.value : null;
+      const audit = auditR.status === 'fulfilled' ? auditR.value : null;
+      const cfg = cfgR.status === 'fulfilled' ? cfgR.value : null;
+      const ov = $('#sysOverview');
+      if(ov){
+        const dbOk = ready?.checks?.database?.ok; const agentOk = ready?.checks?.agent?.ok;
+        const cards = [
+          { label:'服务健康 / 就绪', value: ready ? (ready.status === 'ok' ? '正常' : '降级') : '不可用', sub: `版本 ${ready?.version || '-'} · 数据库 ${dbOk ? 'OK' : '异常'} · Agent ${agentOk ? 'OK' : '异常'}`, cls: ready?.status === 'ok' ? 'ok' : 'warn' },
+          { label:'运行指标', value: metrics ? `${metrics.alerts ? metrics.alerts.active : 0} 条未闭环` : '—', sub: `工程域 ${metrics?.domains ?? '-'} · 传感器采样 ${metrics?.sensor_samples ?? 0} · 审计 ${metrics?.audit_records ?? 0}`, cls: 'ok' },
+          { label:'Agent 任务', value: metrics?.agent ? `${metrics.agent.tasks_total ?? 0} 个` : '—', sub: `工具调用 ${metrics?.agent?.tool_calls ?? 0} · 降级 ${metrics?.agent?.degraded_tasks ?? 0} · 注入防护 ${metrics?.agent?.tainted_tasks ?? 0}`, cls: (metrics?.agent?.tainted_tasks ? 'warn' : 'ok') },
+          { label:'运行时长', value: metrics ? `${Math.round(metrics.uptime_s || 0)}s` : '—', sub: `阈值配置版本 ${cfg?.versions?.length ?? 0} 个 · 知识库 ${metrics?.agent?.knowledge_chunks ?? '-'} 段`, cls: 'ok' }
+        ];
+        ov.innerHTML = cards.map(c => `<div class="sys-card ${c.cls}"><div class="sc-label">${c.label}</div><div class="sc-value">${esc(String(c.value))}</div><div class="sc-sub">${esc(c.sub)}</div></div>`).join('');
+      }
+      const al = $('#auditList');
+      if(al){
+        const items = audit?.items || [];
+        const tag = $('#auditCountTag'); if(tag) tag.textContent = `${items.length} 条`;
+        al.innerHTML = items.length ? items.map(a => {
+          const t = a.ts ? new Date(a.ts * 1000).toLocaleString('zh-CN', {hour12:false}) : '';
+          const detail = typeof a.detail === 'string' ? a.detail : JSON.stringify(a.detail || {});
+          return `<div class="audit-row"><div class="ar-top"><span class="ar-action">${esc(a.action)}</span><span>${esc(a.resource_type || '')}${a.resource_id ? ' · ' + esc(a.resource_id) : ''}</span><span class="ar-actor">${esc(a.actor || 'system')}</span></div><div class="ar-time">${esc(t)}</div><div class="ar-detail">${esc(detail.slice(0,180))}</div></div>`;
+        }).join('') : '<div class="empty">暂无审计记录</div>';
+      }
+      const cv = $('#configVersions');
+      if(cv){
+        const versions = cfg?.versions || [];
+        cv.innerHTML = versions.length ? versions.map(v => {
+          const t = v.ts ? new Date(v.ts * 1000).toLocaleString('zh-CN', {hour12:false}) : '';
+          const p = v.payload || {};
+          return `<div class="audit-row"><div class="ar-top"><span class="ar-action">v${v.id}</span><span>${esc(v.actor || 'admin')}</span><span class="ar-actor">${esc(t)}</span></div><div class="ar-detail">回转半径 ${p.swing_radius_m ?? '-'} m · 机械安全间距 ${p.machine_distance_m ?? '-'} m · 坡道限速 ${p.ramp_speed_kmh ?? '-'} km/h</div></div>`;
+        }).join('') : '<div class="empty">暂无阈值变更记录（当前为默认配置）</div>';
+      }
+    } catch(e){ toast('系统状态加载失败：' + (e.message || '请重试')); }
+  }
+};
+
+/* ================= 命令面板 Ctrl/⌘+K ================= */
+const CommandUI = {
+  items: [], activeIdx: 0,
+  build(){
+    const pages = [
+      ['态势总览','页面',()=>switchView('overview')], ['三维现场','页面',()=>switchView('twin')],
+      ['视频巡检','页面',()=>switchView('cameras')], ['告警闭环','页面',()=>switchView('alerts')],
+      ['监测数据','页面',()=>switchView('sensors')], ['安全图谱','页面',()=>switchView('graph')],
+      ['系统中心','页面',()=>switchView('system')], ['原型说明','页面',()=>switchView('about')]
+    ];
+    const actions = [
+      ['打开安全助手','快捷',()=>{ AgentUI.toggle(true); }],
+      ['自动演示开关','快捷',()=>{ switchView('overview'); $('#autoBtn')?.click(); }],
+      ['导出当前告警台账','快捷',()=>{ switchView('alerts'); $('#exportAlertsBtn')?.click(); }],
+      ['刷新安全图谱','快捷',()=>{ switchView('graph'); GraphUI.load(); }],
+      ['刷新系统状态','快捷',()=>{ switchView('system'); SystemUI.load(); }],
+      ['切换主题（昼间/夜间）','快捷',()=>{ ThemeUI.setTheme(ThemeUI.effective() === 'dark' ? 'light' : 'dark'); }]
+    ];
+    const domains = (state.domains || []).map(d => [`触发工程域：${d.name}`,'工程域',()=>{ switchView('overview'); triggerDomainDemo(d.id); }]);
+    this.items = [...pages, ...actions, ...domains].map(([label, kind, run]) => ({label, kind, run}));
+  },
+  open(){ const el = $('#cmdk'); if(!el) return; this.build(); el.classList.add('open'); el.setAttribute('aria-hidden','false'); const i = $('#cmdkInput'); if(i){ i.value=''; i.focus(); } this.render(''); },
+  close(){ const el = $('#cmdk'); if(!el) return; el.classList.remove('open'); el.setAttribute('aria-hidden','true'); },
+  filter(q){ q = (q || '').trim().toLowerCase(); return this.items.filter(x => x.label.toLowerCase().includes(q)); },
+  render(q){
+    const list = this.filter(q); this.filtered = list; if(this.activeIdx >= list.length) this.activeIdx = 0;
+    const host = $('#cmdkList'); if(!host) return;
+    host.innerHTML = list.length ? list.map((x,i) => `<div class="cmdk-item ${i===this.activeIdx?'active':''}" data-cmdk-idx="${i}"><span>${esc(x.label)}</span><span class="ci-kind">${esc(x.kind)}</span></div>`).join('') : '<div class="empty">没有匹配的命令</div>';
+  },
+  run(idx){ const item = (this.filtered || [])[idx]; if(!item) return; this.close(); item.run(); },
+  init(){
+    const el = $('#cmdk'), input = $('#cmdkInput');
+    input?.addEventListener('input', () => { this.activeIdx = 0; this.render(input.value); });
+    input?.addEventListener('keydown', e => {
+      if(e.key === 'ArrowDown'){ e.preventDefault(); this.activeIdx = Math.min((this.filtered || []).length - 1, this.activeIdx + 1); this.render(input.value); }
+      else if(e.key === 'ArrowUp'){ e.preventDefault(); this.activeIdx = Math.max(0, this.activeIdx - 1); this.render(input.value); }
+      else if(e.key === 'Enter'){ e.preventDefault(); this.run(this.activeIdx); }
+    });
+    $('#cmdkList')?.addEventListener('click', e => { const it = e.target.closest('[data-cmdk-idx]'); if(it) this.run(Number(it.dataset.cmdkIdx)); });
+    el?.addEventListener('click', e => { if(e.target === el) this.close(); });
+    document.addEventListener('keydown', e => {
+      if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); el?.classList.contains('open') ? this.close() : this.open(); }
+      else if(e.key === 'Escape'){ this.close(); }
+    });
+  }
+};
+
+document.addEventListener('DOMContentLoaded', () => {});
+
+/* ================= 安全助手：Badseed 风格任务/SSE/审批 ================= */
+const AgentUI = {
+  taskId: null,
+  es: null,
+  status: null,
+  init(){
+    const fab = $('#agentFab'), drawer = $('#agentDrawer'), close = $('#agentClose');
+    if(!fab || !drawer) return;
+    fab.addEventListener('click', () => this.toggle(true));
+    close?.addEventListener('click', () => this.toggle(false));
+    drawer.addEventListener('keydown', e => { if(e.key === 'Escape') this.toggle(false); });
+    $('#agentSend')?.addEventListener('click', () => this.send());
+    $('#agentInput')?.addEventListener('keydown', e => {
+      if((e.ctrlKey || e.metaKey) && e.key === 'Enter'){ e.preventDefault(); this.send(); }
+    });
+    $('#agentModeSelect')?.addEventListener('change', () => this.renderBadges());
+    $('#agentQuick')?.addEventListener('click', e => {
+      const b = e.target.closest('[data-agent-prompt]'); if(!b) return;
+      let p = b.dataset.agentPrompt;
+      if(p === '解释最近一条未闭环告警'){
+        const a = state.alerts.find(x => x.status !== '已销项');
+        p = a ? `解释告警 ${a.id}` : '解释当前告警';
+      }
+      const input = $('#agentInput'); if(input) input.value = p;
+      this.send();
+    });
+    $('#agentTask')?.addEventListener('click', e => {
+      const b = e.target.closest('[data-agent-approval]'); if(!b) return;
+      this.approve(Number(b.dataset.agentApproval), b.dataset.agentDecision);
+    });
+    this.refreshStatus();
+  },
+  toggle(open){
+    const drawer = $('#agentDrawer'), fab = $('#agentFab');
+    if(!drawer) return;
+    drawer.classList.toggle('open', open);
+    drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
+    if(fab) fab.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if(open && $('#agentInput') && state.apiEnabled) setTimeout(() => $('#agentInput').focus(), 180);
+  },
+  async refreshStatus(){
+    if(!state.apiEnabled){
+      this.status = null; this.renderBadges(); return;
+    }
+    try {
+      this.status = await API.request('/api/agent/status');
+    } catch(e) { this.status = null; }
+    this.renderBadges();
+  },
+  renderBadges(){
+    const m = $('#agentModelBadge'), api = $('#agentApiBadge'), mode = $('#agentModeBadge');
+    if(!m || !api) return;
+    if(!state.apiEnabled){
+      m.textContent = '本地规则模式'; m.className = 'agent-badge';
+      api.textContent = '静态演示模式'; api.className = 'agent-badge orange';
+    } else if(this.status?.model_configured){
+      m.textContent = '模型已配置 · ' + (this.status.model || ''); m.className = 'agent-badge green';
+      api.textContent = 'Agent 在线'; api.className = 'agent-badge green';
+    } else {
+      m.textContent = '本地规则模式 · 未配置模型'; m.className = 'agent-badge orange';
+      api.textContent = 'Agent 在线（降级）'; api.className = 'agent-badge green';
+    }
+    if(mode){
+      const v = $('#agentModeSelect')?.value || 'confirm';
+      mode.textContent = v === 'plan' ? '只读模式' : v === 'auto' ? '自动模式' : '确认模式';
+      mode.className = 'agent-badge' + (v === 'plan' ? '' : v === 'auto' ? ' orange' : '');
+    }
+  },
+  connect(taskId){
+    if(this.es){ this.es.close(); this.es = null; }
+    if(typeof EventSource === 'undefined') return;
+    const es = new EventSource('/api/agent/tasks/' + encodeURIComponent(taskId) + '/stream');
+    this.es = es;
+    es.addEventListener('task', ev => {
+      try {
+        const data = JSON.parse(ev.data);
+        if(data && data.task){ this.render(data.task); if(['done','error','cancelled'].includes(data.task.status)) this.closeStream(); }
+      } catch(e){ console.warn('agent SSE parse failed', e); }
+    });
+    es.onerror = () => { /* EventSource 自动重连；终态时服务端关闭 */ };
+  },
+  closeStream(){ if(this.es){ this.es.close(); this.es = null; } },
+  async send(){
+    const input = $('#agentInput');
+    const prompt = (input?.value || '').trim();
+    if(!prompt) return;
+    if(!state.apiEnabled){
+      toast('当前为静态演示模式，连接 FastAPI 后端后可使用安全助手');
+      return;
+    }
+    const btn = $('#agentSend'); if(btn) btn.disabled = true;
+    try {
+      const task = await API.request('/api/agent/tasks', {
+        method:'POST', headers:{ 'Content-Type':'application/json' },
+        body: JSON.stringify({ prompt, mode: $('#agentModeSelect')?.value || 'confirm' })
+      });
+      this.taskId = task.task.id;
+      this.toggle(true);
+      this.render(task.task);
+      this.connect(this.taskId);
+      if(input) input.value = '';
+    } catch(e){
+      toast('创建任务失败：' + (e.message || '请重试'));
+    } finally { if(btn) btn.disabled = false; }
+  },
+  async approve(eventId, decision){
+    if(!this.taskId) return;
+    try {
+      await API.request(`/api/agent/tasks/${encodeURIComponent(this.taskId)}/events/${eventId}/approval`, {
+        method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ decision })
+      });
+      toast(decision === 'allow' ? '已允许该操作' : '已拒绝该操作');
+    } catch(e){ toast('审批失败：' + (e.message || '请重试')); }
+  },
+  statusLabel(s){
+    return ({ queued:'排队中', running:'执行中', waiting:'等待审批', done:'已完成', error:'失败', cancelled:'已取消',
+      pending:'等待中', approved:'已允许', denied:'已拒绝' })[s] || s;
+  },
+  evTitle(type){
+    return ({ tool_call:'工具调用', approval:'人工审批', 'security/prompt_guard':'提示注入防护', degraded:'降级',
+      compact:'上下文压缩', text:'回答', usage:'用量', error:'错误', cancelled:'取消' })[type] || type;
+  },
+  render(task){
+    const host = $('#agentTask'); if(!host || !task) return;
+    const evs = task.events || [];
+    const toolEvs = evs.filter(e => ['tool_call','approval','security/prompt_guard','degraded','compact','error'].includes(e.type));
+    const bits = [];
+    bits.push('<div class="agent-task-card">');
+    bits.push(`<div class="agent-task-head"><b>${esc(task.id)}</b><span>${esc(this.statusLabel(task.status))}</span><span>${esc(task.role || 'safety')}</span>${task.degraded ? '<span class="agent-badge orange" style="margin-left:auto">本地规则模式</span>' : ''}${task.tainted ? '<span class="agent-badge red">注入防护已触发</span>' : ''}</div>`);
+    if(task.status === 'waiting'){
+      bits.push('<div style="padding:8px 10px 0"><div class="agent-live">工具写操作等待人工审批，请在下方审批卡中选择允许或拒绝。</div></div>');
+    }
+    if(toolEvs.length){
+      bits.push('<div class="agent-events">');
+      for(const e of toolEvs){
+        const out = e.output ? (typeof e.output === 'string' ? e.output : JSON.stringify(e.output)) : '';
+        const inp = e.input ? (typeof e.input === 'string' ? e.input : JSON.stringify(e.input)) : '';
+        bits.push(`<div class="agent-event"><div class="agent-ev-top"><span class="agent-ev-type">${esc(this.evTitle(e.type))}${e.name ? ' · ' + esc(e.name) : ''}</span><span class="agent-ev-status ${esc(e.status || '')}">${esc(this.statusLabel(e.status || ''))}</span></div><div>${esc(e.summary || '')}</div>`);
+        if(inp){ bits.push(`<details><summary style="cursor:pointer;font-size:10px;color:#6a7875">参数</summary><pre>${esc(inp)}</pre></details>`); }
+        if(out){ bits.push(`<details><summary style="cursor:pointer;font-size:10px;color:#6a7875">结果</summary><pre>${esc(out)}</pre></details>`); }
+        if(e.type === 'approval' && e.status === 'waiting'){
+          bits.push(`<div class="agent-approval-actions"><button class="allow" data-agent-approval="${e.id}" data-agent-decision="allow" type="button">允许</button><button class="deny" data-agent-approval="${e.id}" data-agent-decision="deny" type="button">拒绝</button></div>`);
+        }
+        bits.push('</div>');
+      }
+      bits.push('</div>');
+    }
+    if(task.live_text && !task.result){
+      bits.push(`<div style="padding:0 10px 10px"><div class="agent-live">${esc(task.live_text)}</div></div>`);
+    }
+    if(task.result){
+      bits.push(`<div style="padding:0 10px 10px"><div class="agent-answer">${esc(task.result)}</div></div>`);
+    }
+    if(task.error && task.status === 'error'){
+      bits.push(`<div style="padding:0 10px 10px"><div class="agent-event"><div class="agent-ev-top"><span class="agent-ev-type">错误</span></div>${esc(task.error)}</div></div>`);
+    }
+    bits.push('</div>');
+    host.innerHTML = bits.join('');
+    const body = $('#agentBody'); if(body) body.scrollTop = body.scrollHeight;
+  }
+};
+
+/* ================= 启动 ================= */
+ThemeUI.init();
+initFiltersMenus();
+CommandUI.init();
+renderAll();
+renderDomainBar();
+switchView('overview');
+AgentUI.init();
+API.init();
+window.addEventListener('pit-view', e => {
+  if(e.detail === 'graph') GraphUI.load();
+  if(e.detail === 'system') SystemUI.load();
+});
+$('#graphRefreshBtn')?.addEventListener('click', () => GraphUI.load());
+$('#graphDomainSelect')?.addEventListener('change', e => { GraphUI.domain = e.target.value; GraphUI.load(); });
+$('#systemRefreshBtn')?.addEventListener('click', () => SystemUI.load());
+</script>
+<script type="module" id="twin-module">
+(async () => {
+  const stage = document.getElementById('twinStage');
+  const fallback = document.getElementById('twinFallback');
+  if (!stage || !fallback) return;
+  try {
+    const THREE = await import('https://fastly.jsdelivr.net/npm/three@0.160.0/build/three.module.js');
+    let GLTFLoader = null, RoomEnvironment = null;
+    try { ({ GLTFLoader } = await import('https://fastly.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js')); }
+    catch (loaderErr) { console.warn('GLTFLoader unavailable, keep procedural models', loaderErr); }
+    try { ({ RoomEnvironment } = await import('https://fastly.jsdelivr.net/npm/three@0.160.0/examples/jsm/environments/RoomEnvironment.js')); }
+    catch (envErr) { console.warn('RoomEnvironment unavailable, keep basic lights', envErr); }
+    initTwin(THREE, GLTFLoader, RoomEnvironment);
+  } catch (err) {
+    console.warn('twin init failed', err);
+    fallback.textContent = '三维场景初始化失败：当前浏览器未能加载 WebGL 或 Three.js。二维态势、视频巡检与告警页面仍可正常使用。';
+  }
+
+  function initTwin(THREE, GLTFLoader, RoomEnvironment) {
+    const canvas = document.getElementById('twinCanvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+
+    const scene = new THREE.Scene();
+    const pickables = [];
+    const envMats = new Set();
+    let envTex = null;
+    if (RoomEnvironment) {
+      try {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const envScene = new RoomEnvironment();
+        envTex = pmrem.fromScene(envScene, 0.04).texture;
+        if (envScene.dispose) envScene.dispose();
+        pmrem.dispose();
+      } catch (envErr) { console.warn('RoomEnvironment setup failed', envErr); }
+    }
+    const useEnv = root => {
+      if (!envTex) return;
+      root.traverse(o => {
+        if (!o.isMesh || !o.material) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach(m => {
+          if (m && 'envMapIntensity' in m && !m.envMap) {
+            m.envMap = envTex; m.envMapIntensity = 0.32; m.needsUpdate = true; envMats.add(m);
+          }
+        });
+      });
+    };
+    const fogDay = new THREE.Color(0xd8cbb6);
+    const fogNight = new THREE.Color(0x0b161c);
+    scene.fog = new THREE.Fog(fogDay, 38, 150);
+
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 320);
+    const target = new THREE.Vector3(0, -1.35, 0);
+    const orbit = {
+      theta: 0.72, phi: 1.06, radius: 28,
+      vTheta: 0, vPhi: 0, auto: false,
+      saved: { theta: 0.72, phi: 1.06, radius: 28 }
+    };
+
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
+    const texUrl = id => {
+      const img = document.getElementById(id);
+      return img ? img.src : '';
+    };
+    const loadTex = (id, rx = 1, ry = 1) => {
+      const url = texUrl(id);
+      if (!url) return null;
+      const t = loader.load(url);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(rx, ry);
+      t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      return t;
+    };
+
+    const soilTex = loadTex('asset-soil', 9, 9);
+    const wallTex = loadTex('asset-wall', 3, 1.4);
+    const bgDay = loadTex('asset-day');
+    const bgNight = loadTex('asset-night');
+    if (bgDay) { bgDay.wrapS = bgDay.wrapT = THREE.ClampToEdgeWrapping; scene.background = bgDay; }
+    else scene.background = new THREE.Color(0xd8cbb6);
+
+    const soilMat = new THREE.MeshStandardMaterial({ map: soilTex || null, color: soilTex ? 0xffffff : 0xc7a87f, roughness: 1.0, metalness: 0 });
+    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex || null, color: wallTex ? 0xffffff : 0x9a9488, roughness: 0.96, metalness: 0.02, side: THREE.DoubleSide });
+    const floorMat = new THREE.MeshStandardMaterial({ map: soilTex || null, color: soilTex ? 0xbdac8d : 0x8b7352, roughness: 1.0 });
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xaba598, roughness: 0.9 });
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xe2a01b, roughness: 0.55, metalness: 0.22 });
+    const yellowDark = new THREE.MeshStandardMaterial({ color: 0xb77c0a, roughness: 0.62, metalness: 0.24 });
+    const darkMetal = new THREE.MeshStandardMaterial({ color: 0x293a40, roughness: 0.6, metalness: 0.35 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x1d3a45, roughness: 0.18, metalness: 0.35 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xdca37d, roughness: 0.8 });
+    const vestMat = new THREE.MeshStandardMaterial({ color: 0xf26b1d, roughness: 0.68, emissive: 0x2a0d00, emissiveIntensity: 0.1 });
+    const helmetMat = new THREE.MeshStandardMaterial({ color: 0xffd43b, roughness: 0.45, metalness: 0.08 });
+    const redMat = new THREE.MeshBasicMaterial({ color: 0xd9480f });
+    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf3efe5 });
+    const redLightMat = new THREE.MeshBasicMaterial({ color: 0xff4d4f });
+
+    /* ===== 地面、深基坑与支护墙 ===== */
+    const groundGroup = new THREE.Group();
+    const addSoilBox = (w, h, d, x, y, z) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), soilMat);
+      m.position.set(x, y, z); m.receiveShadow = true; groundGroup.add(m);
+    };
+    addSoilBox(70, 0.6, 27, 0, -0.3, -21.5);
+    addSoilBox(70, 0.6, 27, 0, -0.3, 21.5);
+    addSoilBox(23, 0.6, 16, 23.5, -0.3, 0);
+    addSoilBox(23, 0.6, 16, -23.5, -0.3, 0);
+    scene.add(groundGroup);
+
+    const pitFloor = new THREE.Mesh(new THREE.PlaneGeometry(17, 12), floorMat);
+    pitFloor.rotation.x = -Math.PI / 2;
+    pitFloor.position.y = -4.2;
+    pitFloor.receiveShadow = true;
+    scene.add(pitFloor);
+
+    const makeQuad = (p1, p2, p3, p4) => {
+      const g = new THREE.BufferGeometry();
+      const v = new Float32Array([...p1, ...p2, ...p3, ...p1, ...p3, ...p4]);
+      const uv = new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]);
+      g.setAttribute('position', new THREE.BufferAttribute(v, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, wallMat);
+      m.receiveShadow = true;
+      return m;
+    };
+    const addWall = (...pts) => {
+      const m = makeQuad(...pts);
+      m.userData.pick = 'wall'; pickables.push(m); scene.add(m);
+    };
+    addWall([-12, 0, -8], [12, 0, -8], [8.5, -4.2, -6], [-8.5, -4.2, -6]);
+    addWall([12, 0, -8], [12, 0, 8], [8.5, -4.2, 6], [8.5, -4.2, -6]);
+    addWall([12, 0, 8], [-12, 0, 8], [-8.5, -4.2, 6], [8.5, -4.2, 6]);
+    addWall([-12, 0, 8], [-12, 0, -8], [-8.5, -4.2, -6], [-8.5, -4.2, 6]);
+
+    // concrete cap on the pit rim
+    [[25, 0.3, 0.55, 0, 0.15, -8.2], [25, 0.3, 0.55, 0, 0.15, 8.2], [0.55, 0.3, 16.4, 12.2, 0.15, 0], [0.55, 0.3, 16.4, -12.2, 0.15, 0]].forEach(([w, h, d, x, y, z]) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), concreteMat);
+      m.position.set(x, y, z); m.receiveShadow = true; scene.add(m);
+    });
+
+    // red/white safety fence
+    const fenceGroup = new THREE.Group();
+    const addPost = (x, y, z, alt) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.8, 0.14), alt ? redMat : whiteMat);
+      post.position.set(x, y + 0.4, z); fenceGroup.add(post);
+    };
+    let alt = false;
+    for (let x = -12; x <= 12; x += 2) { addPost(x, 0, -8.7, alt); alt = !alt; }
+    for (let x = -12; x <= 12; x += 2) { addPost(x, 0, 8.7, alt); alt = !alt; }
+    for (let z = -8; z <= 8; z += 2) { addPost(12.7, 0, z, alt); alt = !alt; }
+    for (let z = -8; z <= 8; z += 2) { addPost(-12.7, 0, z, alt); alt = !alt; }
+    scene.add(fenceGroup);
+
+    // spoil piles
+    [[-14, 0.9, -10, 2.3, 1.9], [14, 0.8, -9.5, 2.8, 1.7], [-14, 0.8, 10.5, 2.5, 1.8]].forEach(([x, y, z, r, h]) => {
+      const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 18), soilMat);
+      m.position.set(x, y, z); m.rotation.y = x * 0.2; m.castShadow = true; m.receiveShadow = true; scene.add(m);
+    });
+
+    // puddle on pit floor
+    const puddleMat = new THREE.MeshStandardMaterial({ color: 0x4e8c9b, transparent: true, opacity: 0.42, roughness: 0.15, metalness: 0.35 });
+    const puddle = new THREE.Mesh(new THREE.CircleGeometry(2.1, 36), puddleMat);
+    puddle.rotation.x = -Math.PI / 2; puddle.position.set(5.2, -4.11, 2.8); scene.add(puddle);
+
+    // temporary ramp on the east side
+    const rampAngle = Math.atan2(4.2, 9.5);
+    const rampLen = Math.hypot(9.5, 4.2);
+    const rampGroup = new THREE.Group();
+    const rampMat = new THREE.MeshStandardMaterial({ map: wallTex || null, color: wallTex ? 0xc8bfae : 0xaba598, roughness: 0.93 });
+    const rampDeck = new THREE.Mesh(new THREE.BoxGeometry(rampLen, 0.28, 4.2), rampMat);
+    rampDeck.castShadow = false; rampDeck.receiveShadow = true; rampGroup.add(rampDeck);
+    [-2.0, 2.0].forEach(z => {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(rampLen, 0.16, 0.18), yellowDark);
+      curb.position.set(0, 0.22, z); rampGroup.add(curb);
+    });
+    rampGroup.position.set(7.25, -2.1, 4);
+    rampGroup.rotation.z = rampAngle;
+    rampGroup.userData.pick = 'ramp'; pickables.push(rampGroup);
+    scene.add(rampGroup);
+
+    /* ===== 挖掘机 ===== */
+    const excavator = new THREE.Group();
+    excavator.position.set(-4.3, -4.2, 0);
+    const exTracks = [];
+    [-0.82, 0.82].forEach(z => {
+      const track = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.62, 0.96), darkMetal);
+      track.position.set(0, 0.36, z); track.castShadow = true; track.receiveShadow = true; excavator.add(track);
+      [-1.5, 0, 1.5].forEach(x => {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.98, 14), darkMetal);
+        wheel.rotation.x = Math.PI / 2; wheel.position.set(x, 0.36, z); excavator.add(wheel);
+      });
+    });
+    const exBase = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.5, 2.4), yellowDark);
+    exBase.position.set(-0.1, 0.92, 0); exBase.castShadow = true; excavator.add(exBase);
+    const exBody = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.15, 2.15), yellowMat);
+    exBody.position.set(-0.25, 1.72, 0); exBody.castShadow = true; excavator.add(exBody);
+    const exCab = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.45, 1.05), yellowMat);
+    exCab.position.set(-0.65, 2.72, 0.48); exCab.castShadow = true; excavator.add(exCab);
+    const exGlass = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.64, 0.86), glassMat);
+    exGlass.position.set(-0.65, 2.82, 0.51); excavator.add(exGlass);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10), redLightMat);
+    beacon.position.set(-0.65, 3.53, 0.48); excavator.add(beacon);
+    const boomPivot = new THREE.Group();
+    boomPivot.position.set(0.95, 1.9, 0);
+    const boom = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.55, 0.56), yellowMat);
+    boom.position.set(2.1, 0, 0); boom.castShadow = true; boomPivot.add(boom);
+    const armPivot = new THREE.Group();
+    armPivot.position.set(4.05, 0, 0);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.42, 0.42), yellowMat);
+    arm.position.set(1.35, 0, 0); arm.castShadow = true; armPivot.add(arm);
+    const bucket = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.85, 0.95), darkMetal);
+    bucket.position.set(2.95, -0.4, 0); bucket.rotation.z = -0.25; armPivot.add(bucket);
+    armPivot.rotation.z = -1.38;
+    boomPivot.add(armPivot);
+    excavator.add(boomPivot);
+    excavator.userData.pick = 'excavator'; pickables.push(excavator);
+    scene.add(excavator);
+
+    // hydraulic cylinders (decorative)
+    const cylMat = new THREE.MeshStandardMaterial({ color: 0xaebcc0, roughness: 0.35, metalness: 0.7 });
+    const boomCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.7, 8), cylMat);
+    boomCyl.position.set(0.8, 2.45, 0); boomCyl.rotation.z = -0.55; excavator.add(boomCyl);
+
+    /* ===== 渣土车 ===== */
+    const truck = new THREE.Group();
+    const truckWhite = new THREE.MeshStandardMaterial({ color: 0xdfd9cb, roughness: 0.68, metalness: 0.12 });
+    const truckBedMat = new THREE.MeshStandardMaterial({ color: 0x7a8a8d, roughness: 0.72, metalness: 0.25 });
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.45, 2.15), darkMetal);
+    chassis.position.set(-0.1, 0.95, 0); chassis.castShadow = true; truck.add(chassis);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(3.55, 1.75, 2.28), truckBedMat);
+    bed.position.set(-0.85, 2.0, 0); bed.castShadow = true; truck.add(bed);
+    const load = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.45, 2.02), soilMat);
+    load.position.set(-0.85, 2.95, 0); truck.add(load);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.7, 2.1), truckWhite);
+    cab.position.set(2.15, 1.7, 0); cab.castShadow = true; truck.add(cab);
+    const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.7, 1.82), glassMat);
+    cabGlass.position.set(2.53, 2.0, 0); truck.add(cabGlass);
+    const wheelGroups = [];
+    [-1.9, -0.65, 1.75].forEach(x => {
+      [-1.12, 1.12].forEach(z => {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.38, 16), darkMetal);
+        wheel.rotation.x = Math.PI / 2; wheel.position.set(x, 0.62, z); wheel.castShadow = true;
+        truck.add(wheel); wheelGroups.push(wheel);
+      });
+    });
+    truck.position.set(6.5, -4.2, -3.2);
+    truck.userData.pick = 'truck'; pickables.push(truck);
+    scene.add(truck);
+
+    /* ===== 作业人员 ===== */
+    const createWorker = () => {
+      const w = new THREE.Group();
+      [-0.18, 0.18].forEach(x => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.82, 8), darkMetal);
+        leg.position.set(x, 0.42, 0); w.add(leg);
+      });
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 0.78, 10), vestMat);
+      torso.position.set(0, 1.15, 0); torso.castShadow = true; w.add(torso);
+      [-0.34, 0.34].forEach(x => {
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.72, 8), vestMat);
+        arm.position.set(x, 1.18, 0); arm.rotation.z = x > 0 ? -0.15 : 0.15; w.add(arm);
+      });
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), skinMat);
+      head.position.set(0, 1.73, 0); w.add(head);
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.235, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), helmetMat);
+      helmet.position.set(0, 1.8, 0); w.add(helmet);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.255, 0.05, 16), helmetMat);
+      brim.position.set(0, 1.79, 0); w.add(brim);
+      return w;
+    };
+    const worker = createWorker();
+    worker.position.set(-0.2, -4.2, 1.8);
+    worker.userData.pick = 'worker'; pickables.push(worker);
+    scene.add(worker);
+    const worker2 = createWorker();
+    worker2.scale.setScalar(0.95);
+    worker2.position.set(10.2, 0, 9.2);
+    worker2.userData.pick = 'worker2'; pickables.push(worker2);
+    scene.add(worker2);
+    /* ===== CC0 glTF 模型（Grab3D Cozy Vehicles Kit）优先替换程序化低模 ===== */
+    // 模型源：Grab3D（CC0 1.0），excavator-light.glb 与 dump-truck.glb；
+    // 构建后端完整程序时 tools/build_web.py 会把下面 URL 替换成本地 ./assets/models/*.glb。
+    const GLB_URLS = {
+      excavator: 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Xd5tbEztHotX2RxtevycBCymnzt',
+      truck: 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/P85lbAkQ6oQk7ixKi9wcx5mrnEb',
+      worker: 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/UVAsbOwI2oozBhx5yanc645LnXb'
+    };
+    let gltfExcAnim = null;
+    let gltfWheels = [];
+    const gltfLoader = GLTFLoader ? new GLTFLoader() : null;
+    if (gltfLoader) {
+      gltfLoader.load(GLB_URLS.excavator, gltf => {
+        const root = gltf.scene;
+        root.rotation.y = Math.PI / 2; // 模型车头朝 +Z，转为朝 +X
+        root.scale.setScalar(0.70);    // 8.4 m 实物缩到约 5.9 m，适配 17×12 m 坑底
+        root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        useEnv(root);
+        while (excavator.children.length) excavator.remove(excavator.children[0]);
+        excavator.add(root);
+        const upper = root.getObjectByName('excavator_upper');
+        const boom = root.getObjectByName('excavator_boom');
+        const arm = root.getObjectByName('excavator_arm');
+        const bucket = root.getObjectByName('excavator_bucket');
+        gltfExcAnim = {
+          upper, boom, arm, bucket,
+          upperY: upper ? upper.rotation.y : 0,
+          boomX: boom ? boom.rotation.x : 0,
+          armX: arm ? arm.rotation.x : 0,
+          bucketX: bucket ? bucket.rotation.x : 0
+        };
+      }, undefined, err => console.warn('GLB excavator load failed, keep procedural model', err));
+      gltfLoader.load(GLB_URLS.truck, gltf => {
+        const root = gltf.scene;
+        root.rotation.y = Math.PI / 2;
+        root.scale.setScalar(0.64);    // 8.26 m 实物缩到约 5.3 m
+        root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        useEnv(root);
+        while (truck.children.length) truck.remove(truck.children[0]);
+        truck.add(root);
+        gltfWheels = [];
+        root.traverse(o => { if (o.name && /wheel_(fl|fr|r1l|r1r|r2l|r2r)$/.test(o.name)) gltfWheels.push(o); });
+      }, undefined, err => console.warn('GLB truck load failed, keep procedural model', err));
+    }
+
+    const dangerHalo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.68, 32), new THREE.MeshBasicMaterial({ color: 0xff4d4f, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+    dangerHalo.rotation.x = -Math.PI / 2;
+    dangerHalo.position.y = 0.03;
+    dangerHalo.visible = false;
+    worker.add(dangerHalo);
+    if (gltfLoader) {
+      gltfLoader.load(GLB_URLS.worker, gltf => {
+        const base = gltf.scene;
+        base.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        useEnv(base);
+        // 保留 dangerHalo，仅替换程序化身体几何
+        [...worker.children].forEach(c => { if (c !== dangerHalo) worker.remove(c); });
+        worker.add(base);
+        const clone = base.clone(true);
+        while (worker2.children.length) worker2.remove(worker2.children[0]);
+        worker2.add(clone);
+        worker2.rotation.y = Math.PI; // 地面监护人员面向基坑
+      }, undefined, err => console.warn('GLB worker load failed, keep procedural worker', err));
+    }
+
+    /* ===== 风险半径、危险连线、传感器标记 ===== */
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xff922b, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+    const ringFillMat = new THREE.MeshBasicMaterial({ color: 0xff922b, transparent: true, opacity: 0.06, side: THREE.DoubleSide, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(4.05, 4.25, 72), ringMat);
+    ring.rotation.x = -Math.PI / 2; ring.position.set(-4.3, -4.11, 0); scene.add(ring);
+    const ringFill = new THREE.Mesh(new THREE.CircleGeometry(4.05, 64), ringFillMat);
+    ringFill.rotation.x = -Math.PI / 2; ringFill.position.set(-4.3, -4.12, 0); scene.add(ringFill);
+
+    const lineGeom = new THREE.BufferGeometry();
+    lineGeom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    const hazardLine = new THREE.Line(lineGeom, new THREE.LineBasicMaterial({ color: 0xff4d4f, transparent: true, opacity: 1, depthTest: false }));
+    hazardLine.visible = false; hazardLine.renderOrder = 10; scene.add(hazardLine);
+
+    const sensorBeacon = new THREE.Group();
+    const beaconBall = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), new THREE.MeshBasicMaterial({ color: 0xff4d4f }));
+    sensorBeacon.add(beaconBall);
+    const beaconHalo = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 28), new THREE.MeshBasicMaterial({ color: 0xff6b6b, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
+    beaconHalo.rotation.x = -Math.PI / 2; beaconHalo.position.y = -0.02; sensorBeacon.add(beaconHalo);
+    sensorBeacon.position.set(8.2, -2.2, -6.15);
+    sensorBeacon.userData.pick = 'sensor'; pickables.push(sensorBeacon);
+    sensorBeacon.visible = false; scene.add(sensorBeacon);
+
+    const selBox = new THREE.BoxHelper(new THREE.Object3D(), 0x35d6c4);
+    selBox.material.depthTest = false; selBox.material.transparent = true; selBox.material.opacity = 0.95;
+    selBox.renderOrder = 20; selBox.visible = false; scene.add(selBox);
+
+    /* ===== 灯光 ===== */
+    const hemi = new THREE.HemisphereLight(0xeaf1eb, 0x6f5c43, 1.1);
+    scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xffefd0, 2.0);
+    sun.position.set(-18, 28, 16);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -26; sun.shadow.camera.right = 26;
+    sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24;
+    sun.shadow.camera.near = 1; sun.shadow.camera.far = 70;
+    sun.shadow.bias = -0.0005;
+    scene.add(sun);
+    const fill = new THREE.DirectionalLight(0x9ab8c6, 0.42);
+    fill.position.set(20, 12, -18); scene.add(fill);
+    const nightGroup = new THREE.Group();
+    [[-10, 2.2, -7, 10], [10, 2.2, -7, 10], [-10, 2.2, 7, 10], [10, 2.2, 7, 10]].forEach(([x, y, z, d]) => {
+      const p = new THREE.PointLight(0xffb35c, 0, d, 2);
+      p.position.set(x, y, z); nightGroup.add(p);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffd08a }));
+      bulb.position.copy(p.position); nightGroup.add(bulb);
+    });
+    nightGroup.visible = false; scene.add(nightGroup);
+
+    /* ===== 扬尘粒子 ===== */
+    const dustCount = 130;
+    const dustGeo = new THREE.BufferGeometry();
+    const dustPos = new Float32Array(dustCount * 3);
+    const dustVel = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      dustPos[i * 3] = -12 + Math.random() * 24;
+      dustPos[i * 3 + 1] = -4 + Math.random() * 3.8;
+      dustPos[i * 3 + 2] = -8 + Math.random() * 16;
+      dustVel[i * 3] = (Math.random() - 0.5) * 0.35;
+      dustVel[i * 3 + 1] = 0.18 + Math.random() * 0.35;
+      dustVel[i * 3 + 2] = (Math.random() - 0.5) * 0.35;
+    }
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    const dustTex = (() => {
+      const c = document.createElement('canvas'); c.width = 32; c.height = 32;
+      const x = c.getContext('2d');
+      const g = x.createRadialGradient(16, 16, 1, 16, 16, 16);
+      g.addColorStop(0, 'rgba(255,255,255,.65)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 32, 32);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    })();
+    const dustMat = new THREE.PointsMaterial({ map: dustTex, color: 0xd2b48c, size: 0.26, transparent: true, opacity: 0.34, depthWrite: false, sizeAttenuation: true });
+    const dust = new THREE.Points(dustGeo, dustMat);
+    scene.add(dust);
+
+    /* ===== 相机与交互 ===== */
+    const updateCamera = () => {
+      const sp = Math.sin(orbit.phi), cp = Math.cos(orbit.phi);
+      camera.position.set(
+        target.x + orbit.radius * sp * Math.sin(orbit.theta),
+        target.y + orbit.radius * cp,
+        target.z + orbit.radius * sp * Math.cos(orbit.theta)
+      );
+      camera.lookAt(target);
+    };
+    updateCamera();
+
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    let pointers = new Map();
+    let pinchDist = 0;
+    let downInfo = null;
+    let selected = null, selectedKey = null;
+    let fly = null;
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    canvas.addEventListener('pointerdown', e => {
+      canvas.setPointerCapture(e.pointerId);
+      fly = null;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) downInfo = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+      if (pointers.size === 2) {
+        const p = Array.from(pointers.values());
+        pinchDist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      }
+      orbit.vTheta = 0; orbit.vPhi = 0;
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!pointers.has(e.pointerId)) return;
+      const prev = pointers.get(e.pointerId);
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      if (downInfo && Math.hypot(e.clientX - downInfo.x, e.clientY - downInfo.y) > 6) downInfo.moved = true;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) {
+        orbit.theta -= dx * 0.006;
+        orbit.phi = clamp(orbit.phi - dy * 0.006, 0.42, 1.32);
+        orbit.vTheta = -dx * 0.12; orbit.vPhi = -dy * 0.12;
+      } else if (pointers.size === 2) {
+        const p = Array.from(pointers.values());
+        const dist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+        if (pinchDist > 0) orbit.radius = clamp(orbit.radius * pinchDist / Math.max(1, dist), 16, 48);
+        pinchDist = dist;
+      }
+    });
+    const releasePointer = e => {
+      const wasSingle = pointers.size === 1;
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinchDist = 0;
+      if (wasSingle && downInfo && !downInfo.moved && performance.now() - downInfo.t < 600) pickAt(e.clientX, e.clientY);
+      downInfo = null;
+    };
+    canvas.addEventListener('pointerup', releasePointer);
+    canvas.addEventListener('pointercancel', releasePointer);
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault(); fly = null;
+      orbit.radius = clamp(orbit.radius * (1 + e.deltaY * 0.001), 16, 48);
+    }, { passive: false });
+
+    const orbitBtn = document.getElementById('twinOrbitBtn');
+    const resetBtn = document.getElementById('twinResetViewBtn');
+    const PRESETS = {
+      overview: { theta: 0.72, phi: 1.06, radius: 28, target: [0, -1.35, 0] },
+      excavator: { theta: 0.58, phi: 0.98, radius: 12.5, target: [-4.2, -3.0, 0] },
+      ramp: { theta: 0.9, phi: 1.02, radius: 15, target: [6.8, -2.4, 3.2] },
+      wall: { theta: 0.05, phi: 1.16, radius: 17, target: [0, -2.2, -6.3] }
+    };
+    const presetBtns = [...document.querySelectorAll('.twin-preset')];
+    const markPreset = name => presetBtns.forEach(b => { const on = b.dataset.twinView === name; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
+    const setAuto = on => {
+      orbit.auto = on;
+      orbitBtn.textContent = on ? '■ 停止环绕' : '▶ 自动环绕';
+      orbitBtn.classList.toggle('primary', on);
+      orbitBtn.setAttribute('aria-pressed', String(on));
+      if (on) { fly = null; markPreset(''); }
+    };
+    const setPreset = (name, instant = false) => {
+      const p = PRESETS[name] || PRESETS.overview;
+      setAuto(false);
+      if (instant) {
+        orbit.theta = p.theta; orbit.phi = p.phi; orbit.radius = p.radius;
+        target.set(p.target[0], p.target[1], p.target[2]);
+        orbit.vTheta = 0; orbit.vPhi = 0; fly = null; updateCamera();
+      } else {
+        fly = { theta: p.theta, phi: p.phi, radius: p.radius, target: new THREE.Vector3(p.target[0], p.target[1], p.target[2]) };
+        orbit.vTheta = 0; orbit.vPhi = 0;
+      }
+      markPreset(name);
+      clearSelection();
+    };
+    orbitBtn.addEventListener('click', () => setAuto(!orbit.auto));
+    resetBtn.addEventListener('click', () => { setPreset('overview', true); clearSelection(); });
+    presetBtns.forEach(b => b.addEventListener('click', () => setPreset(b.dataset.twinView)));
+    window.addEventListener('keydown', e => { if (e.key === 'Escape') clearSelection(); });
+
+    /* ===== 状态同步 ===== */
+    const labels = {
+      mixed: '机械交叉 + 人员侵入', cross: '机械交叉作业', intrusion: '人员进入旋转半径',
+      ramp: '坡道车辆异常', sensor: '监测异常 + 违章作业'
+    };
+    let scenario = 'mixed', night = false;
+    let lastState = { risk: 64, label: '中风险', alerts: 3 };
+    const labelNow = () => labels[scenario] || labels.mixed;
+    const pickPlaceholder = '点击三维场景中的挖掘机、渣土车、作业人员、坡道、支护墙或监测点，查看对象状态、关联规则与处置建议。';
+    const pickSpecs = {
+      excavator: {
+        name: '挖掘机 EX-01', short: '挖掘机', tone: 'orange', tag: '作业中',
+        rows: () => [
+          ['设备状态', '回转作业中 · 警戒半径 6.5 m'],
+          ['当前场景', labelNow()],
+          ['关联规则', 'R1 人员进入半径 / R2 机械间距 < 5 m'],
+          ['风险指数', `${lastState.risk} / 100 · ${lastState.label}`]
+        ],
+        tip: '旋转半径内清场；与渣土车保持 5 m 以上安全距离，落实专人指挥。'
+      },
+      truck: {
+        name: '渣土车 TR-01', short: '渣土车', tone: () => scenario === 'ramp' ? 'red' : scenario === 'cross' ? 'orange' : 'green', tag: () => scenario === 'ramp' ? '坡道异常' : scenario === 'cross' ? '间距过近' : '待命中',
+        rows: () => [
+          ['车辆状态', scenario === 'ramp' ? '坡道行驶 · 18 km/h · 偏移 0.42 m' : scenario === 'cross' ? '与挖掘机间距 3.2 m' : '坑底待命'],
+          ['当前场景', labelNow()],
+          ['关联规则', 'R2 机械交叉 / R3 坡道坡比·车速·偏移'],
+          ['风险指数', `${lastState.risk} / 100 · ${lastState.label}`]
+        ],
+        tip: scenario === 'ramp' ? '坡道限速 15 km/h 以下，检查横向偏移和车身倾角，必要时停止通行。' : '保持与挖掘机 5 m 以上净距，按现场指挥路线行进。'
+      },
+      worker: {
+        name: '作业人员 P-01', short: '作业人员', tone: () => scenario === 'intrusion' ? 'red' : 'green', tag: () => scenario === 'intrusion' ? '危险' : '正常',
+        rows: () => [
+          ['人员位置', '坑底作业面 · 挖掘机回转侧'],
+          ['当前状态', scenario === 'intrusion' ? '位于旋转半径内 · 触发红灯' : '未进入旋转半径'],
+          ['识别证据', '安全帽 / 反光背心 · 置信度 0.96（演示）'],
+          ['关联规则', 'R1 人员进入旋转半径']
+        ],
+        tip: scenario === 'intrusion' ? '立即通过对讲机通知机械操作员停止回转，人员撤离至警戒圈外。' : '保持安全距离，离开机械作业半径。'
+      },
+      worker2: {
+        name: '监护人员 P-02', short: '监护人员', tone: 'green', tag: '正常',
+        rows: () => [
+          ['人员位置', '东侧围挡外 · 地面监护点'],
+          ['当前状态', '安全帽 / 反光背心已识别（演示）'],
+          ['职责', '机械交叉作业监护与人员清场'],
+          ['关联规则', 'R1 / R2 现场复核']
+        ],
+        tip: '保持通道畅通，发现人员进入警戒圈立即喊停并上报。'
+      },
+      sensor: {
+        name: '测点 ZL-03 · 支护墙轴力', short: '轴力测点', tone: () => scenario === 'sensor' ? 'red' : 'orange', tag: () => scenario === 'sensor' ? '异常' : '关注',
+        rows: () => [
+          ['当前读数', '3420 kN'],
+          ['1h 变化', '+8.2% / 1h · 阈值 5%'],
+          ['测点位置', '北侧支护墙 · 已接入'],
+          ['当前状态', scenario === 'sensor' ? '监测异常已触发融合核验' : '关注状态 · 待复核']
+        ],
+        tip: '复核轴力变化趋势，联动视频巡检和现场巡查，必要时启动加密监测。'
+      },
+      ramp: {
+        name: '东侧临时坡道', short: '坡道', tone: () => scenario === 'ramp' ? 'orange' : 'green', tag: () => scenario === 'ramp' ? '车辆异常' : '通行正常',
+        rows: () => [
+          ['坡比', '1:1.25（约 23.9°）· 宽 4.2 m'],
+          ['当前场景', labelNow()],
+          ['监测项', '车速、横向偏移、车身倾角'],
+          ['关联规则', 'R3 坡道车辆状态异常']
+        ],
+        tip: scenario === 'ramp' ? '降低车速、纠正横向偏移，检查坡道湿滑和车辆制动状态。' : '保持坡道畅通，限速 15 km/h。'
+      },
+      wall: {
+        name: '深基坑支护墙', short: '支护墙', tone: 'blue', tag: '构件',
+        rows: () => [
+          ['结构形式', '放坡 + 喷射混凝土面层'],
+          ['监测测点', '4 个轴力测点 / 12 个渗压计（演示）'],
+          ['当前状态', scenario === 'sensor' ? '北侧 ZL-03 轴力异常' : '结构监测正常'],
+          ['关联规则', 'R4 监测异常 + 现场违章融合']
+        ],
+        tip: '保持监测点在线，关注轴力、渗压和坡面裂缝变化。'
+      }
+    };
+    function renderPick(key) {
+      const spec = pickSpecs[key]; if (!spec) return;
+      const tag = document.getElementById('twinPickTag');
+      const body = document.getElementById('twinPickBody');
+      if (tag) { tag.textContent = '已选择'; tag.className = 'tag blue'; }
+      if (!body) return;
+      const tone = typeof spec.tone === 'function' ? spec.tone() : spec.tone;
+      const tagText = typeof spec.tag === 'function' ? spec.tag() : spec.tag;
+      body.innerHTML = `<div class="pick-name"><span class="tag ${tone}">${tagText}</span><b>${spec.name}</b></div>` +
+        spec.rows().map(([k, v]) => `<div class="pick-row"><span>${k}</span><b>${v}</b></div>`).join('') +
+        `<p class="pick-tip"><b>处置建议：</b>${spec.tip}</p>`;
+    }
+    function refreshPick() { if (selectedKey) renderPick(selectedKey); }
+    function clearSelection() {
+      selected = null; selectedKey = null;
+      if (selBox) selBox.visible = false;
+      const tag = document.getElementById('twinPickTag');
+      const body = document.getElementById('twinPickBody');
+      if (tag) { tag.textContent = '未选择'; tag.className = 'tag'; }
+      if (body) body.innerHTML = `<p class="pick-empty">${pickPlaceholder}</p>`;
+    }
+    function selectPick(key, obj) {
+      if (!pickSpecs[key]) return;
+      selectedKey = key; selected = obj;
+      selBox.setFromObject(obj); selBox.visible = true;
+      renderPick(key);
+    }
+    function pickAt(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObjects(pickables, true);
+      if (!hits.length) { clearSelection(); return; }
+      let obj = hits[0].object;
+      while (obj && !obj.userData.pick && obj.parent) obj = obj.parent;
+      if (obj && obj.userData.pick) selectPick(obj.userData.pick, obj); else clearSelection();
+    }
+    const pickMap = { excavator, truck, worker, worker2, sensor: sensorBeacon, ramp: rampGroup };
+    window.addEventListener('pit-twin-select', e => {
+      const key = e.detail && e.detail.key;
+      if (!key) { clearSelection(); return; }
+      const obj = pickMap[key];
+      if (obj) selectPick(key, obj);
+    });
+    function applyNight() {
+      scene.background = night ? (bgNight || new THREE.Color(0x0a141a)) : (bgDay || new THREE.Color(0xd8cbb6));
+      scene.fog.color.copy(night ? fogNight : fogDay);
+      hemi.intensity = night ? 0.3 : 1.1;
+      sun.intensity = night ? 0.25 : 2.0;
+      fill.intensity = night ? 0.14 : 0.42;
+      nightGroup.visible = night;
+      nightGroup.children.forEach(c => { if (c.isPointLight) c.intensity = 18; });
+      renderer.toneMappingExposure = night ? 0.95 : 1.05;
+      envMats.forEach(m => { m.envMapIntensity = night ? 0.12 : 0.32; });
+      const tag = document.getElementById('twinModeTag');
+      if (tag) tag.textContent = night ? '夜间 · 高清贴图' : '日间 · 高清贴图';
+      const backend = document.getElementById('twinBackend');
+      if (backend) backend.textContent = night ? 'WebGL · 夜间照明' : 'WebGL · 低模贴图';
+    }
+
+    const targets = {
+      truck: new THREE.Vector3(6.5, -4.2, -3.2),
+      worker: new THREE.Vector3(-0.2, -4.2, 1.8),
+      ringColor: 0xff922b, showLine: false, showHalo: false, showSensor: false
+    };
+    function applyScenario(sc) {
+      scenario = sc;
+      if (sc === 'intrusion') {
+        targets.worker.set(-1.8, -4.2, 0.8);
+        targets.truck.set(7.2, -4.2, -3.4);
+        targets.ringColor = 0xff4d4f; targets.showLine = false; targets.showHalo = true; targets.showSensor = false;
+      } else if (sc === 'cross') {
+        targets.worker.set(-7.4, -4.2, 3.4);
+        targets.truck.set(1.1, -4.2, 1.25);
+        targets.ringColor = 0xff922b; targets.showLine = true; targets.showHalo = false; targets.showSensor = false;
+      } else if (sc === 'ramp') {
+        targets.worker.set(-7.4, -4.2, 2.4);
+        targets.truck.set(2.5, -4.2, 4);
+        targets.ringColor = 0xffb04a; targets.showLine = false; targets.showHalo = false; targets.showSensor = false;
+      } else if (sc === 'sensor') {
+        targets.worker.set(-7.4, -4.2, 2.4);
+        targets.truck.set(6.5, -4.2, -3.2);
+        targets.ringColor = 0xff922b; targets.showLine = false; targets.showHalo = false; targets.showSensor = true;
+      } else {
+        targets.worker.set(-0.2, -4.2, 1.8);
+        targets.truck.set(6.5, -4.2, -3.2);
+        targets.ringColor = 0xff922b; targets.showLine = false; targets.showHalo = false; targets.showSensor = false;
+      }
+      ringMat.color.setHex(targets.ringColor); ringFillMat.color.setHex(targets.ringColor);
+      dangerHalo.visible = targets.showHalo;
+      hazardLine.visible = targets.showLine;
+      sensorBeacon.visible = targets.showSensor;
+      const sl = document.getElementById('twinScenarioLabel');
+      if (sl) sl.textContent = `场景：${labels[sc] || labels.mixed}`;
+      const tm = document.getElementById('twinMode');
+      if (tm) tm.textContent = labels[sc] || labels.mixed;
+    }
+
+    function syncUI(d = {}) {
+      const risk = d.risk ?? 64, label = d.label ?? '中风险', alerts = d.alerts ?? 3;
+      lastState = { risk, label, alerts };
+      const tr = document.getElementById('twinRisk'); if (tr) tr.textContent = `${risk} / 100`;
+      const tag = document.getElementById('twinRiskTag');
+      if (tag) {
+        tag.textContent = label;
+        tag.className = 'tag ' + (risk >= 75 ? 'red' : risk >= 55 ? 'orange' : 'green');
+      }
+      const ta = document.getElementById('twinAlerts'); if (ta) ta.textContent = `${alerts} 条`;
+      if (d.scenario) applyScenario(d.scenario);
+      if (typeof d.night === 'boolean') { night = d.night; applyNight(); }
+      refreshPick();
+    }
+    window.addEventListener('pit-state', e => syncUI(e.detail || {}));
+    applyScenario(document.documentElement.dataset.scenario || 'mixed');
+    night = document.documentElement.dataset.night === '1';
+    applyNight();
+    syncUI({ risk: parseInt(document.getElementById('riskBig')?.textContent || '64', 10) || 64, label: document.getElementById('riskLevel')?.textContent || '中风险', alerts: document.querySelectorAll('#overviewAlerts .alert-card:not(.closed)').length || 3 });
+    markPreset('overview');
+
+    /* ===== 动画循环 ===== */
+    let active = document.getElementById('view-twin')?.classList.contains('active') || false;
+    window.addEventListener('pit-view', e => {
+      active = e.detail === 'twin';
+      if (active) { resize(); last = performance.now(); }
+    });
+    function resize() {
+      const w = stage.clientWidth, h = stage.clientHeight;
+      if (!w || !h) return;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    new ResizeObserver(resize).observe(stage);
+    window.addEventListener('resize', resize);
+
+    const clock = { last: performance.now(), fpsAccum: 0, frames: 0 };
+    let last = performance.now();
+    const tmpPos = new THREE.Vector3();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - (last || now)) / 1000);
+      last = now;
+      if (!active) return;
+      const t = now / 1000;
+
+      if (fly) {
+        const k = 1 - Math.exp(-4.2 * dt);
+        orbit.theta += (fly.theta - orbit.theta) * k;
+        orbit.phi += (fly.phi - orbit.phi) * k;
+        orbit.radius += (fly.radius - orbit.radius) * k;
+        target.lerp(fly.target, k);
+        orbit.vTheta = 0; orbit.vPhi = 0;
+        if (Math.abs(fly.theta - orbit.theta) < 0.002 && Math.abs(fly.phi - orbit.phi) < 0.002 && Math.abs(fly.radius - orbit.radius) < 0.05 && target.distanceToSquared(fly.target) < 0.001) {
+          orbit.theta = fly.theta; orbit.phi = fly.phi; orbit.radius = fly.radius; target.copy(fly.target); fly = null;
+        }
+        updateCamera();
+      } else if (!pointers.size) {
+        orbit.theta += orbit.vTheta * dt;
+        orbit.phi = clamp(orbit.phi + orbit.vPhi * dt, 0.42, 1.32);
+        orbit.vTheta *= Math.exp(-4.5 * dt);
+        orbit.vPhi *= Math.exp(-4.5 * dt);
+        if (orbit.auto) orbit.theta += 0.16 * dt;
+        updateCamera();
+      }
+
+      // excavator boom animation (procedural fallback)
+      boomPivot.rotation.z = 0.5 + Math.sin(t * 1.25) * 0.12;
+      armPivot.rotation.z = -1.38 + Math.sin(t * 1.25 + 0.5) * 0.1;
+      beacon.material.color.setHex((Math.sin(t * 5) > 0) ? 0xff4d4f : 0x5c1919);
+      // glTF excavator joint animation (local X hinges; local Y slewing ring)
+      if (gltfExcAnim) {
+        const ga = gltfExcAnim;
+        if (ga.upper) ga.upper.rotation.y = ga.upperY + Math.sin(t * 0.55) * 0.12;
+        if (ga.boom) ga.boom.rotation.x = ga.boomX + Math.sin(t * 1.25) * 0.06;
+        if (ga.arm) ga.arm.rotation.x = ga.armX + Math.sin(t * 1.25 + 0.5) * 0.08;
+        if (ga.bucket) ga.bucket.rotation.x = ga.bucketX + Math.sin(t * 1.25 + 1.1) * 0.10;
+      }
+
+      // truck movement
+      if (scenario === 'ramp') {
+        const p = 0.42 + Math.sin(t * 0.55) * 0.3;
+        truck.position.set(2.5 + p * 9.5, -4.2 + p * 4.2 + 0.02, 4);
+        truck.rotation.z += (rampAngle - truck.rotation.z) * Math.min(1, dt * 6);
+      } else {
+        truck.position.lerp(targets.truck, Math.min(1, dt * 3.8));
+        truck.rotation.z += (0 - truck.rotation.z) * Math.min(1, dt * 6);
+      }
+      wheelGroups.forEach((w, i) => { if (scenario !== 'ramp') w.rotation.y += dt * 4.2; else w.rotation.y += dt * 5.5; });
+      if (gltfWheels.length) gltfWheels.forEach(w => { w.rotation.x -= dt * (scenario === 'ramp' ? 5.5 : 4.2); });
+
+      // worker movement
+      worker.position.lerp(targets.worker, Math.min(1, dt * 4));
+      worker.position.y = -4.2 + Math.sin(t * 4.4) * 0.035;
+      worker2.position.y = Math.sin(t * 3.2) * 0.02;
+      if (targets.showHalo) {
+        dangerHalo.scale.setScalar(1 + Math.sin(t * 6) * 0.08);
+        dangerHalo.material.opacity = 0.65 + Math.sin(t * 6) * 0.25;
+      }
+
+      // warning ring pulse
+      const pulse = 1 + Math.sin(t * 3.2) * 0.025;
+      ring.scale.setScalar(pulse);
+      ringMat.opacity = 0.42 + Math.sin(t * 3.2) * 0.17;
+      ringFillMat.opacity = 0.04 + Math.sin(t * 3.2) * 0.025;
+
+      // hazard line between excavator and truck
+      if (hazardLine.visible) {
+        const pos = lineGeom.attributes.position.array;
+        pos[0] = excavator.position.x; pos[1] = excavator.position.y + 2.0; pos[2] = excavator.position.z;
+        pos[3] = truck.position.x; pos[4] = truck.position.y + 1.9; pos[5] = truck.position.z;
+        lineGeom.attributes.position.needsUpdate = true;
+      }
+      if (sensorBeacon.visible) {
+        const s = 1 + Math.sin(t * 4.8) * 0.2;
+        beaconBall.scale.setScalar(s);
+        beaconHalo.scale.setScalar(1 + Math.sin(t * 4.8) * 0.35);
+      }
+
+      // dust particle physics (rising + gravity)
+      const pos = dustGeo.attributes.position.array;
+      for (let i = 0; i < dustCount; i++) {
+        pos[i * 3] += dustVel[i * 3] * dt;
+        pos[i * 3 + 1] += dustVel[i * 3 + 1] * dt;
+        pos[i * 3 + 2] += dustVel[i * 3 + 2] * dt;
+        dustVel[i * 3 + 1] -= 0.1 * dt;
+        if (pos[i * 3 + 1] > 1.2 || pos[i * 3 + 1] < -4.15) {
+          pos[i * 3] = -12 + Math.random() * 24;
+          pos[i * 3 + 1] = -4 + Math.random() * 1.2;
+          pos[i * 3 + 2] = -8 + Math.random() * 16;
+          dustVel[i * 3 + 1] = 0.16 + Math.random() * 0.3;
+        }
+      }
+      dustGeo.attributes.position.needsUpdate = true;
+
+      // puddle shimmer
+      puddle.rotation.z = t * 0.05;
+      puddle.scale.setScalar(1 + Math.sin(t * 0.9) * 0.015);
+
+      if (selected) selBox.setFromObject(selected);
+      renderer.render(scene, camera);
+      if (!stage.classList.contains('loaded')) stage.classList.add('loaded');
+      // lightweight fps readout
+      clock.frames++;
+      clock.fpsAccum += dt;
+      if (clock.frames >= 30) {
+        const fps = Math.round(clock.frames / Math.max(0.001, clock.fpsAccum));
+        const perf = document.getElementById('twinPerf');
+        if (perf) perf.textContent = `WebGL · ${fps} FPS`;
+        clock.frames = 0; clock.fpsAccum = 0;
+      }
+    }
+    resize();
+    requestAnimationFrame(animate);
+  }
+})();
+</script>
+</body>
+</html>

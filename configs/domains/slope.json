@@ -1,0 +1,73 @@
+{
+  "id": "slope",
+  "name": "边坡工程",
+  "category": "边坡 / 滑坡防治",
+  "engine": "generic",
+  "description": "边坡表面/深层位移、裂缝宽度、小时降雨量与人员违规行为监测。",
+  "sensors": [
+    {
+      "kind": "slope_surface_displacement",
+      "label": "坡面水平位移",
+      "unit": "mm",
+      "warn": 20,
+      "alarm": 35,
+      "rate_warn_abs": 3
+    },
+    {
+      "kind": "slope_deep_displacement",
+      "label": "深层水平位移",
+      "unit": "mm",
+      "warn": 30,
+      "alarm": 50,
+      "rate_warn_abs": 3
+    },
+    {
+      "kind": "crack_width",
+      "label": "裂缝宽度",
+      "unit": "mm",
+      "warn": 2,
+      "alarm": 5,
+      "rate_warn_abs": 0.5
+    },
+    {
+      "kind": "rainfall_1h",
+      "label": "小时降雨量",
+      "unit": "mm",
+      "warn": 30,
+      "alarm": 50
+    }
+  ],
+  "video_rules": [
+    {
+      "id": "slope_unhelmet",
+      "title": "边坡作业未佩戴安全帽",
+      "detect_labels": [
+        "no_helmet"
+      ],
+      "min_count": 1,
+      "severity": "medium",
+      "suggestion": "立即提醒作业人员佩戴安全帽，班组长现场复核。"
+    },
+    {
+      "id": "slope_unvest",
+      "title": "边坡作业未穿反光衣",
+      "detect_labels": [
+        "no_vest"
+      ],
+      "min_count": 1,
+      "severity": "medium",
+      "suggestion": "提醒作业人员穿戴反光背心并撤离危险边坡坡脚。"
+    },
+    {
+      "id": "slope_edge",
+      "title": "坡顶临边防护缺失/越界",
+      "detect_labels": [
+        "guardrail_missing",
+        "edge_open"
+      ],
+      "min_count": 1,
+      "severity": "high",
+      "suggestion": "立即设置警戒线与临边护栏，禁止人员靠近坡顶临边。"
+    }
+  ]
+}

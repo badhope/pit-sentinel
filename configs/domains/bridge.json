@@ -1,0 +1,61 @@
+{
+  "id": "bridge",
+  "name": "桥梁 / 高架工程",
+  "category": "桥梁与高架结构",
+  "engine": "generic",
+  "description": "桥墩沉降、梁体挠度、支架沉降、结构倾斜与临边/高处作业违规检测。",
+  "sensors": [
+    {
+      "kind": "pier_settlement",
+      "label": "桥墩沉降",
+      "unit": "mm",
+      "warn": 10,
+      "alarm": 20,
+      "rate_warn_abs": 2
+    },
+    {
+      "kind": "girder_deflection",
+      "label": "梁体挠度",
+      "unit": "mm",
+      "warn": 20,
+      "alarm": 35
+    },
+    {
+      "kind": "support_settlement",
+      "label": "支架沉降",
+      "unit": "mm",
+      "warn": 8,
+      "alarm": 15
+    },
+    {
+      "kind": "tilt",
+      "label": "墩柱/梁体倾斜",
+      "unit": "deg",
+      "warn": 0.5,
+      "alarm": 1.0
+    }
+  ],
+  "video_rules": [
+    {
+      "id": "bridge_guardrail",
+      "title": "桥面临边防护缺失",
+      "detect_labels": [
+        "guardrail_missing",
+        "edge_open"
+      ],
+      "min_count": 1,
+      "severity": "high",
+      "suggestion": "立即设置生命线与临边护栏，停止临边作业。"
+    },
+    {
+      "id": "bridge_unhelmet",
+      "title": "桥梁作业未佩戴安全帽",
+      "detect_labels": [
+        "no_helmet"
+      ],
+      "min_count": 1,
+      "severity": "medium",
+      "suggestion": "立即提醒作业人员佩戴安全帽。"
+    }
+  ]
+}

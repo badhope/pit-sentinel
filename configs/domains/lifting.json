@@ -1,0 +1,66 @@
+{
+  "id": "lifting",
+  "name": "塔吊 / 施工升降机",
+  "category": "起重机械与垂直运输",
+  "engine": "generic",
+  "description": "塔吊力矩比、风速、倾斜、吊重与升降机偏移监测，以及吊装作业区人员违规。",
+  "sensors": [
+    {
+      "kind": "moment_ratio",
+      "label": "塔吊力矩比",
+      "unit": "",
+      "warn": 0.85,
+      "alarm": 1.0
+    },
+    {
+      "kind": "wind_speed",
+      "label": "风速",
+      "unit": "m/s",
+      "warn": 12,
+      "alarm": 20
+    },
+    {
+      "kind": "tilt",
+      "label": "塔机/升降机倾斜",
+      "unit": "deg",
+      "warn": 1.0,
+      "alarm": 2.0
+    },
+    {
+      "kind": "load_ratio",
+      "label": "额定载荷比",
+      "unit": "",
+      "warn": 0.9,
+      "alarm": 1.1
+    },
+    {
+      "kind": "rail_offset",
+      "label": "升降机导轨偏移",
+      "unit": "mm",
+      "warn": 10,
+      "alarm": 20
+    }
+  ],
+  "video_rules": [
+    {
+      "id": "lifting_under_load",
+      "title": "吊装作业区下方有人员停留",
+      "detect_labels": [
+        "person_under_load"
+      ],
+      "min_count": 1,
+      "severity": "high",
+      "suggestion": "立即停止吊装并疏散吊臂下方人员，设置警戒区。"
+    },
+    {
+      "id": "lifting_unhelmet",
+      "title": "起重作业人员未佩戴安全帽",
+      "detect_labels": [
+        "no_helmet"
+      ],
+      "min_count": 1,
+      "severity": "medium",
+      "suggestion": "立即提醒作业人员佩戴安全帽并复核吊装区域。"
+    }
+  ]
+}

@@ -1,0 +1,215 @@
+# 基坑哨兵 · 深基坑施工现场安全智能检测
+
+赛题 06「深基坑施工现场安全智能检测」完整程序：**前端页面 + FastAPI 后端 + 多工程场景包 + 确定性规则引擎 + Agent 任务闭环 + 时序/审计/配置版本 + 可选边缘检测管线**。从深基坑主场景扩展到边坡、高支模、脚手架、塔吊/升降机、隧道/地铁、桥梁/高架、通用工地安全共 8 个工程场景域。
+
+不是只有一个 HTML：前端页面由后端同源托管，页面里的场景触发、风险分、告警列表、告警流转和重置都会走后端 API 并写入 SQLite；3D 数字孪生、视频巡检、总览、告警闭环和监测数据在同一程序里联动。
+
+## 界面预览
+
+![基坑哨兵 · 夜间指挥总览](docs/screenshots/overview-dark.png)
+
+| 工程安全知识图谱 | 系统中心 |
+|---|---|
+| ![安全图谱](docs/screenshots/safety-graph.png) | ![系统中心](docs/screenshots/system-center.png) |
+
+| 三维数字孪生 | Agent 安全助手 |
+|---|---|
+| ![三维现场](docs/screenshots/twin-view.png) | ![Agent 安全助手](docs/screenshots/agent-assistant.png) |
+
+## 一键启动（完整程序）
+
+环境：Python 3.10+。
+
+```bash
+cd 基坑哨兵_后端
+python3 -m pip install -r requirements.txt
+
+# Linux / macOS
+bash start.sh
+# Windows
+start.bat
+```
+
+默认地址：`http://127.0.0.1:8000/`（可改 `HOST` / `PORT`，如 `PORT=8080 bash start.sh`）。
+接口文档：`http://127.0.0.1:8000/docs`
+
+页面右上角会显示连接状态：
+
+- 绿色 **「后端已连接 · SQLite」**：当前是完整程序模式，场景、风险、告警和流转都来自 FastAPI + SQLite；
+- 灰色 **「静态演示模式」**：当前打开的是纯静态 HTML 演示页（例如线上 doubao 链接），未接后端。
+
+## 完整程序模式能做什么
+
+1. **首次打开自动初始化演示台账**：4 条告警（人员侵入 / 机械交叉 / 坡道异常 / 监测异常），状态分别为待确认、已确认、处置中、已销项，写入 SQLite。
+2. **场景触发走真实规则引擎**：点击「机械交叉 / 人员进入半径 / 坡道异常 / 监测异常」或总览「自动演示」、三维「自动巡检」时，前端调用 `POST /api/demo/run/{scenario}`，后端运行 `RiskEngine` 并写入/更新告警，前端再用 `/api/dashboard` 的结果刷新风险分、KPI 和告警列表。
+3. **告警闭环持久化**：确认告警 → 开始处置 → 确认销项，每一步调用 `POST /api/alerts/{id}/transition`；刷新页面或重启服务后状态仍从 SQLite 读回。
+4. **重置演示态势**：「恢复初始态势」调用 `POST /api/demo/reset`，后端清空并重新灌入 4 条初始告警。
+5. **SSE 实时联动**：前端连接 `GET /api/events`；边缘端上报、其他标签页触发场景、告警流转或重置后，页面无需刷新自动接收最新 dashboard。
+6. **三维现场本地化**：土壤/支护墙贴图、日/夜背景、Three.js、`GLTFLoader` 和 Grab3D CC0 glTF 挖掘机/渣土车模型与 3DAssets CC0 作业人员模型都放在 `web/assets/`、`web/vendor/`，不依赖外网 CDN 也能打开三维现场；三维对象点选、视角预设、自动巡检和二维视图共用同一份后端状态。
+7. **可选边缘检测**：`pitsentinel/detector.py` 的 YOLOX（人员）+ RF-DETR（挖掘机部件/卡车）、四点透视标定、`trackers` ByteTrack 跟踪、`supervision` 标注、`httpx` 上报、`EdgePipeline` 和 `tools/run_edge_video.py`，用于真实视频/RTSP 接入。
+8. **Agent 安全助手（Badseed 蓝本）**：页面右下角「安全助手」创建 AgentTask，读取现场/告警/传感器/知识库；SSE 推送任务快照、工具调用时间线与审批卡；唯一写工具 `create_alert_task` 任何模式都需人工审批；没有关闭告警、修改阈值、控制设备的工具；未配置模型或模型全部失败时自动降级本地规则模式；支持只读子智能体 `delegate_investigation` 并行调研。
+9. **MCP 只读工具面**：用官方 FastMCP 挂载 `/mcp/`（Streamable HTTP），外部 Agent/IDE 可直接调用 7 个只读现场工具；`create_alert_task` 不经 MCP 暴露，防止绕过人工审批。
+10. **多工程场景域**：`configs/domains/*.json` 声明式场景包（深基坑、边坡、高支模、脚手架、塔吊/升降机、隧道/地铁、桥梁/高架、通用工地），新增工程类型改配置即可；页面顶部「工程场景」可切换并触发对应演示。
+11. **工业级数据底座**：传感器读数持久化时序表 `sensor_readings`（`/api/sensors`、`/api/sensors/{id}/history`）、不可变审计日志 `audit_log`（告警流转/Agent 审批/配置变更/场景演示）、阈值配置版本 `config_versions`（`GET/PUT /api/config/thresholds`）、就绪探针 `/api/ready`、运行指标 `/api/metrics`。
+12. **可选写入鉴权与安全响应头**：设置 `PITSENTINEL_API_KEY` 后写接口需 `X-API-Key` 或 Bearer；`/api/health` 等只读接口仍可访问；响应统一带 `X-Trace-Id`、`X-Process-Time-Ms`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`。
+13. **工业级主题与交互降噪**：昼间工地 / 夜间指挥 / 跟随系统三档主题与舒适 / 紧凑两档密度；导航按“态势感知 / 风险研判 / 系统治理”三组八视图分级；总览页低频操作收进「更多」菜单；告警页支持搜索、状态筛选、工程域筛选与一键复制摘要；`Ctrl / ⌘ + K` 打开命令面板，可直达页面、工程域演示和常用操作。
+14. **安全知识图谱与系统中心**：`pitsentinel/graph.py` 用 networkx 把工程场景域、风险规则、告警事件、监测点位、派单任务连成有向图并计算度中心性和 PageRank；前端用 ECharts 力导向图展示，点击告警节点跳转告警闭环并自动筛选，点击工程域节点切换图谱范围；系统中心汇总 `/api/ready`、`/api/metrics`、最近审计日志和阈值配置版本。
+
+## 目录结构
+
+```text
+基坑哨兵_后端/
+├── app.py                  # FastAPI：页面托管 + 规则引擎 API + 演示/重置接口
+├── pitsentinel/
+│   ├── engine.py           # R1-R4 深基坑专用规则引擎、风险分、可解释证据
+│   ├── domains.py          # 8 个工程场景包 + 通用传感器/视频规则引擎
+│   ├── graph.py            # networkx 工程安全知识图谱（场景域→规则→告警→监测/任务）
+│   ├── store.py            # SQLite 告警台账、状态流转、传感器时序、审计、配置版本
+│   ├── schemas.py          # 帧/检测/传感器数据模型
+│   ├── calibration.py      # 四点透视标定
+│   ├── tracking.py         # 类别感知 ByteTrack（基于 trackers + supervision）
+│   ├── detector.py         # YOLOX 人员 + RF-DETR 挖掘机/卡车
+│   ├── edge_pipeline.py    # 检测→跟踪→标定→规则引擎→上报
+│   └── agent/              # Agent 任务机/工具/审批/压缩/注入防护/RAG/VLM
+│       ├── harness.py      # 直接搬自 PocketMind：TurnGuard / fit_context
+│       ├── untrusted.py    # 移植 Badseed：不可信边界 + 提示注入检测
+│       ├── compact.py      # 移植 Badseed：上下文摘要压缩 + 硬裁剪
+│       ├── permissions.py  # plan / confirm / auto + always-approval
+│       ├── llm.py          # OpenAI-compatible 流式 tool_calls + 主备 fallback
+│       ├── orchestrator.py # AgentTask 状态机 + 工具循环 + 审批 + SSE 数据
+│       ├── tools_site.py   # 现场工具（只读 + create_alert_task）
+│       ├── mcp_server.py   # FastMCP 只读工具面（/mcp/）
+│       ├── rag.py / vision.py / store.py / roles.py / trace.py
+├── web/
+│   ├── index.html          # 一体化前端（由 tools/build_web.py 生成）
+│   ├── assets/             # 本地高清贴图、日/夜背景、CC0 glTF 模型及授权文件
+│   └── vendor/             # three.module.js、addons/、echarts.min.js
+├── tests/                  # 41 项自动测试（含多工程域/时序/审计/配置/鉴权与 Agent）
+├── tools/                  # 边缘视频入口、前端重建脚本
+├── knowledge/              # 内置演示处置手册（非规范原文，可替换为正式规范/施工方案）
+├── configs/                # 相机标定示例、Agent 环境变量示例、domains/*.json 工程场景包
+├── models/                 # 模型下载脚本与本地 ONNX（大文件不打进 zip）
+├── requirements.txt
+├── start.sh / start.bat
+└── app.py
+```
+
+## API 一览
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/` | 同源前端页面 `web/index.html` |
+| GET | `/api/health` | 服务健康检查 |
+| GET | `/api/dashboard` | 前端聚合状态：最新帧结果 + 告警 + 统计 |
+| GET | `/api/events` | SSE 实时推送 dashboard（`sse-starlette`） |
+| POST | `/api/demo/run/{scenario}` | 执行一次演示场景：cross / intrusion / ramp / sensor |
+| POST | `/api/demo/seed` | 清空并重新灌入初始演示数据 |
+| POST | `/api/demo/reset` | 恢复初始演示态势（同 seed） |
+| GET | `/api/demo/{scenario}` | 返回示例边缘帧（供手工 POST `/api/frames` 调试） |
+| POST | `/api/frames` | 接收边缘端检测帧，运行规则引擎并写台账 |
+| GET | `/api/state` | 最近一帧结果 + 告警 + 统计 |
+| GET | `/api/alerts` | 告警列表，可按 `?status=pending` 过滤 |
+| POST | `/api/alerts/{alert_id}/transition` | 告警流转：`confirm` / `start` / `close` |
+| GET | `/api/agent/status` | Agent 模型/工具/降级状态 |
+| POST | `/api/agent/tasks` | 创建 AgentTask（`prompt`, `mode`: plan/confirm/auto, `role`） |
+| GET | `/api/agent/tasks/{id}` | 任务快照：状态、事件时间线、审批、结果 |
+| GET | `/api/agent/tasks/{id}/stream` | SSE `event: task` 完整快照（`X-Pitsentinel-SSE-Schema: pitsentinel.agent.v1`） |
+| POST | `/api/agent/tasks/{id}/cancel` | 取消任务 |
+| POST | `/api/agent/tasks/{id}/events/{event_id}/approval` | 审批：`{"decision":"allow"|"deny"}` |
+| GET | `/api/agent/dispatch-tasks` | 查看 Agent 创建的派单任务 |
+| GET | `/api/agent/metrics` | Agent 任务/工具/降级/注入/派单统计 |
+| GET | `/api/domains` | 列出 8 个工程场景包及规则摘要 |
+| POST | `/api/domains/{id}/demo` | 触发该工程场景域演示并写入台账/时序 |
+| GET | `/api/sensors` / `/api/sensors/{id}/history` | 传感器通道与持久化时序查询 |
+| GET | `/api/audit` | 告警流转/Agent 审批/配置变更/场景演示审计日志 |
+| GET/PUT | `/api/config/thresholds` | 深基坑阈值配置与版本历史 |
+| GET | `/api/graph?domain=` | 工程安全知识图谱（nodes/links/categories/summary/top_nodes） |
+| GET | `/api/ready` / `/api/metrics` | 就绪探针与运行指标 |
+| POST | `/mcp/` | FastMCP Streamable HTTP 只读工具面（7 个只读工具，无写工具） |
+
+动作顺序：`pending --confirm--> confirmed --start--> in_progress --close--> closed` → 中文状态：待确认 → 已确认 → 处置中 → 已销项。
+
+## 测试
+
+```bash
+cd 基坑哨兵_后端
+python3 -m unittest discover -s tests -v
+```
+
+当前 **41 项测试**覆盖规则、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本、知识图谱、可选 API Key 鉴权与安全响应头、就绪探针与指标；未下载本地 ONNX 模型时，边缘检测用例自动跳过 1 项。
+
+## 前端修改后的同步方式
+
+完整程序前端由仓库内 `prototype/index.html` 生成：
+
+```bash
+cd 基坑哨兵_后端
+python3 tools/build_web.py
+```
+
+脚本会注入 `pitsentinel-backend` 标记，并把贴图、模型和 Three.js / ECharts 替换成本地路径。线上纯静态演示页仍是原型 HTML 文件本身，不依赖后端；两者共用同一套页面代码，只是静态页没有后端标记、不会发起 API 请求。
+
+## 边缘检测与真实视频接入
+
+```bash
+cd 基坑哨兵_后端
+bash models/download_model.sh          # YOLOX-S，OpenCV Zoo，Apache-2.0
+bash models/download_excavator_model.sh # RF-DETR nano，Apache-2.0
+python3 tools/infer_image.py samples/excavator_cc0.jpg --out /tmp/detected.jpg
+```
+
+视频/RTSP 入口：
+
+```bash
+PYTHONPATH=. python3 tools/run_edge_video.py /path/to/video.mp4 \
+  --calibration configs/camera_01.example.json \
+  --api-url http://127.0.0.1:8000 --max-frames 150
+```
+
+`configs/camera_01.example.json` 为示例标定，现场使用时须用工地 4 个已知控制点的像素坐标与地面坐标替换。
+
+## Agent 助手配置（可选）
+
+不配置模型也能启动，安全助手走本地规则模式（`degraded=true`）；配置 OpenAI-compatible 模型后启用多轮工具调用与主备回退：
+
+```bash
+cp configs/agent.example.env .env
+# 编辑 .env 填入 PITSENTINEL_LLM_BASE_URL / API_KEY / MODEL 及备用模型
+```
+
+- 权限模式：`plan` 只读、`confirm` 默认（写操作需审批）、`auto`（`create_alert_task` 仍强制审批）。
+- 安全边界：Agent 不能确认/关闭告警、不能改阈值、不能控制设备；所有工具输出包在 `<untrusted_tool_output>` 中并做提示注入检测。
+- 模型端点失败/超时会按 `PITSENTINEL_LLM_FALLBACK_MODELS` 依次切换，全部失败自动降级本地规则回复。
+- 详细实现见 `pitsentinel/agent/` 与仓库 `docs/` 说明。
+
+## 使用的开源生态组件
+
+- **FastAPI / Pydantic / Uvicorn**：HTTP 接口、请求校验与运行服务。
+- **OpenCV**：四点透视标定、视频读取、YOLOX ONNX 推理。
+- **ONNX Runtime**：RF-DETR nano 挖掘机部件/卡车模型推理。
+- **supervision**：检测结果标注（`BoxAnnotator` / `LabelAnnotator`）与统一 `Detections` 结构。
+- **trackers**：`ByteTrackTracker` 做卡尔曼预测 + 两阶段匈牙利匹配，替代手写 IoU 跟踪；`pitsentinel/tracking.py` 只保留多类别隔离与首帧临时 ID 映射。
+- **httpx**：边缘检测结果 HTTP 上报，替代手写 `urllib.request`。
+- **Three.js + GLTFLoader + RoomEnvironment**：三维现场渲染、glTF 模型加载与 PBR 环境反射（`PMREMGenerator`）；本地 `web/vendor/` 托管。
+- **Grab3D Cozy Vehicles Kit（CC0 1.0）**：`excavator-light.glb`、`dump-truck.glb`；**3DAssets.dev Line Worker（CC0 1.0）**：`worker-line.glb`；授权文件与 manifest 在 `web/assets/models/`；程序化低模保留为加载失败兜底。
+- **SQLite（标准库 sqlite3）**：告警台账；状态机简单且强事务，未引入 ORM。
+- **sse-starlette**：`/api/events` 实时推送告警和状态变化。
+- **ECharts 5.5.1**：传感器迷你趋势图，本地 `web/vendor/echarts.min.js` 托管，支持 tooltip 和响应式缩放。
+- **PocketMind `agentd/harness.py`（自有项目，直接搬代码）**：`TurnGuard` 单轮墙钟/连续重复调用拦截、`fit_context` 上下文硬裁剪。
+- **Badseed（自有项目，Go → Python 同构移植）**：`agent_untrusted.go`（不可信边界/注入检测/taint）、`agent_compact.go`（摘要压缩）、`agent_stream.go`（任务 SSE 快照）、`agent.go`（工具审批/多轮循环/预算）、`agenteval`（黄金评测方法）。
+- **SQLite FTS5 trigram**：知识库中文检索，零新增依赖。
+- **FastMCP（基于官方 `mcp` Python SDK）**：`/mcp/` Streamable HTTP 只读工具面，供外部 Agent/IDE 直接接入。
+
+未用 `ultralytics` 替代 YOLOX ONNX：它会引入 PyTorch 等重型依赖且模型许可证为 AGPL；当前 ONNX 推理更轻量，适合边缘端部署。
+
+## 当前边界
+
+- 二维监控画面与三维场景仍是演示数据驱动的可交互原型；真实视频检测管线已单独跑通，但尚未接真实工地视频流。
+- 三维场景的土壤、支护墙贴图与背景为 AI 生成，机械/人员为 CC0 glTF 模型（加载失败时回退程序化低模），物理效果是运动学与粒子模拟，不是现场实测或 CFD/FEM 结果。
+- Agent 的 `knowledge/内置处置手册.md` 是规则建议整理出的演示知识，不是国家/行业规范原文；正式比赛前应补充经确认的规范与施工方案。
+- 模型未配置时 Agent 为本地规则模式；配置模型后仍建议仅在测试环境验证真实模型输出，不把 LLM 输出当作安全裁决。
+- 模型尚未用真实工地夜间、雨雾、多挖机样本做准确率评估；预赛技术方案中应如实写明。
+- 演示 API 的 CORS 仍为 `*`，仅适合本地/内网演示；正式部署需要鉴权与 origin 白名单。
+## 许可证
+
+Apache License 2.0，详见 [LICENSE](LICENSE)。

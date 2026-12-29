@@ -1,0 +1,62 @@
+{
+  "id": "high_formwork",
+  "name": "高支模 / 模板支架",
+  "category": "模板与支撑工程",
+  "engine": "generic",
+  "description": "高支模立杆沉降、水平位移、架体倾斜、施工荷载与防护缺失监测。",
+  "sensors": [
+    {
+      "kind": "vertical_settlement",
+      "label": "立杆沉降",
+      "unit": "mm",
+      "warn": 10,
+      "alarm": 20,
+      "rate_warn_abs": 2
+    },
+    {
+      "kind": "horizontal_displacement",
+      "label": "架体水平位移",
+      "unit": "mm",
+      "warn": 15,
+      "alarm": 30,
+      "rate_warn_abs": 2
+    },
+    {
+      "kind": "tilt",
+      "label": "架体倾斜",
+      "unit": "deg",
+      "warn": 0.5,
+      "alarm": 1.0
+    },
+    {
+      "kind": "load_ratio",
+      "label": "施工荷载比",
+      "unit": "",
+      "warn": 0.8,
+      "alarm": 1.0
+    }
+  ],
+  "video_rules": [
+    {
+      "id": "formwork_unhelmet",
+      "title": "高支模作业未佩戴安全帽",
+      "detect_labels": [
+        "no_helmet"
+      ],
+      "min_count": 1,
+      "severity": "medium",
+      "suggestion": "立即停止作业并督促人员佩戴安全帽。"
+    },
+    {
+      "id": "formwork_guardrail",
+      "title": "高支模临边防护缺失",
+      "detect_labels": [
+        "guardrail_missing",
+        "edge_open"
+      ],
+      "min_count": 1,
+      "severity": "high",
+      "suggestion": "停止施工，补齐临边防护与水平安全网，经安全员验收后再作业。"
+    }
+  ]
+}
