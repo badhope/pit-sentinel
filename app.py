@@ -45,7 +45,7 @@ except Exception:  # noqa: BLE001
     _mcp_app = None
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="0.9.0",
+    version="1.0.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_mcp_app.lifespan if _mcp_app is not None else None,
 )
@@ -483,7 +483,7 @@ def alert_evidence(alert_id: str) -> dict[str, Any]:
                 break
     sensor_series: list[dict[str, Any]] = []
     if sensor_id:
-        sensor_series = store.sensor_series_around(str(sensor_id), float(alert.get("created_at") or time.time()), 3600.0)
+        sensor_series = store.sensor_series_around(str(sensor_id), float(alert.get("created_at") or time.time()), 21600.0)
     return {
         "alert": alert, "snapshots": snapshots, "timeline": timeline,
         "sensor_id": sensor_id, "sensor_series": sensor_series,
@@ -552,8 +552,8 @@ def demo_frame(scenario: Literal["cross", "intrusion", "ramp", "sensor"]) -> dic
             timestamp=ts,
             environment=EnvironmentState(stage="earthwork", low_light=True),
             detections=[
-                DetectionIn(track_id="EX-01", label="excavator", confidence=0.95, bbox=(200, 180, 560, 420), world_xy=(0.0, 0.0)),
-                DetectionIn(track_id="P-07", label="person", confidence=0.92, bbox=(120, 210, 220, 390), world_xy=(4.1, 0.0)),
+                DetectionIn(track_id="EX-01", label="excavator", confidence=0.95, bbox=(142, 222, 442, 457), world_xy=(0.0, 0.0)),
+                DetectionIn(track_id="P-07", label="person", confidence=0.92, bbox=(455, 305, 560, 490), world_xy=(4.1, 0.0)),
             ],
         ).model_dump()
     if scenario == "cross":
@@ -562,8 +562,8 @@ def demo_frame(scenario: Literal["cross", "intrusion", "ramp", "sensor"]) -> dic
             timestamp=ts,
             environment=EnvironmentState(stage="earthwork"),
             detections=[
-                DetectionIn(track_id="EX-01", label="excavator", confidence=0.96, bbox=(180, 200, 520, 430), world_xy=(0.0, 0.0)),
-                DetectionIn(track_id="TR-03", label="truck", confidence=0.94, bbox=(590, 240, 860, 430), world_xy=(3.2, 0.0)),
+                DetectionIn(track_id="EX-01", label="excavator", confidence=0.96, bbox=(398, 190, 653, 385), world_xy=(0.0, 0.0)),
+                DetectionIn(track_id="TR-03", label="truck", confidence=0.94, bbox=(186, 312, 366, 478), world_xy=(3.2, 0.0)),
             ],
         ).model_dump()
     if scenario == "ramp":
@@ -575,7 +575,7 @@ def demo_frame(scenario: Literal["cross", "intrusion", "ramp", "sensor"]) -> dic
                 ramp=RampState(slope_ratio=0.8, speed_kmh=18.0, lateral_offset_m=0.42, tilt_deg=2.0),
             ),
             detections=[
-                DetectionIn(track_id="TR-05", label="truck", confidence=0.93, bbox=(360, 150, 640, 370), world_xy=(0.0, 0.0)),
+                DetectionIn(track_id="TR-05", label="truck", confidence=0.93, bbox=(408, 198, 632, 390), world_xy=(0.0, 0.0)),
             ],
         ).model_dump()
     # sensor: sensor anomaly + site violation in the same time window
@@ -584,8 +584,8 @@ def demo_frame(scenario: Literal["cross", "intrusion", "ramp", "sensor"]) -> dic
         timestamp=ts,
         environment=EnvironmentState(stage="earthwork"),
         detections=[
-            DetectionIn(track_id="EX-01", label="excavator", confidence=0.96, bbox=(180, 200, 520, 430), world_xy=(0.0, 0.0)),
-            DetectionIn(track_id="TR-03", label="truck", confidence=0.94, bbox=(590, 240, 860, 430), world_xy=(4.2, 0.0)),
+            DetectionIn(track_id="EX-01", label="excavator", confidence=0.96, bbox=(398, 190, 653, 385), world_xy=(0.0, 0.0)),
+            DetectionIn(track_id="TR-03", label="truck", confidence=0.94, bbox=(186, 312, 366, 478), world_xy=(4.2, 0.0)),
         ],
         sensors=[
             SensorReading(
@@ -656,13 +656,36 @@ def run_demo(scenario: Literal["cross", "intrusion", "ramp", "sensor"], _auth: N
     return _run_demo_scenario(scenario)
 
 
+def _seed_demo_sensor_series() -> None:
+    """给演示态势补齐四个深基坑测点的历史小时序，统一写入 SQLite，由前端通过 API 读取。"""
+    now = time.time()
+    specs = [
+        ("ZL-03", "axial_force", "kN", 3800.0, [3420.0, 3465.0, 3510.0, 3650.0, 3740.0], None, 11.8),
+        ("SW-02", "groundwater_level", "m", -4.5, [-5.54, -5.56, -5.53, -5.49, -5.45, -5.42], 0.12, None),
+        ("DB-04", "settlement", "mm", 30.0, [17.2, 17.5, 17.8, 18.0, 18.3, 18.6], 0.3, None),
+        ("MS-01", "anchor_force", "kN", 600.0, [501.0, 504.0, 506.0, 508.0, 510.0, 512.0], None, 0.4),
+    ]
+    for sensor_id, kind, unit, threshold, values, rate_abs, rate_pct in specs:
+        readings = []
+        end_ts = now - (3600.0 if sensor_id == "ZL-03" else 0.0)
+        for idx, value in enumerate(values):
+            ts = end_ts - (len(values) - 1 - idx) * 3600.0
+            readings.append({
+                "sensor_id": sensor_id, "kind": kind, "value": value, "unit": unit,
+                "threshold": threshold, "rate_1h_pct": rate_pct,
+                "rate_1h_abs": rate_abs, "timestamp": ts, "quality": "good",
+            })
+        store.record_sensor_readings("CAM-01", now, readings, domain="deep_pit")
+
+
 def _seed_demo_data() -> None:
     global LATEST, STATE_VERSION
     store.clear()
     LATEST = None
     if _agent_service is not None and _agent_service.db_path == str(store.path):
         _agent_service.store.reset_agent_data()
-    # 依次灌入四个场景，覆盖四种告警；最后一个场景作为最新画面。
+    # 先补齐四测点历史小时序，再灌入四个场景；最后一个场景作为最新画面。
+    _seed_demo_sensor_series()
     for sc in ("sensor", "cross", "intrusion", "ramp"):
         _run_demo_scenario(sc)
     # 初始化台账状态：待确认 / 已确认 / 处置中 / 已销项 各一条，贴近演示初始态势。
@@ -724,6 +747,12 @@ def run_domain_demo(domain_id: str, _auth: None = Depends(require_write_auth)) -
 @app.get("/api/sensors")
 def list_sensors() -> dict[str, Any]:
     return {"items": store.list_sensors()}
+
+
+@app.get("/api/sensors/overview")
+def sensors_overview(hours: float = 24.0, domain: str | None = None) -> dict[str, Any]:
+    items = store.sensor_overview(hours=hours, domain=domain)
+    return {"hours": hours, "domain": domain or "", "items": items, "count": len(items)}
 
 
 @app.get("/api/sensors/{sensor_id}/history")

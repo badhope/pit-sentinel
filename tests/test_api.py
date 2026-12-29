@@ -92,3 +92,30 @@ class ApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SensorsOverviewTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        app_module.store = AlertStore(Path(self._tmp.name) / "overview.db")
+        app_module.LATEST = None
+        self.client = TestClient(app_module.app)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_sensors_overview_from_backend_series(self):
+        r = self.client.post("/api/demo/reset")
+        self.assertEqual(r.status_code, 200)
+        r = self.client.get("/api/sensors/overview?hours=24")
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(data["count"], 4)
+        items = {x["sensor_id"]: x for x in data["items"]}
+        self.assertIn("ZL-03", items)
+        zl = items["ZL-03"]
+        self.assertGreaterEqual(len(zl["series"]), 5)
+        self.assertAlmostEqual(zl["value"], 3920.0, places=1)
+        self.assertEqual(zl["status"], "超限")
+        self.assertEqual(items["DB-04"]["status"], "关注")
+        self.assertEqual(items["SW-02"]["status"], "正常")

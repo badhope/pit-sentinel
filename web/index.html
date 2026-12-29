@@ -238,7 +238,17 @@ tr:last-child td{border-bottom:0}
 .twin-kpi span{display:block;color:var(--muted);font-size:10px}
 .twin-kpi b{display:block;margin-top:3px;font-size:12px;line-height:1.4}
 @media (max-width:1120px){.twin-layout{grid-template-columns:1fr}}
-@media (max-width:760px){.twin-stage{aspect-ratio:4/3;min-height:280px;margin:0 12px}.twin-controls{padding:12px 12px 14px}.twin-note{max-width:100%;margin-left:0;text-align:left}.twin-side{gap:12px}.twin-kpis{grid-template-columns:1fr 1fr}.twin-presets{padding:12px 12px 12px}.pick-body{padding:0 12px 12px}}
+.sys-tabs{display:none}
+@media (max-width:760px){
+  .sys-tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;margin:0 0 12px;position:sticky;top:64px;z-index:3;background:var(--bg);-webkit-overflow-scrolling:touch}
+  .sys-tab{flex:0 0 auto;border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:7px 12px;font-size:12px;font-weight:700;white-space:nowrap}
+  .sys-tab.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+  html[data-theme="dark"] .sys-tab.active{background:var(--teal);color:#072228}
+  #view-system.sys-tabbed [data-sys-section]{display:none}
+  #view-system.sys-tabbed [data-sys-section].sys-on{display:block}
+  #view-system.sys-tabbed .grid-2{display:block}
+  #view-system.sys-tabbed .grid-2>.panel{margin-bottom:12px}
+.twin-stage{aspect-ratio:4/3;min-height:280px;margin:0 12px}.twin-controls{padding:12px 12px 14px}.twin-note{max-width:100%;margin-left:0;text-align:left}.twin-side{gap:12px}.twin-kpis{grid-template-columns:1fr 1fr}.twin-presets{padding:12px 12px 12px}.pick-body{padding:0 12px 12px}}
 @media (max-width:500px){
   .twin-overlay.top{left:10px;right:10px;top:10px;flex-direction:column;align-items:flex-start;gap:4px}
   .twin-overlay.bottom{left:10px;right:10px;bottom:8px;flex-direction:column;align-items:flex-start;gap:2px;font-size:9px}
@@ -493,6 +503,7 @@ html[data-density="compact"] .topbar{height:54px}
 }
 
 /* ===== 批次 2：证据回放 / 阈值治理 / 设备台账 / 图谱联动 ===== */
+.focus-banner[hidden]{display:none}
 .focus-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;padding:9px 12px;border:1px solid #f0c9a4;border-radius:11px;background:#fff4e8;color:#6b3b17;font-size:11px;line-height:1.6}
 .focus-banner b{font-weight:700}
 .focus-banner button{margin-left:auto}
@@ -699,7 +710,7 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
                 <span class="hud-pill live" id="camHud">CAM-03 · 西侧作业面</span>
                 <span class="hud-pill" id="timeHud">14:32:08</span>
               </div>
-              <div class="video-hud-right"><span class="hud-pill">DEMO · 模拟画面</span></div>
+              <div class="video-hud-right"><span class="hud-pill">AI 生成演示画面</span></div>
             </div>
             <div class="cam-tabs" id="camTabs">
               <button class="cam-tab" data-cam-btn="0"><b>CAM-01 · 南侧基坑</b><span>机械交叉作业</span></button>
@@ -832,16 +843,16 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
                 <div class="twin-kpi"><span>综合风险</span><b id="twinRisk">64 / 100</b></div>
                 <div class="twin-kpi"><span>未闭环告警</span><b id="twinAlerts">3 条</b></div>
                 <div class="twin-kpi"><span>场景模式</span><b id="twinMode">机械交叉 + 人员侵入</b></div>
-                <div class="twin-kpi"><span>渲染方式</span><b id="twinBackend">WebGL · 低模贴图</b></div>
+                <div class="twin-kpi"><span>渲染方式</span><b id="twinBackend">WebGL · PBR 渲染</b></div>
               </div>
             </div>
             <div class="panel">
               <div class="panel-head"><h2>三维图层</h2><span class="tag orange">高保真贴图</span></div>
               <div class="layer-list">
-                <div class="layer-item"><span class="dot orange"></span><div><b>深基坑 / 支护墙</b><p>AI 生成高清土壤与喷射混凝土贴图，叠加放坡、围挡与安全护栏。</p></div></div>
+                <div class="layer-item"><span class="dot orange"></span><div><b>深基坑 / 支护墙</b><p>高清土壤与喷射混凝土 PBR 贴图，叠加放坡、装配式围挡、塔吊、材料堆场与安全护栏。</p></div></div>
                 <div class="layer-item"><span class="dot blue"></span><div><b>机械与人员</b><p>Grab3D 挖掘机/渣土车 + 3DAssets CC0 作业人员 glTF 模型；机械臂与车辆按场景联动。</p></div></div>
                 <div class="layer-item"><span class="dot red"></span><div><b>动态风险边界</b><p>机械旋转警戒半径、机械交叉危险连线、人员侵入高亮，随场景变化。</p></div></div>
-                <div class="layer-item"><span class="dot green"></span><div><b>环境物理效果</b><p>扬尘粒子、车辙、坡道坡度、夜间照明和相机阻尼惯性。</p></div></div>
+                <div class="layer-item"><span class="dot green"></span><div><b>环境物理效果</b><p>扬尘粒子、车辙、坡道坡度、塔吊回转、夜间照明和相机阻尼惯性。</p></div></div>
               </div>
             </div>
             <div class="note-box" style="margin:0"><b>真实性说明：</b>三维场景为浏览器实时渲染的交互原型；土壤、支护墙和背景为 AI 生成贴图，挖掘机/渣土车为 Grab3D CC0 glTF 模型、作业人员为 3DAssets CC0 glTF 模型（均保留程序化低模兜底），“物理效果”是确定性的运动学与粒子模拟，不是现场实测或高精度 CFD/FEM 仿真。</div>
@@ -852,26 +863,29 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
           <img id="asset-wall" crossorigin="anonymous" alt="" src="./assets/pit_wall_texture_opt.jpg">
           <img id="asset-day" crossorigin="anonymous" alt="" src="./assets/site_backdrop_day_opt.jpg">
           <img id="asset-night" crossorigin="anonymous" alt="" src="./assets/site_backdrop_night_opt.jpg">
+          <img id="asset-cam01" crossorigin="anonymous" alt="" src="./assets/cam01_bg.jpg">
+          <img id="asset-cam02" crossorigin="anonymous" alt="" src="./assets/cam02_bg.jpg">
+          <img id="asset-cam03" crossorigin="anonymous" alt="" src="./assets/cam03_bg.jpg">
         </div>
       </section>
 
       <!-- ===== 视频巡检 ===== -->
       <section class="view" id="view-cameras">
         <div class="view-head">
-          <div><div class="eyebrow">VIDEO INSPECTION / 3 CHANNELS</div><h1>三路视频巡检</h1><p>分别覆盖机械交叉作业、坡道车辆和夜间低照度作业面。画面中的检测框、风险半径与置信度均为演示模拟。</p></div>
+          <div><div class="eyebrow">VIDEO INSPECTION / 3 CHANNELS</div><h1>三路视频巡检</h1><p>分别覆盖机械交叉作业、坡道车辆和夜间低照度作业面。监控底图为 AI 生成的演示素材，检测框、风险半径与置信度由演示规则计算，真实试点时替换为现场 RTSP 画面。</p></div>
           <div class="head-actions"><button class="btn ghost" data-view-btn="overview">← 返回总览</button></div>
         </div>
         <div class="cam-grid">
           <div class="cam-card">
-            <div class="cam-shot"><canvas class="cam-canvas" data-cam="0" width="640" height="360" aria-label="CAM-01 模拟监控画面"></canvas></div>
+            <div class="cam-shot"><canvas class="cam-canvas" data-cam="0" width="640" height="360" aria-label="CAM-01 演示监控画面"></canvas></div>
             <div class="cam-info"><h3>CAM-01 · 南侧基坑</h3><p>机械交叉作业区域，重点识别挖掘机与渣土车距离、人员闯入回转半径。</p><div class="cam-chips"><span class="cam-chip hot">交叉碰撞风险</span><span class="cam-chip">置信度 0.94</span><span class="cam-chip">间距 3.2m</span></div></div>
           </div>
           <div class="cam-card">
-            <div class="cam-shot"><canvas class="cam-canvas" data-cam="1" width="640" height="360" aria-label="CAM-02 模拟监控画面"></canvas></div>
+            <div class="cam-shot"><canvas class="cam-canvas" data-cam="1" width="640" height="360" aria-label="CAM-02 演示监控画面"></canvas></div>
             <div class="cam-info"><h3>CAM-02 · 东侧坡道</h3><p>坡道通行与车辆状态监测，结合坡比、行驶速度和车身偏移识别车辆倾覆风险。</p><div class="cam-chips"><span class="cam-chip">坡比 1:1.25</span><span class="cam-chip">速度 18 km/h</span><span class="cam-chip hot">偏移 0.42m</span></div></div>
           </div>
           <div class="cam-card">
-            <div class="cam-shot"><canvas class="cam-canvas" data-cam="2" width="640" height="360" aria-label="CAM-03 模拟监控画面"></canvas></div>
+            <div class="cam-shot"><canvas class="cam-canvas" data-cam="2" width="640" height="360" aria-label="CAM-03 演示监控画面"></canvas></div>
             <div class="cam-info"><h3>CAM-03 · 西侧作业面</h3><p>夜间低照度增强后的作业面，识别人员进入机械旋转警戒半径及机械盲区。</p><div class="cam-chips"><span class="cam-chip hot">人员侵入</span><span class="cam-chip">低照度增强 ON</span><span class="cam-chip">半径 6.5m</span></div></div>
           </div>
         </div>
@@ -885,14 +899,9 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
           <div class="head-actions"><button class="btn ghost" id="sensorTriggerBtn">模拟一次监测异常</button><button class="btn ghost" data-view-btn="overview">← 返回总览</button></div>
         </div>
         <div id="sensorFocusBanner" class="focus-banner" hidden></div>
-        <div class="sensor-grid">
-          <div class="sensor-card"><div class="s-label">支撑轴力 ZL-03</div><div class="s-value" id="sensorCardVal-axial">3420 <small>kN</small></div><div class="s-meta"><span>+8.2% / 1h</span><span class="badge warn" id="sensorCardBadge-axial">关注</span></div><div class="spark-chart" data-sensor="axial"></div></div>
-          <div class="sensor-card"><div class="s-label">地下水位 SW-02</div><div class="s-value">-5.42 <small>m</small></div><div class="s-meta"><span>+0.12 m / 1h</span><span class="badge ok">正常</span></div><div class="spark-chart" data-sensor="water"></div></div>
-          <div class="sensor-card"><div class="s-label">地表沉降 DB-04</div><div class="s-value">18.6 <small>mm</small></div><div class="s-meta"><span>+1.4 mm / 24h</span><span class="badge warn">关注</span></div><div class="spark-chart" data-sensor="settle"></div></div>
-          <div class="sensor-card"><div class="s-label">锚索拉力 MS-01</div><div class="s-value">512 <small>kN</small></div><div class="s-meta"><span>+2.1% / 24h</span><span class="badge ok">正常</span></div><div class="spark-chart" data-sensor="anchor"></div></div>
-        </div>
+        <div class="sensor-grid" id="sensorCards"></div>
         <div class="panel">
-          <div class="panel-head"><h2>监测点明细与规则判断</h2><span class="tag">阈值 + 趋势 + 工况</span></div>
+          <div class="panel-head"><h2>监测点明细与规则判断</h2><span class="tag" id="sensorSourceTag">加载监测时序…</span></div>
           <div class="scroll-hint">← 左右滑动查看完整表格 →</div>
           <div class="table-wrap">
             <table>
@@ -955,12 +964,19 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
           <div><div class="eyebrow">SYSTEM CENTER / OBSERVABILITY & GOVERNANCE</div><h1>系统中心</h1><p>工业级运行面板：健康/就绪探针、运行指标、审计日志和阈值配置版本。阈值可在线编辑与回滚，每次修改都会生成版本记录并写入审计。</p></div>
           <div class="head-actions"><button class="btn ghost" id="systemRefreshBtn" type="button">↻ 刷新状态</button></div>
         </div>
-        <div class="sys-grid" id="sysOverview"></div>
-        <div class="panel infra-panel">
+        <div class="sys-tabs" id="sysTabs" role="tablist" aria-label="系统中心分区">
+          <button type="button" class="sys-tab active" data-sys-tab="overview">运行概览</button>
+          <button type="button" class="sys-tab" data-sys-tab="infra">基础设施</button>
+          <button type="button" class="sys-tab" data-sys-tab="threshold">阈值配置</button>
+          <button type="button" class="sys-tab" data-sys-tab="logs">审计日志</button>
+          <button type="button" class="sys-tab" data-sys-tab="versions">版本记录</button>
+        </div>
+        <div class="sys-grid" id="sysOverview" data-sys-section="overview"></div>
+        <div class="panel infra-panel" data-sys-section="infra">
           <div class="panel-head"><h2>基础设施与治理 <span class="sub">PostgreSQL/PostGIS · 对象存储 · Prometheus / OTel · RBAC / OIDC · 误报漏报评估</span></h2><div class="panel-head-actions"><button class="btn ghost sm" id="infraRefreshBtn" type="button">↻ 刷新</button></div></div>
           <div id="infraGrid" class="infra-grid"><div class="empty">加载中…</div></div>
         </div>
-        <div class="panel threshold-panel">
+        <div class="panel threshold-panel" data-sys-section="threshold">
           <div class="panel-head"><h2>阈值配置 <span class="sub" id="thresholdSummary">加载中…</span></h2><div class="panel-head-actions"><button class="btn ghost sm" id="thresholdEditBtn" type="button">✎ 编辑阈值</button></div></div>
           <div class="threshold-values" id="thresholdValues"></div>
           <div class="threshold-form" id="thresholdForm" hidden>
@@ -969,11 +985,11 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
           </div>
         </div>
         <div class="grid-2">
-          <div class="panel">
+          <div class="panel" data-sys-section="logs">
             <div class="panel-head"><h2>最近审计日志 <span class="sub">告警流转 / 审批 / 配置 / 演示</span></h2><span class="tag" id="auditCountTag">0 条</span></div>
             <div id="auditList" class="audit-list"><div class="empty">加载中…</div></div>
           </div>
-          <div class="panel">
+          <div class="panel" data-sys-section="versions">
             <div class="panel-head"><h2>阈值配置版本</h2><span class="tag orange">可回滚</span></div>
             <div id="configVersions" class="audit-list"><div class="empty">加载中…</div></div>
           </div>
@@ -1029,7 +1045,7 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
             <div class="rule"><div class="rn">R4</div><div><b>监测异常 + 违章作业</b><p>支撑轴力 1h 变化 &gt; 5% 或水位/沉降超阈值，且现场处于开挖工况并检测到交叉作业 → 风险升级并关联监测点。</p></div></div>
           </div>
         </div>
-        <div class="note-box"><b>当前原型边界：</b>本页为纯前端交互原型，用 Canvas 模拟摄像头场景和合成监测数据，用于讲清产品逻辑、交互流程和规则映射。后端已另备规则引擎、FastAPI 与双模型检测管线原型；本页尚未接实时 API，真实模型精度与现场部署仍需赛题包数据验证。</div>
+        <div class="note-box"><b>当前原型边界：</b>同源完整程序已接入 FastAPI + SQLite、监测时序 API、告警闭环、知识图谱与 Agent 审批流；当前监控画面和三维现场为可离线演示的 AI 生成素材/实时渲染场景，真实试点时替换为现场 RTSP 视频与监测设备数据，模型精度与现场部署仍需赛题包数据验证。</div>
       </section>
     </div>
   </main>
@@ -1147,6 +1163,8 @@ const state = {
   alertStatus: '',
   alertDomain: '',
   sensorFocus: '',
+  sensorSeriesApi: {},
+  sensorApiItems: null,
   domains: [
     { id:'deep_pit', name:'深基坑工程' }, { id:'slope', name:'边坡工程' },
     { id:'high_formwork', name:'高支模/模板支架' }, { id:'scaffold', name:'脚手架工程' },
@@ -1211,6 +1229,8 @@ function switchView(view){
   window.scrollTo({top:0, behavior:'smooth'});
   renderAll();
   window.dispatchEvent(new CustomEvent('pit-view', {detail: view}));
+  if(view === 'sensors' && state.apiEnabled && typeof SensorsUI !== 'undefined') SensorsUI.load(true);
+  if(view === 'system' && typeof SystemUI !== 'undefined' && SystemUI.setTab) SystemUI.setTab(state.sysTab || 'overview');
 }
 document.addEventListener('click', e => {
   const nav = e.target.closest('[data-view-btn]');
@@ -1318,20 +1338,30 @@ function renderAlerts(){
   if(countEl) countEl.textContent = `共 ${state.alerts.length} 条 · 当前筛选 ${filtered.length} 条 · 未闭环 ${activeAlerts().length} 条`;
 }
 
+const SENSOR_META = {
+  axial: { id:'ZL-03', label:'支撑轴力 ZL-03', short:'轴力', limit:'3800 kN', cond:'土方开挖' },
+  water: { id:'SW-02', label:'地下水位 SW-02', short:'水位', limit:'-4.50 m', cond:'基坑降水' },
+  settle: { id:'DB-04', label:'地表沉降 DB-04', short:'沉降', limit:'30 mm', cond:'周边道路' },
+  anchor: { id:'MS-01', label:'锚索拉力 MS-01', short:'锚索', limit:'600 kN', cond:'支护结构' }
+};
+const SENSOR_KEYS = ['axial','water','settle','anchor'];
+function sensorToneClass(tone){ return tone === 'danger' ? 'danger' : tone === 'warn' ? 'warn' : 'ok'; }
 function renderSensors(){
   const s = state.sensors;
-  // overview cards
-  const av = $('#sparkVal-axial'); if(av) av.innerHTML = s.axial.value + ' <small>kN</small>';
-  const ab = $('#sparkBadge-axial'); if(ab){ ab.textContent = s.axial.status; ab.className = 'badge ' + (s.axial.tone === 'danger' ? 'danger' : s.axial.tone === 'warn' ? 'warn' : 'ok'); }
-  const sv = $('#sensorCardVal-axial'); if(sv) sv.innerHTML = s.axial.value + ' <small>kN</small>';
-  const sb = $('#sensorCardBadge-axial'); if(sb){ sb.textContent = s.axial.status; sb.className = 'badge ' + (s.axial.tone === 'danger' ? 'danger' : s.axial.tone === 'warn' ? 'warn' : 'ok'); }
+  // overview cards (top strip)
+  const av = $('#sparkVal-axial'); if(av) av.innerHTML = `${s.axial.value} <small>${s.axial.unit || 'kN'}</small>`;
+  const ab = $('#sparkBadge-axial'); if(ab){ ab.textContent = s.axial.status; ab.className = 'badge ' + sensorToneClass(s.axial.tone); }
+  // sensor view cards
+  const cards = $('#sensorCards');
+  if(cards) cards.innerHTML = SENSOR_KEYS.map(k => {
+    const x = s[k];
+    return `<div class="sensor-card" data-sensor-card="${k}"><div class="s-label">${esc(x.label)}</div><div class="s-value">${esc(String(x.value))} <small>${esc(x.unit || '')}</small></div><div class="s-meta"><span>${esc(x.delta || '—')}</span><span class="badge ${sensorToneClass(x.tone)}">${esc(x.status)}</span></div><div class="spark-chart" data-sensor="${k}"></div></div>`;
+  }).join('');
   // table
-  const rows = [
-    ['支撑轴力 ZL-03', s.axial.value + ' kN', s.axial.delta, '3800 kN', '土方开挖', s.axial.status, s.axial.tone],
-    ['地下水位 SW-02', s.water.value + ' m', s.water.delta, '-4.50 m', '基坑降水', s.water.status, s.water.tone],
-    ['地表沉降 DB-04', s.settle.value + ' mm', s.settle.delta, '25 mm', '周边道路', s.settle.status, s.settle.tone],
-    ['锚索拉力 MS-01', s.anchor.value + ' kN', s.anchor.delta, '600 kN', '支护结构', s.anchor.status, s.anchor.tone]
-  ];
+  const rows = SENSOR_KEYS.map(k => {
+    const m = SENSOR_META[k], x = s[k];
+    return [m.label, `${x.value} ${x.unit || ''}`, x.delta || '—', m.limit, m.cond, x.status, x.tone];
+  });
   const focus = String(state.sensorFocus || '').trim().toUpperCase();
   let shown = rows;
   let matched = false;
@@ -1440,6 +1470,63 @@ function resetAll(){
   renderAll(); toast('已恢复初始演示态势');
 }
 
+/* ================= 监测数据：后端真实时序 ================= */
+const SensorsUI = {
+  loading: false,
+  fmtDelta(item, key = ''){
+    const absFirst = key === 'water' || key === 'settle';
+    const absText = () => {
+      if(item.rate_1h_abs == null || !Number.isFinite(Number(item.rate_1h_abs))) return '';
+      const v = Number(item.rate_1h_abs);
+      return `${v >= 0 ? '+' : ''}${Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2)} ${item.unit || ''} / 1h`;
+    };
+    const pctText = () => {
+      if(item.rate_1h_pct == null || !Number.isFinite(Number(item.rate_1h_pct))) return '';
+      const v = Number(item.rate_1h_pct);
+      return `${v >= 0 ? '+' : ''}${v.toFixed(1)}% / 1h`;
+    };
+    return (absFirst ? (absText() || pctText()) : (pctText() || absText())) || '—';
+  },
+  fmtValue(value, key){
+    const n = Number(value);
+    if(!Number.isFinite(n)) return '—';
+    return key === 'water' ? n.toFixed(2) : (Math.abs(n) >= 100 ? n.toFixed(0) : n.toFixed(1));
+  },
+  async load(silent = false){
+    if(!state.apiEnabled || this.loading) return;
+    this.loading = true;
+    try {
+      const d = await API.request('/api/sensors/overview?hours=24');
+      const items = Array.isArray(d.items) ? d.items : [];
+      if(items.length){
+        state.sensorApiItems = items;
+        const byId = {};
+        items.forEach(it => { byId[it.sensor_id] = it; });
+        SENSOR_KEYS.forEach(k => {
+          const meta = SENSOR_META[k], it = byId[meta.id];
+          if(!it) return;
+          const x = state.sensors[k];
+          x.value = this.fmtValue(it.value, k);
+          x.unit = it.unit || x.unit;
+          x.delta = this.fmtDelta(it, k);
+          x.status = it.status || '正常';
+          x.tone = it.tone || 'ok';
+          if(it.threshold != null) x.limit = it.threshold;
+          state.sensorSeriesApi[k] = (it.series || []).map(p => Number(p.value));
+        });
+        const tag = $('#sensorSourceTag');
+        if(tag) tag.textContent = `后端 API · ${d.count || items.length} 测点 · 24h`;
+      } else {
+        const tag = $('#sensorSourceTag'); if(tag) tag.textContent = '后端暂无监测读数 · 显示本地演示';
+      }
+      renderSensors();
+    } catch(e){
+      const tag = $('#sensorSourceTag'); if(tag) tag.textContent = '监测时序加载失败 · 本地演示';
+      if(!silent) console.warn('sensor overview load failed', e);
+    } finally { this.loading = false; }
+  }
+};
+
 /* ================= 完整程序：FastAPI 后端接入层 ================= */
 const API = {
   async request(url, opts = {}){
@@ -1470,6 +1557,7 @@ const API = {
       }
       setApiBadge(true);
       applyRemoteDashboard(d);
+      SensorsUI.load(true);
       this.connectEvents();
     } catch(e){
       setApiBadge(false);
@@ -1572,6 +1660,7 @@ function applyRemoteDashboard(d){
     if(active && active.sim) state.scenario = active.sim;
   }
   renderAll();
+  if(state.apiEnabled && typeof SensorsUI !== 'undefined') SensorsUI.load(true);
 }
 
 $('#nightBtn').addEventListener('click', () => { state.night = !state.night; $('#nightBtn').classList.toggle('primary', state.night); $('#nightBtn').setAttribute('aria-pressed', String(state.night)); renderCameraUI(); toast(state.night ? '已切换：夜间工况灯光模拟' : '已恢复：日间工况'); });
@@ -1847,6 +1936,70 @@ function drawCam2(ctx,t,night){
   ctx.save(); for(let i=0;i<320;i++){ const x=(i*173+((t*37)%960))%960, y=(i*97+((t*13)%540))%540; ctx.fillStyle='rgba(255,255,255,'+(0.015+(i%5)*0.006)+')'; ctx.fillRect(x,y,1.2,1.2); } ctx.restore();
   drawNightOverlay(ctx);
 }
+function drawImageCover(ctx, img, x, y, w, h){
+  if(!img || !img.complete || !img.naturalWidth || !img.naturalHeight) return false;
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const scale = Math.max(w / iw, h / ih);
+  const dw = iw * scale, dh = ih * scale;
+  ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  return true;
+}
+function drawCamPhoto(ctx, cam, t, night){
+  const ids = ['asset-cam01','asset-cam02','asset-cam03'];
+  const img = document.getElementById(ids[cam]);
+  if(!drawImageCover(ctx, img, 0, 0, 960, 540)) return false;
+  const dark = night || cam === 2;
+  // 轻微推近，模拟固定监控的帧间呼吸感
+  ctx.save(); ctx.translate(480, 270); const z = 1.018 + Math.sin(t * 0.22 + cam) * 0.004; ctx.scale(z, z); ctx.translate(-480, -270);
+  drawImageCover(ctx, img, 0, 0, 960, 540);
+  const g = ctx.createLinearGradient(0, 0, 0, 540);
+  g.addColorStop(0, 'rgba(4,12,16,.30)'); g.addColorStop(.42, 'rgba(4,12,16,.02)'); g.addColorStop(1, 'rgba(4,12,16,.38)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 960, 540);
+  ctx.restore();
+  if(cam === 0){
+    const cross = state.scenario === 'cross';
+    ctx.save(); ctx.strokeStyle = cross ? 'rgba(255,90,90,.85)' : 'rgba(255,180,70,.55)'; ctx.lineWidth = 2.4; ctx.setLineDash([11, 9]); ctx.beginPath(); ctx.ellipse(520, 420, 150, 72, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    drawDetection(ctx, 398, 190, 255, 195, '挖掘机 EX-01', 0.96, '#ff922b');
+    drawDetection(ctx, 186, 312, 180, 166, '渣土车 TR-03', 0.94, cross ? '#ff6b6b' : '#4dabf7');
+    if(cross){
+      ctx.save(); ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 2.2; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(405, 372); ctx.lineTo(365, 392); ctx.stroke(); ctx.restore();
+      drawLabel(ctx, '间距 3.2m · 低于 5m 安全阈值', 425, 268, '#c92a2a', '#fff', 15);
+      drawLabel(ctx, '! 机械交叉碰撞风险', 42, 92, '#c92a2a', '#fff', 18);
+    } else {
+      drawLabel(ctx, '机械间距 7.8m · 作业正常', 405, 262, 'rgba(20,33,38,.88)', '#fff', 14);
+    }
+  } else if(cam === 1){
+    const ramp = state.scenario === 'ramp';
+    drawDetection(ctx, 408, 198, 224, 192, '渣土车 TR-05', 0.93, ramp ? '#ff6b6b' : '#4dabf7');
+    ctx.save(); ctx.strokeStyle = ramp ? 'rgba(255,90,90,.85)' : 'rgba(109,190,255,.75)'; ctx.lineWidth = 2; ctx.setLineDash([9, 7]); ctx.beginPath(); ctx.moveTo(118, 486); ctx.lineTo(742, 232); ctx.stroke(); ctx.restore();
+    drawLabel(ctx, ramp ? '速度 18 km/h · 横向偏移 0.42m' : '速度 12 km/h · 状态稳定', 440, 440, ramp ? '#c92a2a' : 'rgba(20,33,38,.86)', '#fff', 15);
+    if(ramp) drawLabel(ctx, '! 坡道车辆倾覆风险', 64, 82, '#c92a2a', '#fff', 18);
+  } else {
+    const intrude = state.scenario === 'intrusion';
+    ctx.save(); ctx.strokeStyle = intrude ? 'rgba(255,90,90,.9)' : 'rgba(255,196,77,.6)'; ctx.lineWidth = 2.6; ctx.setLineDash([13, 9]); ctx.beginPath(); ctx.ellipse(340, 430, 190, 68, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    drawDetection(ctx, 142, 222, 300, 235, '挖掘机 EX-01', 0.95, '#ffb04a');
+    drawDetection(ctx, 455, 305, 105, 185, '人员 P-07', 0.92, intrude ? '#ff6b6b' : '#4dabf7');
+    drawLabel(ctx, '回转警戒半径 6.5m', 520, 442, 'rgba(180,83,9,.9)', '#fff', 15);
+    if(intrude) drawLabel(ctx, '! 人员进入机械旋转半径', 120, 86, '#c92a2a', '#fff', 19);
+    drawLabel(ctx, '低照度增强 ON', 746, 62, 'rgba(43,138,62,.92)', '#fff', 12);
+  }
+  // 监控 HUD：角标、时间码、扫描线
+  ctx.save();
+  const ts = new Date().toLocaleTimeString('zh-CN', {hour12:false});
+  ctx.font = '600 12px "IBM Plex Mono", monospace';
+  ctx.fillStyle = 'rgba(255,255,255,.84)'; ctx.textAlign = 'left';
+  ctx.fillText(`CAM-0${cam + 1}  ${ts}`, 18, 28);
+  ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,255,255,.58)';
+  ctx.fillText('AI 生成演示底图 · 检测框为规则演示', 944, 524);
+  ctx.fillStyle = (Math.floor(t * 1.1) % 2) ? '#ff5b5b' : 'rgba(255,91,91,.3)';
+  ctx.beginPath(); ctx.arc(918, 24, 4.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.82)'; ctx.textAlign = 'right'; ctx.font = '600 10px "IBM Plex Mono", monospace'; ctx.fillText('REC', 906, 28);
+  if(dark){ ctx.fillStyle = 'rgba(6,18,24,.14)'; ctx.fillRect(0, 0, 960, 540); }
+  ctx.fillStyle = 'rgba(255,255,255,.025)';
+  for(let y = (t * 18) % 6; y < 540; y += 6) ctx.fillRect(0, y, 960, 1);
+  ctx.restore();
+  return true;
+}
 function drawScene(canvas, cam, t){
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
@@ -1854,14 +2007,17 @@ function drawScene(canvas, cam, t){
   ctx.clearRect(0,0,W,H);
   ctx.save(); ctx.scale(W/960, H/540);
   const night = state.night;
-  if(cam===0) drawCam0(ctx,t,night); else if(cam===1) drawCam1(ctx,t,night); else drawCam2(ctx,t,night);
-  // watermark
-  ctx.save(); ctx.font='600 13px "IBM Plex Mono", monospace'; ctx.fillStyle='rgba(255,255,255,.7)'; ctx.textAlign='right'; ctx.fillText('DEMO · 模拟画面', 946, 530); ctx.restore();
+  if(!drawCamPhoto(ctx, cam, t, night)){
+    if(cam===0) drawCam0(ctx,t,night); else if(cam===1) drawCam1(ctx,t,night); else drawCam2(ctx,t,night);
+    ctx.save(); ctx.font='600 13px "IBM Plex Mono", monospace'; ctx.fillStyle='rgba(255,255,255,.7)'; ctx.textAlign='right'; ctx.fillText('DEMO · 演示画面', 946, 530); ctx.restore();
+  }
   ctx.restore();
 }
 
 /* ================= 传感器曲线 ================= */
 function sensorSeries(id){
+  const live = state.sensorSeriesApi && state.sensorSeriesApi[id];
+  if(Array.isArray(live) && live.length > 1) return live;
   const N = 30; const arr=[]; const seed = { axial:1, water:2, settle:3, anchor:4 }[id] || 1;
   for(let i=0;i<N;i++){
     let v = Math.sin(i*.45 + seed)*0.18 + Math.sin(i*.17 + seed*1.8)*0.12 + (i/N)*0.15;
@@ -1880,9 +2036,10 @@ function renderSparkCharts(){
   $$('.spark-chart').forEach(el => {
     const id = el.dataset.sensor;
     const data = sensorSeries(id);
-    const danger = id === 'axial' && state.scenario === 'sensor';
+    const meta = state.sensors[id] || {};
+    const danger = meta.status === '超限' || meta.tone === 'danger' || (id === 'axial' && state.scenario === 'sensor' && !state.sensorSeriesApi?.axial);
     const color = danger ? '#c92a2a' : ((id === 'axial' || id === 'settle') ? '#e8590c' : '#1c7ed6');
-    const unit = (id === 'axial' || id === 'anchor') ? 'kN' : id === 'water' ? 'm' : 'mm';
+    const unit = meta.unit || ((id === 'axial' || id === 'anchor') ? 'kN' : id === 'water' ? 'm' : 'mm');
     const chart = echarts.getInstanceByDom(el) || echarts.init(el, null, { renderer: 'canvas' });
     chart.setOption({
       animationDuration: 420,
@@ -1892,7 +2049,7 @@ function renderSparkCharts(){
       tooltip: {
         trigger: 'axis', confine: true, backgroundColor: 'rgba(23,33,38,.92)', borderWidth: 0,
         textStyle: { color: '#fff', fontSize: 10 },
-        formatter: params => `${state.sensors[id]?.label || id}<br/>${Number(params[0].value).toFixed(id === 'water' ? 2 : 1)} ${unit}`
+        formatter: params => `${meta.label || id}<br/>${Number(params[0].value).toFixed(id === 'water' ? 2 : 1)} ${unit}`
       },
       series: [{
         type: 'line', smooth: true, symbol: 'none', data,
@@ -2080,12 +2237,13 @@ const GraphUI = {
       series: [{
         type: 'graph', layout: 'force', roam: true, draggable: true, categories: cats.map(c => ({ name: c.name, itemStyle: { color: c.itemStyle.color } })),
         data: nodes, links: links,
-        zoom: narrow ? 0.5 : 0.86,
-        force: { repulsion: 95, edgeLength: [26, 72], gravity: 0.16, friction: 0.2 },
-        label: { show: true, position: 'right', formatter: p => (p.data.kind === 'domain' ? String(p.data.name).slice(0, 12) : p.data.kind === 'alert' ? String(p.data.name).slice(0, 10) : ''), color: textColor, fontSize: 10 },
+        zoom: narrow ? 0.46 : 0.74,
+        force: { repulsion: 150, edgeLength: [38, 96], gravity: 0.12, friction: 0.2 },
+        label: { show: true, position: 'right', formatter: p => (p.data.kind === 'domain' ? String(p.data.name).slice(0, 12) : ''), color: textColor, fontSize: 10, fontWeight: 600 },
+        labelLayout: { hideOverlap: true },
         lineStyle: { color: 'source', opacity: isDark ? .42 : .32, curveness: .12 },
         edgeSymbol: ['none', 'arrow'], edgeSymbolSize: 5,
-        emphasis: { focus: 'adjacency', lineStyle: { width: 2 } }
+        emphasis: { focus: 'adjacency', lineStyle: { width: 2 }, label: { show: true, formatter: p => String(p.data.name).slice(0, 18), fontSize: 11 } }
       }]
     };
     this.chart.setOption(option, true);
@@ -2152,7 +2310,18 @@ window.addEventListener('resize', () => { if(GraphUI.chart) GraphUI.chart.resize
 
 /* ================= 系统中心 ================= */
 const SystemUI = {
-  loaded: false, config: null,
+  loaded: false, config: null, tab: 'overview',
+  setTab(tab){
+    this.tab = tab || 'overview';
+    state.sysTab = this.tab;
+    const view = $('#view-system'); if(view) view.classList.add('sys-tabbed');
+    $$('#sysTabs .sys-tab').forEach(b => {
+      const on = b.dataset.sysTab === this.tab;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    $$('#view-system [data-sys-section]').forEach(el => el.classList.toggle('sys-on', el.dataset.sysSection === this.tab));
+  },
   fieldMeta: [
     {key:'machine_distance_m', label:'机械安全间距', unit:'m'},
     {key:'swing_radius_m', label:'回转警戒半径', unit:'m'},
@@ -2174,6 +2343,8 @@ const SystemUI = {
     });
     $('#thresholdCancelBtn')?.addEventListener('click', () => { const f = $('#thresholdForm'); if(f) f.hidden = true; });
     $('#thresholdSaveBtn')?.addEventListener('click', () => this.saveThresholds());
+    $$('#sysTabs .sys-tab').forEach(b => b.addEventListener('click', () => this.setTab(b.dataset.sysTab)));
+    this.setTab(state.sysTab || 'overview');
   },
   fillForm(cfg){
     if(!cfg) return;
@@ -2726,7 +2897,7 @@ const EvidenceUI = {
     if(this.chart){ try { this.chart.dispose(); } catch(e){} this.chart = null; }
     host.innerHTML = '';
     const sid = d.sensor_id;
-    const label = $('#evSensorLabel'); if(label) label.textContent = sid ? `测点 ${sid} · ±1h` : '无关联测点';
+    const label = $('#evSensorLabel'); if(label) label.textContent = sid ? `测点 ${sid} · ±6h` : '无关联测点';
     const series = d.sensor_series || [];
     if(!series.length){ host.innerHTML = '<div class="empty">该告警没有关联传感器时序（视频/规则类告警）</div>'; return; }
     if(!window.echarts){ host.innerHTML = '<div class="empty">ECharts 未加载</div>'; return; }
@@ -2768,6 +2939,28 @@ const EvidenceUI = {
     ctx.fillStyle = '#9bb1af'; ctx.font = '10px "IBM Plex Mono",monospace';
     ctx.fillText(`EVIDENCE SNAPSHOT · ${String(Math.round(progress * 100)).padStart(2,'0')}%`, 16, 94);
     const areaX = 20, areaY = 108, areaW = W - 40, areaH = H - 162;
+    // 证据回放底图：按摄像头复用现场演示底图，叠加暗角与扫描线，检测框绘制在其上
+    const bgKey = String(cam).includes('02') ? 'asset-cam02' : (String(cam).includes('03') ? 'asset-cam03' : 'asset-cam01');
+    const bgImg = document.getElementById(bgKey);
+    ctx.save(); ctx.beginPath(); ctx.rect(areaX, areaY, areaW, areaH); ctx.clip();
+    if(!drawImageCover(ctx, bgImg, areaX, areaY, areaW, areaH)){
+      const bg = ctx.createLinearGradient(areaX, areaY, areaX + areaW, areaY + areaH);
+      bg.addColorStop(0, '#11272d'); bg.addColorStop(1, '#1b3c43'); ctx.fillStyle = bg; ctx.fillRect(areaX, areaY, areaW, areaH);
+    }
+    const vig = ctx.createRadialGradient(W / 2, areaY + areaH / 2, Math.min(areaW, areaH) * .25, W / 2, areaY + areaH / 2, Math.max(areaW, areaH) * .75);
+    vig.addColorStop(0, 'rgba(4,12,16,.06)'); vig.addColorStop(1, 'rgba(4,12,16,.56)'); ctx.fillStyle = vig; ctx.fillRect(areaX, areaY, areaW, areaH);
+    ctx.fillStyle = 'rgba(255,255,255,.018)';
+    for(let y = areaY; y < areaY + areaH; y += 5) ctx.fillRect(areaX, y, areaW, 1);
+    ctx.restore();
+    // 取景角标
+    ctx.save(); ctx.strokeStyle = 'rgba(190,230,224,.55)'; ctx.lineWidth = 1.4;
+    const bl = 18;
+    [[areaX, areaY, 1, 1], [areaX + areaW, areaY, -1, 1], [areaX, areaY + areaH, 1, -1], [areaX + areaW, areaY + areaH, -1, -1]].forEach(([px, py, sx, sy]) => {
+      ctx.beginPath(); ctx.moveTo(px + sx * bl, py); ctx.lineTo(px, py); ctx.lineTo(px, py + sy * bl); ctx.stroke();
+    });
+    ctx.fillStyle = 'rgba(232,242,239,.62)'; ctx.font = '9px "IBM Plex Mono",monospace'; ctx.textAlign = 'right';
+    ctx.fillText('EVIDENCE FRAME · AI 演示底图', areaX + areaW - 10, areaY + 16); ctx.textAlign = 'left';
+    ctx.restore();
     const dets = Array.isArray(payload.detections) ? payload.detections : [];
     const ev = payload.evidence || d.evidence || a.evidence || {};
     if(dets.length){
@@ -2922,12 +3115,12 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
   function initTwin(THREE, GLTFLoader, RoomEnvironment) {
     const canvas = document.getElementById('twinCanvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.10;
 
     const scene = new THREE.Scene();
     const pickables = [];
@@ -2938,6 +3131,7 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
         const pmrem = new THREE.PMREMGenerator(renderer);
         const envScene = new RoomEnvironment();
         envTex = pmrem.fromScene(envScene, 0.04).texture;
+        scene.environment = envTex;
         if (envScene.dispose) envScene.dispose();
         pmrem.dispose();
       } catch (envErr) { console.warn('RoomEnvironment setup failed', envErr); }
@@ -2949,7 +3143,7 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         mats.forEach(m => {
           if (m && 'envMapIntensity' in m && !m.envMap) {
-            m.envMap = envTex; m.envMapIntensity = 0.32; m.needsUpdate = true; envMats.add(m);
+            m.envMap = envTex; m.envMapIntensity = 0.55; m.needsUpdate = true; envMats.add(m);
           }
         });
       });
@@ -2991,9 +3185,9 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     else scene.background = new THREE.Color(0xd8cbb6);
 
     const soilMat = new THREE.MeshStandardMaterial({ map: soilTex || null, color: soilTex ? 0xffffff : 0xc7a87f, roughness: 1.0, metalness: 0 });
-    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex || null, color: wallTex ? 0xffffff : 0x9a9488, roughness: 0.96, metalness: 0.02, side: THREE.DoubleSide });
+    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex || null, color: wallTex ? 0xffffff : 0x9a9488, roughness: 0.86, metalness: 0.06, side: THREE.DoubleSide });
     const floorMat = new THREE.MeshStandardMaterial({ map: soilTex || null, color: soilTex ? 0xbdac8d : 0x8b7352, roughness: 1.0 });
-    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xaba598, roughness: 0.9 });
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xaba598, roughness: 0.86, metalness: 0.04 });
     const yellowMat = new THREE.MeshStandardMaterial({ color: 0xe2a01b, roughness: 0.55, metalness: 0.22 });
     const yellowDark = new THREE.MeshStandardMaterial({ color: 0xb77c0a, roughness: 0.62, metalness: 0.24 });
     const darkMetal = new THREE.MeshStandardMaterial({ color: 0x293a40, roughness: 0.6, metalness: 0.35 });
@@ -3088,6 +3282,141 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     rampGroup.rotation.z = rampAngle;
     rampGroup.userData.pick = 'ramp'; pickables.push(rampGroup);
     scene.add(rampGroup);
+
+    /* ===== 现场细节：装配式围挡、塔吊、材料堆场、防汛沙袋与灯杆 ===== */
+    const detailGroup = new THREE.Group();
+    detailGroup.name = 'site-details';
+    const hoardBlue = new THREE.MeshStandardMaterial({ color: 0x255f86, roughness: 0.72, metalness: 0.18 });
+    const hoardWhite = new THREE.MeshStandardMaterial({ color: 0xd8d6cc, roughness: 0.78, metalness: 0.08 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x485b60, roughness: 0.42, metalness: 0.6 });
+    const rustMat = new THREE.MeshStandardMaterial({ color: 0x8b5a3c, roughness: 0.82, metalness: 0.25 });
+    const hoardGeo = new THREE.BoxGeometry(2.02, 1.85, 0.08);
+    const addHoardRow = (x0, x1, z, alongX = true) => {
+      let idx = 0;
+      for(let p = x0; p <= x1; p += 2.1, idx++){
+        const panel = new THREE.Mesh(hoardGeo, idx % 2 ? hoardWhite : hoardBlue);
+        if(alongX){ panel.position.set(p, 0.95, z); } else { panel.rotation.y = Math.PI / 2; panel.position.set(z, 0.95, p); }
+        panel.castShadow = true; panel.receiveShadow = true; detailGroup.add(panel);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.0, 0.09), steelMat);
+        if(alongX) post.position.set(p - 1.0, 1.0, z); else post.position.set(z, 1.0, p - 1.0);
+        detailGroup.add(post);
+      }
+    };
+    addHoardRow(-19.2, 19.2, -13.4, true);
+    addHoardRow(-12.5, 12.5, -18.6, false);
+    // 南侧临边装配式围挡（留出东侧坡道视野）
+    addHoardRow(-18.8, -3.5, 13.2, true);
+
+    // 塔吊：格构式标准节 + 起重臂 + 配重 + 小车吊钩
+    const craneGroup = new THREE.Group();
+    craneGroup.position.set(-17.2, 0, -15.8);
+    const craneMat = new THREE.MeshStandardMaterial({ color: 0xdfa21d, roughness: 0.44, metalness: 0.35 });
+    const craneDark = new THREE.MeshStandardMaterial({ color: 0x2c3b40, roughness: 0.5, metalness: 0.5 });
+    const mastH = 17.6, mw = 0.95;
+    for(const sx of [-1, 1]) for(const sz of [-1, 1]){
+      const chord = new THREE.Mesh(new THREE.BoxGeometry(0.14, mastH, 0.14), craneMat);
+      chord.position.set(sx * mw / 2, mastH / 2, sz * mw / 2); chord.castShadow = true; craneGroup.add(chord);
+    }
+    for(let y = 0.7; y < mastH; y += 1.45){
+      for(const sz of [-1, 1]){
+        const h = new THREE.Mesh(new THREE.BoxGeometry(mw, 0.085, 0.085), craneMat);
+        h.position.set(0, y, sz * mw / 2); craneGroup.add(h);
+      }
+      for(const sx of [-1, 1]){
+        const h = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.085, mw), craneMat);
+        h.position.set(sx * mw / 2, y, 0); craneGroup.add(h);
+      }
+      const diag = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.06, 0.06), craneMat);
+      diag.position.set(0, y + 0.55, mw / 2); diag.rotation.z = y % 2.9 < 1.45 ? 0.78 : -0.78; craneGroup.add(diag);
+    }
+    const craneSlew = new THREE.Group();
+    craneSlew.position.y = mastH;
+    craneSlew.rotation.y = -0.62;
+    craneGroup.add(craneSlew);
+    const slewRing = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.34, 18), craneDark);
+    slewRing.position.y = 0.12; craneSlew.add(slewRing);
+    const craneCab = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.5, 1.1), hoardWhite);
+    craneCab.position.set(0.85, 1.12, 0.55); craneCab.castShadow = true; craneSlew.add(craneCab);
+    const craneCabGlass = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.62, 1.13), glassMat);
+    craneCabGlass.position.set(0.9, 1.35, 0.55); craneSlew.add(craneCabGlass);
+    // 起重臂格构
+    const jibLen = 15.2, jibStart = 0.9;
+    for(const sy of [-0.32, 0.32]) for(const sz of [-0.32, 0.32]){
+      const chord = new THREE.Mesh(new THREE.BoxGeometry(jibLen, 0.085, 0.085), craneMat);
+      chord.position.set(jibStart + jibLen / 2, 0.92 + sy, sz); chord.castShadow = true; craneSlew.add(chord);
+    }
+    for(let x = jibStart + 0.4; x < jibStart + jibLen; x += 1.65){
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, 0.64), craneMat);
+      brace.position.set(x, 0.92, 0); craneSlew.add(brace);
+      const braceV = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.64, 0.075), craneMat);
+      braceV.position.set(x, 0.92, 0.32); craneSlew.add(braceV);
+      const braceV2 = braceV.clone(); braceV2.position.z = -0.32; craneSlew.add(braceV2);
+      const diag = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.055, 0.055), craneMat);
+      diag.position.set(x, 0.92, 0.32); diag.rotation.z = (Math.floor(x / 1.65) % 2) ? 0.65 : -0.65; craneSlew.add(diag);
+    }
+    // 平衡臂与配重
+    const counterJib = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.22, 0.9), craneMat);
+    counterJib.position.set(-2.4, 0.92, 0); counterJib.castShadow = true; craneSlew.add(counterJib);
+    for(let i = 0; i < 3; i++){
+      const cw = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.25, 1.35), concreteMat);
+      cw.position.set(-3.55 - i * 0.74, 1.45, 0); cw.castShadow = true; craneSlew.add(cw);
+    }
+    // 塔帽与拉杆
+    const towerHead = new THREE.Mesh(new THREE.ConeGeometry(0.52, 3.6, 4), craneMat);
+    towerHead.rotation.y = Math.PI / 4; towerHead.position.set(0, 2.8, 0); towerHead.castShadow = true; craneSlew.add(towerHead);
+    const addRod = (a, b, r = 0.045) => {
+      const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
+      const dir = new THREE.Vector3().subVectors(vb, va); const len = dir.length();
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 5), craneDark);
+      rod.position.copy(va).add(vb).multiplyScalar(0.5);
+      rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      craneSlew.add(rod);
+    };
+    addRod([0, 4.2, 0], [jibStart + jibLen * 0.55, 1.5, 0], 0.05);
+    addRod([0, 4.2, 0], [jibStart + jibLen - 0.7, 1.2, 0], 0.04);
+    addRod([0, 4.2, 0], [-4.1, 1.3, 0], 0.045);
+    // 变幅小车、吊索与吊钩
+    const trolley = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.28, 1.05), craneDark);
+    trolley.position.set(11.4, 0.48, 0); craneSlew.add(trolley);
+    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 5.6, 5), craneDark);
+    cable.position.set(11.4, -2.25, 0); craneSlew.add(cable);
+    const hookBlock = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.45, 0.32), craneDark);
+    hookBlock.position.set(11.4, -5.05, 0); craneSlew.add(hookBlock);
+    const craneBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff4d4f }));
+    craneBeacon.position.set(0, 4.66, 0); craneSlew.add(craneBeacon);
+    scene.add(craneGroup);
+
+    // 材料堆场：钢管、钢筋、电缆盘、沙袋
+    const pipeGeo = new THREE.CylinderGeometry(0.16, 0.16, 5.2, 10);
+    for(let row = 0; row < 3; row++) for(let i = 0; i < 4; i++){
+      const pipe = new THREE.Mesh(pipeGeo, steelMat);
+      pipe.rotation.z = Math.PI / 2; pipe.position.set(15.2, 0.18 + row * 0.3, -10.8 + i * 0.36 + (row % 2) * 0.12);
+      pipe.castShadow = true; pipe.receiveShadow = true; detailGroup.add(pipe);
+    }
+    for(let i = 0; i < 6; i++){
+      const rebar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 4.4, 5), rustMat);
+      rebar.rotation.z = Math.PI / 2; rebar.position.set(14.8, 0.14 + (i % 2) * 0.06, -9.25 + i * 0.08); detailGroup.add(rebar);
+    }
+    const cableDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.42, 20), steelMat);
+    cableDrum.position.set(12.4, 0.56, -10.9); cableDrum.rotation.x = Math.PI / 2; cableDrum.castShadow = true; detailGroup.add(cableDrum);
+    for(let i = 0; i < 8; i++){
+      const bag = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), new THREE.MeshStandardMaterial({ color: 0xb8a987, roughness: 0.95 }));
+      bag.scale.set(1.45, 0.46, 0.85); bag.position.set(-11.3 + i * 0.52, 0.14, 10.9 + (i % 2) * 0.18); bag.castShadow = true; detailGroup.add(bag);
+    }
+    // 四角照明灯杆（夜间点亮）
+    const poleGroup = new THREE.Group();
+    [[-10.8, -7.2], [10.8, -7.2], [-10.8, 7.2], [10.8, 7.2]].forEach(([x, z]) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 5.6, 8), craneDark);
+      pole.position.set(x, 2.8, z); pole.castShadow = true; poleGroup.add(pole);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 1.0), craneDark);
+      arm.position.set(x, 5.5, z + (z > 0 ? -0.45 : 0.45)); arm.rotation.x = 0.25; poleGroup.add(arm);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.24, 0.32), craneDark);
+      head.position.set(x, 5.44, z + (z > 0 ? -0.9 : 0.9)); poleGroup.add(head);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.06, 0.24), new THREE.MeshBasicMaterial({ color: 0xfff1cf }));
+      lamp.position.copy(head.position); lamp.position.y -= 0.13; poleGroup.add(lamp);
+    });
+    detailGroup.add(poleGroup);
+    scene.add(detailGroup);
 
     /* ===== 挖掘机 ===== */
     const excavator = new THREE.Group();
@@ -3285,16 +3614,16 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     const sun = new THREE.DirectionalLight(0xffefd0, 2.0);
     sun.position.set(-18, 28, 16);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.left = -26; sun.shadow.camera.right = 26;
     sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24;
     sun.shadow.camera.near = 1; sun.shadow.camera.far = 70;
-    sun.shadow.bias = -0.0005;
+    sun.shadow.bias = -0.00035; sun.shadow.normalBias = 0.025;
     scene.add(sun);
     const fill = new THREE.DirectionalLight(0x9ab8c6, 0.42);
     fill.position.set(20, 12, -18); scene.add(fill);
     const nightGroup = new THREE.Group();
-    [[-10, 2.2, -7, 10], [10, 2.2, -7, 10], [-10, 2.2, 7, 10], [10, 2.2, 7, 10]].forEach(([x, y, z, d]) => {
+    [[-10.8, 5.3, -6.3, 16], [10.8, 5.3, -6.3, 16], [-10.8, 5.3, 6.3, 16], [10.8, 5.3, 6.3, 16]].forEach(([x, y, z, d]) => {
       const p = new THREE.PointLight(0xffb35c, 0, d, 2);
       p.position.set(x, y, z); nightGroup.add(p);
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffd08a }));
@@ -3561,12 +3890,12 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       fill.intensity = night ? 0.14 : 0.42;
       nightGroup.visible = night;
       nightGroup.children.forEach(c => { if (c.isPointLight) c.intensity = 18; });
-      renderer.toneMappingExposure = night ? 0.95 : 1.05;
-      envMats.forEach(m => { m.envMapIntensity = night ? 0.12 : 0.32; });
+      renderer.toneMappingExposure = night ? 0.98 : 1.10;
+      envMats.forEach(m => { m.envMapIntensity = night ? 0.18 : 0.55; });
       const tag = document.getElementById('twinModeTag');
-      if (tag) tag.textContent = night ? '夜间 · 高清贴图' : '日间 · 高清贴图';
+      if (tag) tag.textContent = night ? '夜间 · 现场照明' : '日间 · PBR 实景';
       const backend = document.getElementById('twinBackend');
-      if (backend) backend.textContent = night ? 'WebGL · 夜间照明' : 'WebGL · 低模贴图';
+      if (backend) backend.textContent = night ? 'WebGL · 夜间照明' : 'WebGL · PBR 实景';
     }
 
     const targets = {
@@ -3674,6 +4003,9 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
         updateCamera();
       }
 
+      // 塔吊缓慢回转与航空灯闪烁
+      if (typeof craneSlew !== 'undefined') craneSlew.rotation.y = -0.62 + Math.sin(t * 0.075) * 0.16;
+      if (typeof craneBeacon !== 'undefined') craneBeacon.material.color.setHex((Math.sin(t * 2.4) > 0.55) ? 0xff4d4f : 0x4a1515);
       // excavator boom animation (procedural fallback)
       boomPivot.rotation.z = 0.5 + Math.sin(t * 1.25) * 0.12;
       armPivot.rotation.z = -1.38 + Math.sin(t * 1.25 + 0.5) * 0.1;

@@ -20,6 +20,10 @@
 |---|---|
 | ![告警证据回放](docs/screenshots/evidence-replay.png) | ![设备资产与心跳](docs/screenshots/asset-ledger.png) |
 
+| 监测数据与异常趋势 | 三路视频巡检 |
+|---|---|
+| ![监测数据](docs/screenshots/sensors-monitoring.png) | ![视频巡检](docs/screenshots/video-inspection.png) |
+
 ## 一键启动（完整程序）
 
 环境：Python 3.10+。
@@ -49,21 +53,22 @@ start.bat
 3. **告警闭环持久化**：确认告警 → 开始处置 → 确认销项，每一步调用 `POST /api/alerts/{id}/transition`；刷新页面或重启服务后状态仍从 SQLite 读回。
 4. **重置演示态势**：「恢复初始态势」调用 `POST /api/demo/reset`，后端清空并重新灌入 4 条初始告警。
 5. **SSE 实时联动**：前端连接 `GET /api/events`；边缘端上报、其他标签页触发场景、告警流转或重置后，页面无需刷新自动接收最新 dashboard。
-6. **三维现场本地化**：土壤/支护墙贴图、日/夜背景、Three.js、`GLTFLoader` 和 Grab3D CC0 glTF 挖掘机/渣土车模型与 3DAssets CC0 作业人员模型都放在 `web/assets/`、`web/vendor/`，不依赖外网 CDN 也能打开三维现场；三维对象点选、视角预设、自动巡检和二维视图共用同一份后端状态。
+6. **三维现场本地化**：土壤/支护墙 PBR 贴图、日/夜背景、监控演示底图、Three.js、`GLTFLoader`、Grab3D CC0 glTF 挖掘机/渣土车模型与 3DAssets CC0 作业人员模型都放在 `web/assets/`、`web/vendor/`，不依赖外网 CDN；三维场景加入装配式围挡、塔吊、材料堆场、照明灯杆、2048 阴影与 RoomEnvironment PBR 环境反射，三维对象点选、视角预设、自动巡检和二维视图共用同一份后端状态。
 7. **可选边缘检测**：`pitsentinel/detector.py` 的 YOLOX（人员）+ RF-DETR（挖掘机部件/卡车）、四点透视标定、`trackers` ByteTrack 跟踪、`supervision` 标注、`httpx` 上报、`EdgePipeline` 和 `tools/run_edge_video.py`，用于真实视频/RTSP 接入。
-8. **Agent 安全助手（Badseed 蓝本）**：页面右下角「安全助手」创建 AgentTask，读取现场/告警/传感器/知识库；SSE 推送任务快照、工具调用时间线与审批卡；唯一写工具 `create_alert_task` 任何模式都需人工审批；没有关闭告警、修改阈值、控制设备的工具；未配置模型或模型全部失败时自动降级本地规则模式；支持只读子智能体 `delegate_investigation` 并行调研。
-9. **MCP 只读工具面**：用官方 FastMCP 挂载 `/mcp/`（Streamable HTTP），外部 Agent/IDE 可直接调用 7 个只读现场工具；`create_alert_task` 不经 MCP 暴露，防止绕过人工审批。
-10. **多工程场景域**：`configs/domains/*.json` 声明式场景包（深基坑、边坡、高支模、脚手架、塔吊/升降机、隧道/地铁、桥梁/高架、通用工地），新增工程类型改配置即可；页面顶部「工程场景」可切换并触发对应演示。
-11. **工业级数据底座**：传感器读数持久化时序表 `sensor_readings`（`/api/sensors`、`/api/sensors/{id}/history`）、不可变审计日志 `audit_log`（告警流转/Agent 审批/配置变更/场景演示）、阈值配置版本 `config_versions`（`GET/PUT /api/config/thresholds`）、就绪探针 `/api/ready`、运行指标 `/api/metrics`。
-12. **可选写入鉴权与安全响应头**：设置 `PITSENTINEL_API_KEY` 后写接口需 `X-API-Key` 或 Bearer；`/api/health` 等只读接口仍可访问；响应统一带 `X-Trace-Id`、`X-Process-Time-Ms`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`。
-13. **工业级主题与交互降噪**：昼间工地 / 夜间指挥 / 跟随系统三档主题与舒适 / 紧凑两档密度；导航按“态势感知 / 风险研判 / 系统治理”三组八视图分级；总览页低频操作收进「更多」菜单；告警页支持搜索、状态筛选、工程域筛选与一键复制摘要；`Ctrl / ⌘ + K` 打开命令面板，可直达页面、工程域演示和常用操作。
-14. **安全知识图谱与系统中心**：`pitsentinel/graph.py` 用 networkx 把工程场景域、风险规则、告警事件、监测点位、派单任务连成有向图并计算度中心性和 PageRank；前端用 ECharts 力导向图展示，点击告警节点跳转告警闭环并自动筛选，点击工程域节点切换图谱范围；系统中心汇总 `/api/ready`、`/api/metrics`、最近审计日志和阈值配置版本。
-15. **告警证据回放与可追溯证据链**：`GET /api/alerts/{alert_id}/evidence` 返回结构化证据、帧快照、生命周期时间线与关联传感器时序；前端证据回放弹窗支持快照切换、10 秒时间轴回放、Canvas 检测框/回转半径示意、生命周期时间线、关联监测曲线和证据 JSON 一键复制。
-16. **阈值在线治理与设备资产心跳**：系统中心支持 9 项阈值在线编辑、校验、版本回滚（`POST /api/config/thresholds/rollback/{version_id}`），首次修改前自动保存默认基线；设备台账 `GET /api/assets` 管理 3 台摄像头、4 个监测点、8 个边缘网关共 15 台资产，`POST /api/assets/{asset_id}/heartbeat` 按 300s / 900s TTL 判定在线 / 心跳延迟 / 离线并写入审计。
-17. **PostgreSQL/PostGIS 可选镜像**：配置 `PITSENTINEL_PG_DSN` 后，告警、传感器读数、审计、配置版本、设备心跳、证据快照与评估样本自动镜像写入 PostgreSQL，告警/设备表带 `geometry(Point, 4326)` 空间列；未配置或连接异常自动降级 SQLite 主链路。`docker-compose.infra.yml` 提供 PostGIS 16 服务。
-18. **证据对象存储归档**：`POST /api/alerts/{alert_id}/evidence/archive` 将完整证据包归档为 JSON 对象，`GET /api/evidence/archives` 查询；配置 S3 兼容存储（MinIO/OSS/COS）时走 S3，未配置落本地 `data/objects/`；前端证据弹窗支持「归档证据」与「导出证据图」。
-19. **可观测性**：`/metrics` 输出 Prometheus 指标（HTTP 请求/耗时、告警、传感器采样、设备在线/延迟/离线、Agent 任务、评估样本、PostgreSQL 镜像与对象存储状态）；配置 `PITSENTINEL_OTEL_ENDPOINT` 后启用 OTLP/HTTP 追踪，`deploy/otel-collector.yaml` 提供 Collector 配置。
-20. **RBAC / OIDC 身份认证与旁路试点评估**：支持 `PITSENTINEL_RBAC_KEYS` 静态 Key、HS256 JWT、OIDC RS256（JWKS/Discovery）三种模式；`viewer / operator / safety_manager / admin` 四级角色分权，`/api/auth/context` 返回当前身份与权限，写操作强制鉴权并写入操作人；`/api/evaluation/cases` 与 `/api/evaluation/summary` 支持按现场标注样本计算混淆矩阵、精确率、召回率、F1、误报率/漏报率；完整现场旁路试点与评估报告模板见 [docs/FIELD_PILOT_AND_EVALUATION.md](docs/FIELD_PILOT_AND_EVALUATION.md)。
+8. **写实监控演示底图与证据回放**：三路视频巡检使用本地 AI 生成演示监控底图并叠加检测框、回转半径、预警标签与 HUD（明确标注为演示素材）；证据回放复用对应摄像头底图、取景角标、检测框/半径示意、生命周期时间线与关联传感器近 6 小时曲线。
+9. **Agent 安全助手（Badseed 蓝本）**：页面右下角「安全助手」创建 AgentTask，读取现场/告警/传感器/知识库；SSE 推送任务快照、工具调用时间线与审批卡；唯一写工具 `create_alert_task` 任何模式都需人工审批；没有关闭告警、修改阈值、控制设备的工具；未配置模型或模型全部失败时自动降级本地规则模式；支持只读子智能体 `delegate_investigation` 并行调研。
+10. **MCP 只读工具面**：用官方 FastMCP 挂载 `/mcp/`（Streamable HTTP），外部 Agent/IDE 可直接调用 7 个只读现场工具；`create_alert_task` 不经 MCP 暴露，防止绕过人工审批。
+11. **多工程场景域**：`configs/domains/*.json` 声明式场景包（深基坑、边坡、高支模、脚手架、塔吊/升降机、隧道/地铁、桥梁/高架、通用工地），新增工程类型改配置即可；页面顶部「工程场景」可切换并触发对应演示。
+12. **工业级数据底座**：传感器读数持久化时序表 `sensor_readings`（`/api/sensors`、`/api/sensors/{id}/history`）、不可变审计日志 `audit_log`（告警流转/Agent 审批/配置变更/场景演示）、阈值配置版本 `config_versions`（`GET/PUT /api/config/thresholds`）、就绪探针 `/api/ready`、运行指标 `/api/metrics`。
+13. **可选写入鉴权与安全响应头**：设置 `PITSENTINEL_API_KEY` 后写接口需 `X-API-Key` 或 Bearer；`/api/health` 等只读接口仍可访问；响应统一带 `X-Trace-Id`、`X-Process-Time-Ms`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`。
+14. **工业级主题与交互降噪**：昼间工地 / 夜间指挥 / 跟随系统三档主题与舒适 / 紧凑两档密度；导航按“态势感知 / 风险研判 / 系统治理”三组八视图分级；总览页低频操作收进「更多」菜单；告警页支持搜索、状态筛选、工程域筛选与一键复制摘要；`Ctrl / ⌘ + K` 打开命令面板；系统中心在移动端提供运行概览 / 基础设施 / 阈值配置 / 审计日志 / 版本记录分区标签，避免长页面堆叠。
+15. **安全知识图谱与系统中心**：`pitsentinel/graph.py` 用 networkx 把工程场景域、风险规则、告警事件、监测点位、派单任务连成有向图并计算度中心性和 PageRank；前端用 ECharts 力导向图展示，工程域标签常显、告警/测点标签悬停显示并启用 `hideOverlap` 防重叠，点击告警节点跳转告警闭环并自动筛选，点击工程域节点切换图谱范围；系统中心汇总 `/api/ready`、`/api/metrics`、最近审计日志和阈值配置版本。
+16. **告警证据回放与可追溯证据链**：`GET /api/alerts/{alert_id}/evidence` 返回结构化证据、帧快照、生命周期时间线与关联传感器近 6 小时时序；前端证据回放弹窗支持快照切换、10 秒时间轴回放、写实监控底图上的检测框/回转半径示意、生命周期时间线、关联监测曲线、证据归档/PNG 导出和证据 JSON 一键复制。
+17. **阈值在线治理与设备资产心跳**：系统中心支持 9 项阈值在线编辑、校验、版本回滚（`POST /api/config/thresholds/rollback/{version_id}`），首次修改前自动保存默认基线；设备台账 `GET /api/assets` 管理 3 台摄像头、4 个监测点、8 个边缘网关共 15 台资产，`POST /api/assets/{asset_id}/heartbeat` 按 300s / 900s TTL 判定在线 / 心跳延迟 / 离线并写入审计。
+18. **PostgreSQL/PostGIS 可选镜像**：配置 `PITSENTINEL_PG_DSN` 后，告警、传感器读数、审计、配置版本、设备心跳、证据快照与评估样本自动镜像写入 PostgreSQL，告警/设备表带 `geometry(Point, 4326)` 空间列；未配置或连接异常自动降级 SQLite 主链路。`docker-compose.infra.yml` 提供 PostGIS 16 服务。
+19. **证据对象存储归档**：`POST /api/alerts/{alert_id}/evidence/archive` 将完整证据包归档为 JSON 对象，`GET /api/evidence/archives` 查询；配置 S3 兼容存储（MinIO/OSS/COS）时走 S3，未配置落本地 `data/objects/`；前端证据弹窗支持「归档证据」与「导出证据图」。
+20. **可观测性**：`/metrics` 输出 Prometheus 指标（HTTP 请求/耗时、告警、传感器采样、设备在线/延迟/离线、Agent 任务、评估样本、PostgreSQL 镜像与对象存储状态）；配置 `PITSENTINEL_OTEL_ENDPOINT` 后启用 OTLP/HTTP 追踪，`deploy/otel-collector.yaml` 提供 Collector 配置。
+21. **RBAC / OIDC 身份认证与旁路试点评估**：支持 `PITSENTINEL_RBAC_KEYS` 静态 Key、HS256 JWT、OIDC RS256（JWKS/Discovery）三种模式；`viewer / operator / safety_manager / admin` 四级角色分权，`/api/auth/context` 返回当前身份与权限，写操作强制鉴权并写入操作人；`/api/evaluation/cases` 与 `/api/evaluation/summary` 支持按现场标注样本计算混淆矩阵、精确率、召回率、F1、误报率/漏报率；完整现场旁路试点与评估报告模板见 [docs/FIELD_PILOT_AND_EVALUATION.md](docs/FIELD_PILOT_AND_EVALUATION.md)。
 
 ## 目录结构
 
@@ -99,7 +104,7 @@ start.bat
 │   ├── index.html          # 一体化前端（由 tools/build_web.py 生成）
 │   ├── assets/             # 本地高清贴图、日/夜背景、CC0 glTF 模型及授权文件
 │   └── vendor/             # three.module.js、addons/、echarts.min.js
-├── tests/                  # 50 项自动测试（含多工程域/时序/审计/配置/鉴权与 Agent）
+├── tests/                  # 51 项自动测试（含监测总览 API/多工程域/时序/审计/配置/鉴权与 Agent）
 ├── tools/                  # 边缘视频入口、前端重建脚本
 ├── deploy/                 # PostGIS 初始化 SQL、OTel Collector 配置
 ├── docs/                   # 现场旁路试点与误报漏报评估方案
@@ -141,7 +146,7 @@ start.bat
 | GET | `/api/agent/metrics` | Agent 任务/工具/降级/注入/派单统计 |
 | GET | `/api/domains` | 列出 8 个工程场景包及规则摘要 |
 | POST | `/api/domains/{id}/demo` | 触发该工程场景域演示并写入台账/时序 |
-| GET | `/api/sensors` / `/api/sensors/{id}/history` | 传感器通道与持久化时序查询 |
+| GET | `/api/sensors` / `/api/sensors/{id}/history` / `/api/sensors/overview` | 传感器通道、持久化时序与测点总览（最新值/变化率/阈值/小时序） |
 | GET | `/api/audit` | 告警流转/Agent 审批/配置变更/场景演示审计日志 |
 | GET/PUT | `/api/config/thresholds` | 深基坑阈值配置与版本历史 |
 | POST | `/api/config/thresholds/rollback/{version_id}` | 回滚到指定阈值配置版本并生成新版本/审计 |
@@ -164,7 +169,7 @@ cd 基坑哨兵_后端
 python3 -m unittest discover -s tests -v
 ```
 
-当前 **50 项测试**覆盖规则、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；未下载本地 ONNX 模型时，边缘检测用例自动跳过 1 项（49 通过 / 1 跳过）。
+当前 **51 项测试**覆盖规则、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；当前环境 51 项全部通过；未安装本地 ONNX 模型时，边缘检测用例会自动跳过 1 项。
 
 ## 前端修改后的同步方式
 

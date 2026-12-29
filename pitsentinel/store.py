@@ -305,6 +305,80 @@ class AlertStore:
             ).fetchall()
             return [dict(r) for r in rows]
 
+    def sensor_overview(self, hours: float = 24.0, limit_per: int = 240,
+                        domain: str | None = None) -> list[dict[str, Any]]:
+        """按测点聚合最新读数、变化率、阈值与小时序曲线，供监测数据页和证据回放共用。"""
+        since = time.time() - max(0.1, float(hours or 24)) * 3600
+        sql = "SELECT * FROM sensor_readings WHERE timestamp>=?"
+        args: list[Any] = [since]
+        if domain:
+            sql += " AND domain=?"
+            args.append(domain)
+        sql += " ORDER BY timestamp ASC"
+        with self._lock:
+            rows = self.conn.execute(sql, args).fetchall()
+        grouped: dict[str, list[sqlite3.Row]] = {}
+        for row in rows:
+            grouped.setdefault(str(row["sensor_id"]), []).append(row)
+        out: list[dict[str, Any]] = []
+        for sensor_id in sorted(grouped):
+            readings = grouped[sensor_id]
+            readings = readings[-max(1, min(2000, int(limit_per or 240))):]
+            parsed: list[dict[str, Any]] = []
+            for r in readings:
+                try:
+                    payload = json.loads(r["payload"] or "{}")
+                except (TypeError, ValueError):
+                    payload = {}
+                payload.update({
+                    "sensor_id": r["sensor_id"], "kind": r["kind"], "value": r["value"],
+                    "unit": r["unit"], "quality": r["quality"], "timestamp": r["timestamp"],
+                    "domain": r["domain"], "camera_id": r["camera_id"],
+                })
+                parsed.append(payload)
+            latest = parsed[-1]
+            prev = parsed[-2] if len(parsed) > 1 else None
+            value = float(latest.get("value") or 0.0)
+            threshold = latest.get("threshold")
+            threshold = float(threshold) if threshold is not None else None
+            rate_pct = latest.get("rate_1h_pct")
+            rate_abs = latest.get("rate_1h_abs")
+            if rate_pct is None and prev is not None and abs(float(prev.get("value") or 0.0)) > 1e-9:
+                rate_pct = round((value - float(prev["value"])) / abs(float(prev["value"])) * 100.0, 2)
+            if rate_abs is None and prev is not None:
+                rate_abs = round(value - float(prev["value"]), 3)
+            status, tone = "正常", "ok"
+            kind = str(latest.get("kind") or "")
+            if threshold is not None and value >= threshold:
+                status, tone = "超限", "danger"
+            elif threshold is not None and threshold > 0 and value >= threshold * 0.9:
+                status, tone = "关注", "warn"
+            elif "force" in kind and abs(float(rate_pct or 0.0)) >= 5.0:
+                status, tone = "关注", "warn"
+            elif ("settlement" in kind or "groundwater" in kind or "displacement" in kind or "crack" in kind) and abs(float(rate_abs or 0.0)) >= 0.25:
+                status, tone = "关注", "warn"
+            out.append({
+                "sensor_id": sensor_id,
+                "kind": latest.get("kind") or "",
+                "unit": latest.get("unit") or "",
+                "domain": latest.get("domain") or "deep_pit",
+                "samples": len(parsed),
+                "first_ts": parsed[0]["timestamp"],
+                "last_ts": latest["timestamp"],
+                "value": value,
+                "threshold": threshold,
+                "rate_1h_pct": rate_pct,
+                "rate_1h_abs": rate_abs,
+                "quality": latest.get("quality") or "good",
+                "status": status,
+                "tone": tone,
+                "series": [{
+                    "ts": float(x["timestamp"]), "value": float(x["value"]),
+                    "quality": x.get("quality") or "good",
+                } for x in parsed],
+            })
+        return out
+
     def audit(self, actor: str, action: str, resource_type: str = "", resource_id: str = "",
               detail: Any = None, trace_id: str = "") -> int:
         detail_text = detail if isinstance(detail, str) else json.dumps(detail or {}, ensure_ascii=False, default=str)
