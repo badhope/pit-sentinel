@@ -10,6 +10,8 @@ from pitsentinel.agent.vision import VisionInspector
 
 
 class _Handler(BaseHTTPRequestHandler):
+    requested_models = []
+
     def log_message(self, *args):
         return
 
@@ -17,6 +19,7 @@ class _Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("content-length", "0"))
         body = json.loads(self.rfile.read(length) or b"{}")
         model = body.get("model")
+        self.__class__.requested_models.append(model)
         if model == "bad":
             self.send_response(503)
             self.send_header("Content-Type", "application/json")
@@ -113,6 +116,15 @@ class LLMClientTests(unittest.TestCase):
         ))
         self.assertEqual(result.endpoint, "fallback-1")
         self.assertEqual(result.content, "我先查告警。")
+
+    def test_model_override_routes_to_requested_model(self):
+        _Handler.requested_models.clear()
+        result = asyncio.run(self._client(model="good", fallbacks=["good"]).complete(
+            [{"role": "user", "content": "查"}], tools=[], model_override="json-only"
+        ))
+        self.assertEqual(result.tool_calls[0]["name"], "list_alerts")
+        self.assertEqual(result.model, "json-only")
+        self.assertEqual(_Handler.requested_models[-1], "json-only")
 
     def test_json_response_tool_calls(self):
         result = asyncio.run(self._client(model="json-only").complete(

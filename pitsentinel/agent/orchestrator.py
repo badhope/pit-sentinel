@@ -248,8 +248,12 @@ class AgentService:
                 text = "".join(live_parts)
                 self.store.update_task(task_id, live_text=text[-4000:])
 
+            task_model = str(task.get("model") or "").strip()
             try:
-                result = await self.llm.complete(messages, schemas, on_delta=_on_delta)
+                if task_model and task_model != self.settings.model:
+                    result = await self.llm.complete(messages, schemas, on_delta=_on_delta, model_override=task_model)
+                else:
+                    result = await self.llm.complete(messages, schemas, on_delta=_on_delta)
             except LLMError as exc:
                 self.store.add_event(
                     task_id, "degraded", name="model_fallback",
@@ -262,10 +266,11 @@ class AgentService:
             # 每次循环从 DB 取最新 tainted/rounds
             latest_task = self.store.get_task(task_id, with_events=False) or task
             rounds = int(latest_task.get("rounds") or 0) + 1
-            self.store.update_task(task_id, rounds=rounds, model=result.endpoint or latest_task.get("model") or "")
+            served_model = getattr(result, "model", "") or latest_task.get("model") or result.endpoint or ""
+            self.store.update_task(task_id, rounds=rounds, model=served_model)
             if result.usage.get("total_tokens"):
                 self.store.add_event(
-                    task_id, "usage", summary=f"模型 {result.endpoint} 消耗 {result.usage.get('total_tokens')} tokens",
+                    task_id, "usage", summary=f"模型 {served_model} 消耗 {result.usage.get('total_tokens')} tokens",
                     output=result.usage, status="done",
                 )
 
@@ -489,8 +494,8 @@ class AgentService:
             )},
             {"role": "user", "content": user_msg},
         ]
-        guard = TurnGuard(max_seconds=min(20.0, self.settings.max_turn_seconds), repeat_tool_limit=2)
-        for step in range(3):
+        guard = TurnGuard(max_seconds=min(30.0, self.settings.max_turn_seconds), repeat_tool_limit=2)
+        for step in range(max(1, int(getattr(self.settings, "subagent_max_steps", 4)))):
             if guard.timed_out():
                 return {"error": "子智能体超过时间上限"}
             try:

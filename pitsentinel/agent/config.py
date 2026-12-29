@@ -38,6 +38,7 @@ class AgentSettings:
     vlm_api_key: str = ""
     vlm_model: str = ""
     max_steps: int = 6
+    subagent_max_steps: int = 4
     max_turn_seconds: float = 45.0
     repeat_tool_limit: int = 2
     budget_tokens: int = 12000
@@ -60,6 +61,7 @@ class AgentSettings:
             vlm_api_key=os.environ.get("PITSENTINEL_VLM_API_KEY", "").strip(),
             vlm_model=os.environ.get("PITSENTINEL_VLM_MODEL", "").strip(),
             max_steps=_int_env("PITSENTINEL_AGENT_MAX_STEPS", 6),
+            subagent_max_steps=_int_env("PITSENTINEL_AGENT_SUBAGENT_MAX_STEPS", 4),
             max_turn_seconds=_float_env("PITSENTINEL_AGENT_TURN_SECONDS", 45.0),
             repeat_tool_limit=_int_env("PITSENTINEL_AGENT_REPEAT_TOOL_LIMIT", 2),
             budget_tokens=_int_env("PITSENTINEL_AGENT_BUDGET_TOKENS", 12000),

@@ -205,6 +205,7 @@ cp configs/agent.example.env .env
 # 编辑 .env 填入 PITSENTINEL_LLM_BASE_URL / API_KEY / MODEL 及备用模型
 ```
 
+- 任务级模型：`POST /api/agent/tasks` 的 `model` 字段可指定单个任务使用的模型（覆盖 `PITSENTINEL_LLM_MODEL`，此时不自动回退到备用模型）；不传则使用主模型与备用链。子智能体步数由 `PITSENTINEL_AGENT_SUBAGENT_MAX_STEPS` 控制（默认 4）。
 - 权限模式：`plan` 只读、`confirm` 默认（写操作需审批）、`auto`（`create_alert_task` 仍强制审批）。
 - 安全边界：Agent 不能确认/关闭告警、不能改阈值、不能控制设备；所有工具输出包在 `<untrusted_tool_output>` 中并做提示注入检测。
 - 模型端点失败/超时会按 `PITSENTINEL_LLM_FALLBACK_MODELS` 依次切换，全部失败自动降级本地规则回复。
