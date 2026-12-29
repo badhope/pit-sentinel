@@ -12,6 +12,7 @@ from .ppe import PPEStatusSmoother, assign_ppe, violations_from_statuses
 from .schemas import EnvironmentState, FrameIn, SensorReading
 from .temporal import EventGate
 from .tracking import ByteTrackTracker
+from .zones import ZoneMonitor
 
 
 class Detector(Protocol):
@@ -33,6 +34,7 @@ class EdgePipeline:
         enable_temporal_gate: bool = True,
         enable_ppe_assignment: bool = False,
         ppe_smoothing_window: int = 15,
+        zones: list[dict[str, Any]] | None = None,
         clock: Any = None,
     ) -> None:
         self.detector = detector
@@ -53,6 +55,7 @@ class EdgePipeline:
         self.ppe_smoother = (
             PPEStatusSmoother(window=ppe_smoothing_window) if enable_ppe_assignment else None
         )
+        self.zone_monitor = ZoneMonitor(zones) if zones else None
 
     @staticmethod
     def _normalize_ppe_label(label: str) -> str:
@@ -131,6 +134,8 @@ class EdgePipeline:
                 "raw_events": len(raw_events),
                 "confirmed_events": len(confirmed),
             }
+        if self.zone_monitor is not None:
+            result["zones"] = self.zone_monitor.update(detections, timestamp=frame.timestamp)
         result["detections"] = detections
         result["environment"] = env.model_dump()
         result["sensors"] = [s.model_dump() for s in reads]

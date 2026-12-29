@@ -13,9 +13,9 @@ from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
 from pitsentinel.agent.config import AgentSettings
@@ -23,8 +23,12 @@ from pitsentinel.agent.mcp_server import create_mcp_app
 from pitsentinel.agent.orchestrator import AgentService
 from pitsentinel.agent.store import TERMINAL_STATUSES
 from pitsentinel.auth import ROLE_PERMISSIONS, AuthManager
+from pitsentinel.camera_manager import CameraManager
+from pitsentinel.config import CoreSettings
 from pitsentinel.domains import DomainRegistry
 from pitsentinel.engine import RiskEngine
+from pitsentinel.edge_pipeline import EdgePipeline
+from pitsentinel.notify import WebhookNotifier
 from pitsentinel.schemas import (
     DetectionIn,
     EnvironmentState,
@@ -45,15 +49,18 @@ except Exception:  # noqa: BLE001
     _mcp_app = None
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.8.0",
+    version="1.9.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_mcp_app.lifespan if _mcp_app is not None else None,
 )
 obs = Observability()
+alert_notifier = WebhookNotifier.from_env()
 
+BASE_DIR = Path(__file__).resolve().parent
+CORE_SETTINGS = CoreSettings()
 # Prototype/demo API: allow the published static page or local demo to call it.
 # Production deployment should replace this with an explicit origin allow-list and auth.
-CORS_ORIGINS = [o.strip() for o in os.environ.get("PITSENTINEL_CORS_ORIGINS", "*").split(",") if o.strip()] or ["*"]
+CORS_ORIGINS = CORE_SETTINGS.cors_origin_list
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
@@ -80,20 +87,19 @@ async def trace_and_security_headers(request: Request, call_next):
     obs.observe_http(request.method, str(path_label), response.status_code, elapsed)
     return response
 
-BASE_DIR = Path(__file__).resolve().parent
 WEB_DIR = BASE_DIR / "web"
-DB_PATH = os.environ.get("PITSENTINEL_DB", str(BASE_DIR / "pitsentinel.db"))
+DB_PATH = CORE_SETTINGS.resolve(CORE_SETTINGS.db, BASE_DIR)
 engine = RiskEngine()
 domain_registry = DomainRegistry(deep_pit_engine=engine)
 store = AlertStore(DB_PATH)
-DATA_DIR = Path(os.environ.get("PITSENTINEL_DATA_DIR", str(BASE_DIR / "data")))
+DATA_DIR = Path(CORE_SETTINGS.resolve(CORE_SETTINGS.data_dir, BASE_DIR))
 object_store = ObjectStore()
 pg_mirror = PgMirror()
 store.mirror = pg_mirror if pg_mirror.configured else None
 LATEST: dict[str, Any] | None = None
 APP_STARTED_AT = time.time()
 DEMO_SCENARIOS = ("cross", "intrusion", "ramp", "sensor", "edge", "ppe", "surcharge", "rain")
-EVIDENCE_MIN_INTERVAL_S = float(os.environ.get("PITSENTINEL_EVIDENCE_MIN_INTERVAL_S", "2.0"))
+EVIDENCE_MIN_INTERVAL_S = float(CORE_SETTINGS.evidence_min_interval_s)
 STATE_VERSION = 0
 _agent_service: AgentService | None = None
 
@@ -152,7 +158,7 @@ def _default_assets() -> list[dict[str, Any]]:
             "id": f"GW-{pid}", "name": f"{pack.name} · 边缘网关", "kind": "gateway", "domain": pid,
             "location": "现场边缘机房" if pid != "tunnel" else "隧道口弱电箱",
             "last_heartbeat": now - gateway_offsets.get(pid, 120),
-            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.8.0", "domains": pack.name},
+            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.9.0", "domains": pack.name},
         })
     return assets
 
@@ -233,6 +239,14 @@ class AssetHeartbeatPayload(BaseModel):
 
 class EvidenceArchivePayload(BaseModel):
     note: str = ""
+
+
+class DetectionEvalPayload(BaseModel):
+    predictions: list[list[dict[str, Any]]]
+    targets: list[list[dict[str, Any]]]
+    classes: list[str] | None = None
+    conf_threshold: float = 0.3
+    iou_threshold: float = 0.5
 
 
 class EvaluationCaseIn(BaseModel):
@@ -417,6 +431,113 @@ def _should_store_evidence(alert: dict[str, Any], snap: dict[str, Any], now: flo
     return (now - float(latest.get("ts") or 0.0)) >= EVIDENCE_MIN_INTERVAL_S
 
 
+def _load_camera_zones() -> list[dict[str, Any]]:
+    path = os.environ.get("PITSENTINEL_ZONES_FILE", "").strip()
+    if not path:
+        return []
+    zone_path = Path(path)
+    if not zone_path.exists():
+        raise RuntimeError(f"PITSENTINEL_ZONES_FILE 指向的区域配置不存在：{zone_path}")
+    try:
+        data = json.loads(zone_path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(f"区域配置 JSON 解析失败：{exc}") from exc
+    if isinstance(data, dict):
+        data = data.get("zones", [])
+    if not isinstance(data, list):
+        raise RuntimeError("区域配置必须是 JSON 数组（或 {\"zones\": [...]}）")
+    return data
+
+
+def _build_camera_pipeline(camera_id: str) -> EdgePipeline:
+    """按环境变量构建真实摄像头推理管线（PPE 多类模型优先；缺模型时给出明确错误）。"""
+    conf = float(os.environ.get("PITSENTINEL_DET_CONF", "0.35"))
+    ppe_model_raw = os.environ.get("PITSENTINEL_PPE_MODEL", "").strip()
+    ppe_assignment = os.environ.get("PITSENTINEL_PPE_ASSIGNMENT", "0") in {"1", "true", "True"}
+    if ppe_model_raw:
+        ppe_model = Path(ppe_model_raw)
+        if not ppe_model.exists():
+            raise RuntimeError(f"未找到 PPE 多类 ONNX 模型：{ppe_model}")
+        from pitsentinel.detector import build_ppe_detector
+
+        detector = build_ppe_detector(ppe_model, conf_threshold=conf)
+        ppe_assignment = True  # 多类 PPE 模型输出 Hardhat/Safety Vest，必须走归属/平滑
+    else:
+        person_model = Path(os.environ.get("PITSENTINEL_PERSON_MODEL", str(BASE_DIR / "models" / "yolox_s.onnx")))
+        excavator_model = Path(os.environ.get("PITSENTINEL_EXCAVATOR_MODEL", str(BASE_DIR / "models" / "excavator_rfdetr_nano.onnx")))
+        if not person_model.exists():
+            raise RuntimeError(
+                f"未找到人员检测模型 {person_model}；请运行 models/download_model.sh、设置 PITSENTINEL_PERSON_MODEL，"
+                "或设置 PITSENTINEL_PPE_MODEL 使用多类 PPE ONNX 模型"
+            )
+        from pitsentinel.detector import build_detector
+
+        detector = build_detector(
+            person_model,
+            excavator_model if excavator_model.exists() else None,
+            conf_threshold=conf,
+        )
+    return EdgePipeline(
+        detector=detector,
+        engine=engine,
+        camera_id=camera_id,
+        confirm_frames=int(os.environ.get("PITSENTINEL_CONFIRM_FRAMES", "3")),
+        event_cooldown_seconds=float(os.environ.get("PITSENTINEL_EVENT_COOLDOWN_S", "10")),
+        enable_ppe_assignment=ppe_assignment,
+        ppe_smoothing_window=int(os.environ.get("PITSENTINEL_PPE_SMOOTH_WINDOW", "15")),
+        zones=_load_camera_zones() or None,
+    )
+
+
+def _persist_camera_result(camera_id: str, result: dict[str, Any], frame: Any = None) -> dict[str, Any]:
+    """把摄像头管线已裁决的结果写入告警/证据/传感器台账并刷新最新态势。"""
+    global LATEST
+    events = result.get("events", [])
+    existing_keys = store.active_dedupe_keys([e.get("dedupe_key", "") for e in events])
+    alerts = store.upsert_events(camera_id, result.get("timestamp", time.time()), events, domain="deep_pit")
+    new_alerts = [a for a in alerts if a.get("dedupe_key") not in existing_keys]
+    if new_alerts:
+        alert_notifier.notify(new_alerts)
+    snapshot = {
+        "camera_id": camera_id, "timestamp": result.get("timestamp"), "domain": "deep_pit", "site_id": "default",
+        "detections": result.get("detections", []), "environment": result.get("environment", {}),
+        "sensors": result.get("sensors", []), "risk_score": result.get("risk_score"),
+        "risk_level": result.get("risk_level"), "zones": result.get("zones"),
+    }
+    now = time.time()
+    for alert in alerts:
+        snap = {**snapshot, "evidence": alert.get("evidence", {})}
+        if _should_store_evidence(alert, snap, now):
+            store.add_evidence(alert["id"], "frame", snap, ts=now)
+    reads = []
+    for raw in result.get("sensors", []) or []:
+        try:
+            reads.append(SensorReading.model_validate(raw))
+        except Exception:  # noqa: BLE001
+            continue
+    if reads:
+        store.record_sensor_readings(camera_id, float(result.get("timestamp") or now), reads, domain="deep_pit")
+    result["alerts"] = alerts
+    result["stats"] = store.stats()
+    LATEST = result
+    _bump_state()
+    return result
+
+
+camera_manager = CameraManager(
+    pipeline_factory=_build_camera_pipeline, result_handler=_persist_camera_result,
+    jpeg_quality=CORE_SETTINGS.camera_jpeg_quality,
+)
+
+
+class CameraStartPayload(BaseModel):
+    camera_id: str = Field(min_length=1, max_length=64)
+    source_type: Literal["rtsp", "file", "webcam"] = "rtsp"
+    source_uri: str = Field(min_length=1, max_length=512)
+    sample_every: int = Field(default=1, ge=1, le=30)
+    environment: dict[str, Any] | None = None
+
+
 @app.post("/api/frames")
 def ingest_frame(frame: FrameIn, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     """Accept one frame from the edge detector, run domain pack rules, persist time-series and alerts."""
@@ -425,7 +546,11 @@ def ingest_frame(frame: FrameIn, _auth: None = Depends(require_write_auth)) -> d
         result = domain_registry.process(frame)
     except KeyError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    existing_keys = store.active_dedupe_keys([e.get("dedupe_key", "") for e in result["events"]])
     alerts = store.upsert_events(frame.camera_id, frame.timestamp, result["events"], domain=frame.domain)
+    new_alerts = [a for a in alerts if a.get("dedupe_key") not in existing_keys]
+    if new_alerts:
+        alert_notifier.notify(new_alerts)
     frame_snapshot = {
         "camera_id": frame.camera_id, "timestamp": frame.timestamp, "domain": frame.domain,
         "site_id": frame.site_id,
@@ -451,6 +576,68 @@ def ingest_frame(frame: FrameIn, _auth: None = Depends(require_write_auth)) -> d
     if alerts:
         store.audit("edge", "frame.alerts", "frame", frame.camera_id,
                     {"domain": frame.domain, "alerts": [a["id"] for a in alerts]})
+    return result
+
+
+@app.post("/api/cameras/start")
+async def start_camera(body: CameraStartPayload, _perm: dict[str, Any] = Depends(require_write_auth)) -> dict[str, Any]:
+    """启动一路摄像头推理任务（RTSP / 文件 / 本地摄像头），缺模型时返回明确错误。"""
+    try:
+        ok = await camera_manager.start_camera(
+            body.camera_id, body.source_type, body.source_uri,
+            environment=body.environment, sample_every=body.sample_every,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    if not ok:
+        raise HTTPException(status_code=503, detail="摄像头连接失败或该 camera_id 已在运行")
+    return {"camera": next((c for c in camera_manager.list_cameras() if c["camera_id"] == body.camera_id), None)}
+
+
+@app.post("/api/cameras/{camera_id}/stop")
+async def stop_camera(camera_id: str, _perm: dict[str, Any] = Depends(require_write_auth)) -> dict[str, Any]:
+    stopped = await camera_manager.stop_camera(camera_id)
+    return {"camera_id": camera_id, "stopped": stopped}
+
+
+@app.get("/api/cameras")
+def list_cameras() -> dict[str, Any]:
+    return {"items": camera_manager.list_cameras(), "count": len(camera_manager.list_cameras())}
+
+
+@app.get("/api/cameras/{camera_id}/snapshot")
+def camera_snapshot(camera_id: str) -> Response:
+    frame = camera_manager.get_latest_frame(camera_id)
+    if not frame:
+        raise HTTPException(status_code=404, detail="摄像头无可用画面")
+    return Response(content=frame, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/cameras/{camera_id}/stream")
+async def camera_stream(camera_id: str) -> StreamingResponse:
+    if camera_manager.get_latest_frame(camera_id) is None:
+        raise HTTPException(status_code=404, detail="摄像头无可用画面")
+
+    async def mjpeg():
+        boundary = b"--frame\r\n"
+        while True:
+            frame = camera_manager.get_latest_frame(camera_id)
+            if frame:
+                yield boundary + b"Content-Type: image/jpeg\r\nContent-Length: " + str(len(frame)).encode() + b"\r\n\r\n" + frame + b"\r\n"
+            else:
+                break
+            await asyncio.sleep(0.1)
+
+    return StreamingResponse(mjpeg(), media_type="multipart/x-mixed-replace; boundary=frame")
+
+
+@app.get("/api/cameras/{camera_id}/result")
+def camera_result(camera_id: str) -> dict[str, Any]:
+    result = camera_manager.get_latest_result(camera_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="摄像头尚无检测结果")
     return result
 
 
@@ -877,12 +1064,19 @@ def service_metrics() -> dict[str, Any]:
         "sensor_channels": len(store.list_sensors()),
         "audit_records": store.conn.execute("SELECT COUNT(*) AS n FROM audit_log").fetchone()["n"],
         "domains": len(domain_registry.packs),
+        "schema_version": store.schema_version(),
         "assets": store.asset_stats(),
         "evaluation": store.evaluation_summary(),
         "postgres": pg_mirror.status(),
         "object_store": object_store.status(),
         "auth": auth.status(),
         "observability": {"prometheus": "/metrics", "otel": obs.otel},
+        "runtime": {
+            "production": CORE_SETTINGS.production,
+            "cors_origins": CORS_ORIGINS,
+            "evidence_min_interval_s": EVIDENCE_MIN_INTERVAL_S,
+            "warnings": CORE_SETTINGS.security_warnings(open_auth_active=auth.status().get("mode") == "open"),
+        },
         "agent": svc.metrics(),
     }
     obs.set_gauges(
@@ -900,6 +1094,20 @@ def service_metrics() -> dict[str, Any]:
 @app.get("/api/evaluation/summary")
 def evaluation_summary() -> dict[str, Any]:
     return store.evaluation_summary()
+
+
+@app.post("/api/evaluation/detections")
+def evaluate_detections(body: DetectionEvalPayload) -> dict[str, Any]:
+    """按图像批次评估检测模型：mAP@50/75/50-95 与混淆矩阵（基于 supervision.metrics）。"""
+    from pitsentinel.metrics import evaluate_detection_batch
+
+    try:
+        return evaluate_detection_batch(
+            body.predictions, body.targets, classes=body.classes,
+            conf_threshold=body.conf_threshold, iou_threshold=body.iou_threshold,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.get("/api/evaluation/cases")

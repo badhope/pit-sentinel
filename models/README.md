@@ -18,3 +18,10 @@
 - 类别：`bucket` / `arm` / `boom` / `truck` / `unknown`。`bucket/arm/boom` 在 `ExcavatorRFDetector` 中聚合成一个 `machinery` 框，`truck` 映射为 `truck`。
 - 局限：模型只在静态图上验证了挖掘机部件聚合；多台挖掘机同框时需按重叠/轨迹进一步拆分簇，且未验证夜间/雨雾工况。
 - 文件 106 MB，不随代码包分发，运行 `bash models/download_excavator_model.sh` 下载。
+
+## 多类 PPE 模型（可选，不随仓库分发）
+
+- 后端 `pitsentinel.detector.YoloV8ONNXDetector` 支持 YOLOv5/v8 导出的 ONNX（`(1, 4+nc, N)`、`(1, N, 4+nc)` 或含 objectness 的 `(1, N, 5+nc)`），不依赖 `ultralytics`/`torch`。
+- 预置 `PPE_CLASSES` 10 类顺序：`Hardhat, Mask, NO-Hardhat, NO-Mask, NO-Safety Vest, Person, Safety Cone, Safety Vest, Machinery, Vehicle`，对应 `PPE_SCHEMA_MAP`。
+- 将导出的 ONNX 放到本目录并设置 `PITSENTINEL_PPE_MODEL`；后端摄像头管线会自动启用 PPE 归属 + 轨迹平滑（`EdgePipeline(enable_ppe_assignment=True)`）。注意：`Construction-PPE-Detection` 的 `ppe.pt` 由 Ultralytics YOLOv8 训练，存在 AGPL 风险；建议用 Apache-2.0 的 RF-DETR 训练同类别后导出 ONNX，再接入本检测器。
+- 模型训练/导出可用参考项目 `rf-detr`（Apache-2.0）的 `rfdetr` CLI；训练依赖 PyTorch/GPU，不列入运行时 `requirements.txt`。

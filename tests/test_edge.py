@@ -30,6 +30,24 @@ class CalibrationAndTrackerTests(unittest.TestCase):
         self.assertAlmostEqual(px, 320.0, places=2)
         self.assertAlmostEqual(py, 360.0, places=2)
 
+    def test_tracker_smooths_jitter_and_can_be_disabled(self):
+        raw1 = [{"label": "person", "confidence": 0.9, "bbox": [10, 10, 50, 100]}]
+        raw2 = [{"label": "person", "confidence": 0.9, "bbox": [20, 10, 60, 100]}]
+        raw3 = [{"label": "person", "confidence": 0.9, "bbox": [24, 10, 64, 100]}]
+        smooth = ByteTrackTracker(smooth_boxes=True, smooth_length=5)
+        a = smooth.update(raw1)
+        smooth.update(raw2)  # ByteTrack 在本帧确认轨迹，平滑从下一帧开始累计历史
+        c = smooth.update(raw3)
+        self.assertEqual(c[0]["track_id"], a[0]["track_id"])
+        # 第三帧进入滑窗平均：bbox 应位于 20 与 24 之间，而不是原始 24..64
+        self.assertGreater(c[0]["bbox"][0], 20.0)
+        self.assertLess(c[0]["bbox"][0], 24.0)
+        raw = ByteTrackTracker(smooth_boxes=False)
+        raw.update(raw1)
+        raw.update(raw2)
+        c2 = raw.update(raw3)
+        self.assertEqual(c2[0]["bbox"], [24.0, 10.0, 64.0, 100.0])
+
     def test_tracker_keeps_id_across_frames(self):
         t = ByteTrackTracker()
         a = t.update([{"label": "person", "confidence": 0.9, "bbox": [10, 10, 50, 100]}])

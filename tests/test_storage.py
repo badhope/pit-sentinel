@@ -46,5 +46,17 @@ class StorageHardeningTests(unittest.TestCase):
         self.assertEqual(latest["ts"], 11.0)
 
 
+
+    def test_schema_migration_ledger(self):
+        import os
+        import tempfile
+        from pitsentinel.store import AlertStore
+        with tempfile.TemporaryDirectory() as d:
+            st = AlertStore(os.path.join(d, "m.db"))
+            self.assertEqual(st.schema_version(), "0003_v19_parity")
+            rows = st.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()
+            self.assertGreaterEqual(len(rows), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

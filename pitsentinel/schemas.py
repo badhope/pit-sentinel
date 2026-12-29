@@ -9,6 +9,8 @@ Label = Literal[
     "person", "worker", "excavator", "machinery", "truck", "vehicle",
     "no_helmet", "no_vest", "guardrail_missing", "cover_missing", "edge_open",
     "fire", "smoke", "crane", "hoist", "person_under_load",
+    # 多类 PPE 模型原始/扩展标签（EdgePipeline enable_ppe_assignment=True 时做归属与平滑）
+    "hardhat", "safety_vest", "cone", "mask", "no_mask",
 ]
 # 监测项目按工程场景包（configs/domains/*.json）扩展，这里保留字符串校验而不是写死枚举。
 SensorKind = str

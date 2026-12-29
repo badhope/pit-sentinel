@@ -1,0 +1,115 @@
+"""危险区域电子围栏（基于 supervision.PolygonZone，结合 Frigate ZoneConfig 的滞回/滞留思路）。
+
+配置项（每区域）：
+  name: 区域名
+  polygon: [[x,y], ...] 像素多边形（至少 3 点）
+  labels: 目标类别，默认 ["person"]
+  minimum_crossing_threshold: 进出判定连续帧去抖，默认 2
+  max_absent_frames: 离开多少帧后清理轨迹状态，默认 15
+  loitering_seconds: 滞留告警秒数（>0 时输出 loitering_track_ids），默认 0
+"""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+import supervision as sv
+
+
+def _tracker_int(value: Any, fallback: int) -> int:
+    """把外部字符串轨迹号（如 P-001）转为 supervision 需要的非负整数。"""
+    if isinstance(value, (int, np.integer)):
+        return int(value) if int(value) >= 0 else -1
+    text = str(value or "")
+    digits = "".join(ch for ch in text if ch.isdigit())
+    if digits:
+        return int(digits)
+    return fallback
+
+
+@dataclass
+class _ZoneState:
+    name: str
+    polygon: list[list[float]]
+    labels: tuple[str, ...]
+    loitering_seconds: float
+    zone: sv.PolygonZone
+    inside_since: dict[int, float]
+
+
+class ZoneMonitor:
+    def __init__(self, zones: list[dict[str, Any]] | None = None) -> None:
+        self._zones: list[_ZoneState] = []
+        for raw in zones or []:
+            name = str(raw.get("name") or "").strip() or f"zone-{len(self._zones) + 1}"
+            polygon = [[float(p[0]), float(p[1])] for p in raw.get("polygon", [])]
+            if len(polygon) < 3:
+                raise ValueError(f"区域 {name!r} 的 polygon 至少需要 3 个点")
+            labels = tuple(str(x) for x in (raw.get("labels") or ["person"]))
+            zone = sv.PolygonZone(
+                polygon=np.asarray(polygon, dtype=float),
+                triggering_anchors=(sv.Position.BOTTOM_CENTER,),
+                minimum_crossing_threshold=max(1, int(raw.get("minimum_crossing_threshold", 2))),
+                max_absent_frames=max(1, int(raw.get("max_absent_frames", 15))),
+            )
+            self._zones.append(_ZoneState(
+                name=name, polygon=polygon, labels=labels,
+                loitering_seconds=max(0.0, float(raw.get("loitering_seconds", 0.0))),
+                zone=zone, inside_since={},
+            ))
+
+    def update(self, detections: list[dict[str, Any]], timestamp: float | None = None) -> dict[str, dict[str, Any]]:
+        now = time.time() if timestamp is None else float(timestamp)
+        out: dict[str, dict[str, Any]] = {}
+        for state in self._zones:
+            rows = [
+                d for d in detections
+                if str(d.get("label") or "") in state.labels and len(d.get("bbox") or []) >= 4
+            ]
+            if rows:
+                xyxy = np.asarray([d["bbox"][:4] for d in rows], dtype=float)
+                label_to_id = {label: i for i, label in enumerate(state.labels)}
+                class_ids = np.asarray([label_to_id[str(d.get("label"))] for d in rows], dtype=int)
+                tracker_ids = np.asarray(
+                    [_tracker_int(d.get("track_id"), -1) for d in rows], dtype=int
+                )
+                dets = sv.Detections(xyxy=xyxy, class_id=class_ids, tracker_id=tracker_ids)
+            else:
+                dets = sv.Detections(
+                    xyxy=np.empty((0, 4), dtype=float),
+                    class_id=np.empty((0,), dtype=int),
+                    tracker_id=np.empty((0,), dtype=int),
+                )
+            inside_mask = state.zone.trigger(dets)
+            inside_tracks: list[int] = []
+            if len(dets) > 0:
+                for i in np.flatnonzero(inside_mask):
+                    tid = int(dets.tracker_id[i])
+                    if tid >= 0 and tid not in inside_tracks:
+                        inside_tracks.append(tid)
+            active = set(inside_tracks)
+            state.inside_since = {tid: ts for tid, ts in state.inside_since.items() if tid in active}
+            for tid in inside_tracks:
+                state.inside_since.setdefault(tid, now)
+            loitering = [
+                tid for tid, ts in state.inside_since.items()
+                if state.loitering_seconds > 0 and now - ts >= state.loitering_seconds
+            ] if state.loitering_seconds > 0 else []
+            out[state.name] = {
+                "polygon": state.polygon,
+                "labels": list(state.labels),
+                "current_count": int(state.zone.current_count),
+                "in_count": int(state.zone.in_count),
+                "out_count": int(state.zone.out_count),
+                "inside_track_ids": inside_tracks,
+                "loitering_track_ids": sorted(loitering),
+                "loitering_seconds": state.loitering_seconds,
+            }
+        return out
+
+    def reset(self) -> None:
+        for state in self._zones:
+            state.zone.reset()
+            state.inside_since.clear()

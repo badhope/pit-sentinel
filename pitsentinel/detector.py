@@ -165,6 +165,134 @@ class YoloXDetector:
         return candidates[np.array(keep).reshape(-1)]
 
 
+# 施工 PPE 10 类（与 Construction-PPE-Detection ppe.yaml / CLASS_COLORS 顺序一致）
+PPE_CLASSES = (
+    "Hardhat", "Mask", "NO-Hardhat", "NO-Mask", "NO-Safety Vest",
+    "Person", "Safety Cone", "Safety Vest", "Machinery", "Vehicle",
+)
+PPE_SCHEMA_MAP = {
+    "Hardhat": "hardhat", "NO-Hardhat": "no_helmet",
+    "Safety Vest": "safety_vest", "NO-Safety Vest": "no_vest",
+    "Person": "person", "Machinery": "machinery", "Vehicle": "truck",
+    "Safety Cone": "cone", "Mask": "mask", "NO-Mask": "no_mask",
+}
+
+
+class YoloV8ONNXDetector:
+    """通用 YOLOv5/v8 ONNX 检测器（不依赖 ultralytics/torch，可接导出的 PPE 多类模型）。
+
+    支持输出 (1, 4+nc, N) / (1, N, 4+nc)（YOLOv8）或 (1, N, 5+nc)（YOLOv5，含 objectness）。
+    通过 class_names 与 schema_map 映射到本项目风险引擎标签；model_path 与 session 二选一（session 用于测试/复用）。
+    """
+
+    def __init__(
+        self,
+        model_path: str | Path | None = None,
+        class_names: tuple[str, ...] | list[str] = PPE_CLASSES,
+        schema_map: dict[str, str] | None = None,
+        conf_threshold: float = 0.35,
+        nms_threshold: float = 0.45,
+        input_size: tuple[int, int] = (640, 640),
+        session: Any = None,
+        input_name: str | None = None,
+    ) -> None:
+        if session is None:
+            if model_path is None:
+                raise ValueError("model_path 与 session 至少提供一个")
+            path = Path(model_path)
+            if not path.exists():
+                raise FileNotFoundError(f"YOLO ONNX model not found: {path}")
+            import onnxruntime as ort
+            session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+        self.session = session
+        self.input_name = input_name or self.session.get_inputs()[0].name
+        self.class_names = [str(c) for c in class_names]
+        self.schema_map = dict(schema_map if schema_map is not None else PPE_SCHEMA_MAP)
+        self.conf_threshold = float(conf_threshold)
+        self.nms_threshold = float(nms_threshold)
+        self.input_size = input_size
+
+    def _preprocess(self, image_bgr: np.ndarray) -> tuple[np.ndarray, float, float, float]:
+        h, w = self.input_size
+        src_h, src_w = image_bgr.shape[:2]
+        scale = min(h / max(1, src_h), w / max(1, src_w))
+        new_w, new_h = max(1, int(round(src_w * scale))), max(1, int(round(src_h * scale)))
+        resized = cv2.resize(image_bgr, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+        canvas = np.full((h, w, 3), 114, dtype=np.uint8)
+        pad_x = (w - new_w) // 2
+        pad_y = (h - new_h) // 2
+        canvas[pad_y:pad_y + new_h, pad_x:pad_x + new_w] = resized
+        rgb = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+        blob = np.transpose(rgb, (2, 0, 1))[None, ...].astype(np.float32)
+        return blob, scale, float(pad_x), float(pad_y)
+
+    def _decode(
+        self, outputs: np.ndarray, scale: float, pad_x: float, pad_y: float,
+        src_w: int, src_h: int,
+    ) -> list[Detection]:
+        arr = np.asarray(outputs, dtype=np.float32)
+        if arr.ndim == 3:
+            arr = arr[0]
+        if arr.ndim != 2:
+            raise ValueError(f"不支持的 YOLO ONNX 输出形状：{np.asarray(outputs).shape}")
+        nc = len(self.class_names)
+        # 统一成 (N, cols)
+        if arr.shape[1] not in {4 + nc, 5 + nc} and arr.shape[0] in {4 + nc, 5 + nc}:
+            arr = arr.T
+        cols = arr.shape[1]
+        if cols == 4 + nc:
+            xywh, class_scores = arr[:, :4], arr[:, 4:]
+        elif cols == 5 + nc:
+            xywh, class_scores = arr[:, :4], arr[:, 5:] * arr[:, 4:5]
+        else:
+            raise ValueError(f"YOLO 输出列数 {cols} 与类别数 {nc} 不匹配")
+        if len(arr) == 0:
+            return []
+        cls_ids = np.argmax(class_scores, axis=1)
+        scores = class_scores[np.arange(len(arr)), cls_ids]
+        keep_mask = scores >= self.conf_threshold
+        if not np.any(keep_mask):
+            return []
+        xywh = xywh[keep_mask]
+        scores = scores[keep_mask]
+        cls_ids = cls_ids[keep_mask]
+        # letterbox 内的 cx,cy,w,h -> 原图 xyxy
+        boxes_xywh = []
+        for (cx, cy, bw, bh), score in zip(xywh, scores):
+            x1 = (cx - bw / 2.0 - pad_x) / scale
+            y1 = (cy - bh / 2.0 - pad_y) / scale
+            w = bw / scale
+            h = bh / scale
+            boxes_xywh.append([float(x1), float(y1), float(w), float(h)])
+        keep = cv2.dnn.NMSBoxes(boxes_xywh, scores.astype(float).tolist(), self.conf_threshold, self.nms_threshold)
+        indices = np.array(keep).reshape(-1) if len(keep) else np.array([], dtype=int)
+        results: list[Detection] = []
+        for i in indices:
+            x, y, w, h = boxes_xywh[int(i)]
+            x1, y1 = max(0.0, x), max(0.0, y)
+            x2, y2 = min(float(src_w), x + w), min(float(src_h), y + h)
+            if x2 <= x1 or y2 <= y1:
+                continue
+            raw_name = self.class_names[int(cls_ids[int(i)])]
+            label = self.schema_map.get(raw_name, raw_name)
+            results.append(Detection(label=label, raw_class=raw_name, confidence=float(scores[int(i)]),
+                                     bbox=(x1, y1, x2, y2)))
+        results.sort(key=lambda d: d.confidence, reverse=True)
+        return results
+
+    def infer(self, image_bgr: np.ndarray) -> list[Detection]:
+        src_h, src_w = image_bgr.shape[:2]
+        blob, scale, pad_x, pad_y = self._preprocess(image_bgr)
+        outputs = self.session.run(None, {self.input_name: blob})
+        return self._decode(outputs[0], scale, pad_x, pad_y, src_w, src_h)
+
+
+def build_ppe_detector(model_path: str | Path, conf_threshold: float = 0.35) -> YoloV8ONNXDetector:
+    """加载导出的施工 PPE 多类 ONNX 模型（Hardhat/Safety Vest/Person ...）。"""
+    return YoloV8ONNXDetector(model_path, class_names=PPE_CLASSES, schema_map=PPE_SCHEMA_MAP,
+                              conf_threshold=conf_threshold)
+
+
 def read_image(path: str | Path) -> np.ndarray:
     img = cv2.imread(str(path))
     if img is None:

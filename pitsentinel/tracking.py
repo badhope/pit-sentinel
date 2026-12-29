@@ -42,6 +42,8 @@ class ByteTrackTracker:
         minimum_iou_threshold: float = 0.1,
         high_conf_det_threshold: float = 0.35,
         max_provisional_age: int = 15,
+        smooth_boxes: bool = True,
+        smooth_length: int = 5,
     ) -> None:
         self._kwargs = dict(
             lost_track_buffer=lost_track_buffer,
@@ -52,8 +54,11 @@ class ByteTrackTracker:
             high_conf_det_threshold=high_conf_det_threshold,
         )
         self.max_provisional_age = max_provisional_age
+        self.smooth_boxes = smooth_boxes
+        self.smooth_length = max(1, int(smooth_length))
         self.frame_index = 0
         self._trackers: dict[str, _ByteTrack] = {}
+        self._smoothers: dict[str, sv.DetectionsSmoother] = {}
         self._internal_to_external: dict[tuple[str, int], str] = {}
         self._provisional: list[dict[str, Any]] = []
         self._next: dict[str, int] = {}
@@ -70,6 +75,13 @@ class ByteTrackTracker:
             tracker = _ByteTrack(**self._kwargs)
             self._trackers[label] = tracker
         return tracker
+
+    def _smoother(self, label: str) -> sv.DetectionsSmoother:
+        smoother = self._smoothers.get(label)
+        if smoother is None:
+            smoother = sv.DetectionsSmoother(length=self.smooth_length)
+            self._smoothers[label] = smoother
+        return smoother
 
     def _take_provisional(self, label: str, bbox: np.ndarray) -> str | None:
         best: dict[str, Any] | None = None
@@ -118,6 +130,9 @@ class ByteTrackTracker:
                 data={"orig_index": np.asarray(indices, dtype=np.int64)},
             )
             tracked = self._tracker(label).update(sv_det)
+            if self.smooth_boxes and len(tracked) > 0:
+                # supervision DetectionsSmoother：按 tracker_id 对框/置信度做滑动平均，抑制抖动。
+                tracked = self._smoother(label).update_with_detections(tracked)
             orig_indices = tracked.data["orig_index"].tolist() if tracked.data else indices
             tracker_ids = (
                 tracked.tracker_id.tolist() if tracked.tracker_id is not None else [-1] * len(orig_indices)
@@ -136,12 +151,14 @@ class ByteTrackTracker:
                         self._internal_to_external[key] = ext
                 else:
                     ext = self._take_provisional(label, bbox) or self._new_provisional(label, bbox)
-                if 0 <= orig_idx < len(detections):
-                    out = dict(detections[orig_idx])
-                else:
-                    out = dict(detections[indices[local_idx]])
+                target_idx = orig_idx if 0 <= orig_idx < len(detections) else indices[local_idx]
+                out = dict(detections[target_idx])
+                if local_j < len(tracked.xyxy):
+                    out["bbox"] = [float(v) for v in tracked.xyxy[local_j]]
+                if tracked.confidence is not None and local_j < len(tracked.confidence):
+                    out["confidence"] = float(tracked.confidence[local_j])
                 out["track_id"] = ext
-                results[orig_idx if 0 <= orig_idx < len(detections) else indices[local_idx]] = out
+                results[target_idx] = out
 
         return [r for r in results if r is not None]
 

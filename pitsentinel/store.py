@@ -128,7 +128,26 @@ class AlertStore:
             );
             """
         )
+        # 轻量迁移台账：记录已应用的 schema 版本，避免升级时无从追踪手工 ALTER。
+        self.conn.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at REAL NOT NULL, description TEXT NOT NULL DEFAULT '')"
+        )
+        migrations = [
+            ("0001_initial", "alerts/sensors/audit/config/evidence/assets/evaluation schema"),
+            ("0002_v18_hardening", "WAL/索引/证据节流与 PPE 扩展字段"),
+            ("0003_v19_parity", "迁移台账与多摄像头/检测评估配套"),
+        ]
+        now_mig = time.time()
+        for version, description in migrations:
+            self.conn.execute(
+                "INSERT OR IGNORE INTO schema_migrations(version, applied_at, description) VALUES (?,?,?)",
+                (version, now_mig, description),
+            )
         self.conn.commit()
+
+    def schema_version(self) -> str:
+        row = self.conn.execute("SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1").fetchone()
+        return str(row["version"]) if row else ""
 
     @staticmethod
     def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
@@ -196,6 +215,19 @@ class AlertStore:
         for alert in results:
             self._mirror("alert", alert)
         return results
+
+    def active_dedupe_keys(self, dedupe_keys: list[str]) -> set[str]:
+        """返回给定 dedupe_key 中当前仍活跃（未关闭）的集合，用于识别新建告警。"""
+        keys = [str(k) for k in dedupe_keys if k]
+        if not keys:
+            return set()
+        placeholders = ",".join("?" for _ in keys)
+        with self._lock:
+            rows = self.conn.execute(
+                f"SELECT DISTINCT dedupe_key FROM alerts WHERE status!='closed' AND dedupe_key IN ({placeholders})",
+                keys,
+            ).fetchall()
+            return {r["dedupe_key"] for r in rows}
 
     def list_alerts(self, status: str | None = None) -> list[dict[str, Any]]:
         with self._lock:
