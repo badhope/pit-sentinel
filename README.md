@@ -24,6 +24,10 @@
 |---|---|
 | ![监测数据](docs/screenshots/sensors-monitoring.png) | ![视频巡检](docs/screenshots/video-inspection.png) |
 
+| 3D 世界 · 第一人称步行/飞行 | 移动端 3D 世界与触控方向键 |
+|---|---|
+| ![3D 世界](docs/screenshots/twin-world.png) | ![移动端 3D 世界](docs/screenshots/twin-world-mobile.png) |
+
 ## 一键启动（完整程序）
 
 环境：Python 3.10+。
@@ -53,7 +57,7 @@ start.bat
 3. **告警闭环持久化**：确认告警 → 开始处置 → 确认销项，每一步调用 `POST /api/alerts/{id}/transition`；刷新页面或重启服务后状态仍从 SQLite 读回。
 4. **重置演示态势**：「恢复初始态势」调用 `POST /api/demo/reset`，后端清空并重新灌入 4 条初始告警。
 5. **SSE 实时联动**：前端连接 `GET /api/events`；边缘端上报、其他标签页触发场景、告警流转或重置后，页面无需刷新自动接收最新 dashboard。
-6. **三维现场本地化**：土壤/支护墙 PBR 贴图、日/夜背景、监控演示底图、Three.js、`GLTFLoader`、Grab3D CC0 glTF 挖掘机/渣土车模型与 3DAssets CC0 作业人员模型都放在 `web/assets/`、`web/vendor/`，不依赖外网 CDN；三维场景加入装配式围挡、塔吊、材料堆场、照明灯杆、2048 阴影与 RoomEnvironment PBR 环境反射，三维对象点选、视角预设、自动巡检和二维视图共用同一份后端状态。
+6. **三维现场本地化与沉浸 3D 世界**：土壤/支护墙 PBR 贴图、日/夜背景、监控演示底图、Three.js、`GLTFLoader`、Grab3D CC0 glTF 挖掘机/渣土车模型与 3DAssets CC0 作业人员模型都放在 `web/assets/`、`web/vendor/`，不依赖外网 CDN；三维场景加入装配式围挡、塔吊、材料堆场、照明灯杆、2048 阴影与 RoomEnvironment PBR 环境反射。点击「进入 3D 世界」进入全屏第一人称步行/飞行：WASD/方向键移动、Shift 加速、空格跳跃或上升、C/Q 下降、F 切换步行与飞行、鼠标锁定转向、左键拾取设备、移动端提供触控方向键；相机行走/跑动时塔吊回转、挖掘机臂摆动、渣土车行驶、扬尘、警戒圈与告警动画持续运行。画质档位支持极致/高/均衡/流畅与自动适配：检测到硬件 GPU 时默认拉满极致档，无独立显卡的测试环境自动落到流畅档，并可按帧率动态调整分辨率与降档；检测到的 WebGL 渲染器与当前档位在界面中可见、可手动切换。
 7. **可选边缘检测**：`pitsentinel/detector.py` 的 YOLOX（人员）+ RF-DETR（挖掘机部件/卡车）、四点透视标定、`trackers` ByteTrack 跟踪、`supervision` 标注、`httpx` 上报、`EdgePipeline` 和 `tools/run_edge_video.py`，用于真实视频/RTSP 接入。
 8. **写实监控演示底图与证据回放**：三路视频巡检使用本地 AI 生成演示监控底图并叠加检测框、回转半径、预警标签与 HUD（明确标注为演示素材）；证据回放复用对应摄像头底图、取景角标、检测框/半径示意、生命周期时间线与关联传感器近 6 小时曲线。
 9. **Agent 安全助手（Badseed 蓝本）**：页面右下角「安全助手」创建 AgentTask，读取现场/告警/传感器/知识库；SSE 推送任务快照、工具调用时间线与审批卡；唯一写工具 `create_alert_task` 任何模式都需人工审批；没有关闭告警、修改阈值、控制设备的工具；未配置模型或模型全部失败时自动降级本地规则模式；支持只读子智能体 `delegate_investigation` 并行调研。

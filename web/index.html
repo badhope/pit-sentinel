@@ -212,6 +212,48 @@ tr:last-child td{border-bottom:0}
 .twin-overlay.bottom{bottom:10px;font-family:"IBM Plex Mono",monospace;font-size:10px;color:rgba(240,248,245,.82);text-shadow:0 1px 4px rgba(0,0,0,.5)}
 .twin-fallback{position:absolute;inset:0;z-index:1;display:grid;place-items:center;text-align:center;padding:22px;color:#dce9e5;font-size:12px;line-height:1.7;background:linear-gradient(160deg,#172b30,#0d1a1e 65%)}
 .twin-stage.loaded .twin-fallback{display:none}
+.twin-quality-bar{position:absolute;right:12px;top:44px;z-index:4;display:flex;align-items:center;gap:5px;pointer-events:auto;font-size:10px;color:#e6f1ee;background:rgba(9,22,26,.58);backdrop-filter:blur(8px);padding:4px 7px;border-radius:999px;border:1px solid rgba(255,255,255,.16)}
+.twin-quality-bar select{border:0;background:rgba(255,255,255,.12);color:#f2fbf8;border-radius:999px;padding:3px 6px;font-size:10px;outline:none;max-width:126px}
+.twin-quality-bar select option{color:#172126;background:#fff}
+#twinQualityInfo{opacity:.78;white-space:nowrap;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.twin-world-hud{position:absolute;inset:0;z-index:6;display:none;pointer-events:none;color:#eef8f5;font-family:"IBM Plex Sans SC","Noto Sans SC",sans-serif}
+#view-twin.twin-immersive{position:fixed;inset:0;z-index:320;padding:0!important;margin:0!important;max-width:none!important;background:#071217;overflow:hidden}
+#view-twin.twin-immersive .view-head,#view-twin.twin-immersive .twin-side,#view-twin.twin-immersive .twin-controls,#view-twin.twin-immersive .twin-presets,#view-twin.twin-immersive .twin-stage-panel>.panel-head{display:none!important}
+#view-twin.twin-immersive .twin-layout{display:block;height:100vh;margin:0;max-width:none}
+#view-twin.twin-immersive .twin-stage-panel{height:100vh;border:0;border-radius:0;background:#071217}
+#view-twin.twin-immersive .twin-stage{height:100vh;min-height:100vh;aspect-ratio:auto;margin:0;border:0;border-radius:0}
+#view-twin.twin-immersive .twin-overlay,#view-twin.twin-immersive .twin-fallback{display:none!important}
+#view-twin.twin-immersive .twin-world-hud{display:block}
+#view-twin.twin-immersive .twin-quality-bar{top:54px;right:16px}
+body.twin-world-open{overflow:hidden}
+.tw-top{position:absolute;left:0;right:0;top:0;padding:13px 16px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;background:linear-gradient(180deg,rgba(4,12,16,.78),rgba(4,12,16,0))}
+.tw-top b{font:700 12px "IBM Plex Mono",monospace;letter-spacing:.14em;color:#ffb15c}
+.tw-top span{font-size:11px;color:#bfd5d0;margin-left:8px}
+.tw-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;pointer-events:auto}
+.tw-actions button{border:1px solid rgba(255,255,255,.22);background:rgba(10,26,31,.62);color:#eef8f5;border-radius:999px;padding:5px 10px;font-size:10px;font-weight:600;cursor:pointer;backdrop-filter:blur(6px)}
+.tw-actions button:hover{background:rgba(240,120,40,.85);border-color:transparent}
+.tw-crosshair{position:absolute;left:50%;top:50%;width:20px;height:20px;border:1px solid rgba(255,255,255,.82);border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.tw-crosshair:after{content:"";position:absolute;left:50%;top:50%;width:3px;height:3px;border-radius:50%;background:#ffd166;transform:translate(-50%,-50%)}
+.tw-status{position:absolute;left:16px;bottom:22px;display:flex;gap:10px;flex-wrap:wrap;font:10px "IBM Plex Mono",monospace;color:#d7e8e4;background:rgba(6,18,23,.62);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:6px 10px;backdrop-filter:blur(6px)}
+.tw-hint{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);max-width:46vw;text-align:center;font-size:10px;line-height:1.6;color:rgba(235,248,244,.78);background:rgba(6,18,23,.55);border-radius:10px;padding:5px 10px;backdrop-filter:blur(6px)}
+.tw-pick{position:absolute;left:16px;bottom:64px;width:min(330px,calc(100vw - 32px));max-height:44vh;overflow:auto;pointer-events:auto;background:rgba(9,25,30,.86);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:10px 12px;backdrop-filter:blur(10px);font-size:11px;line-height:1.6}
+.tw-pick[hidden]{display:none}
+.tw-pick .pick-name{color:#fff;margin-bottom:5px}
+.tw-pick .pick-row{border-top:1px dashed rgba(255,255,255,.16);padding:4px 0}
+.tw-pick .pick-row span{color:#a8c1bc}
+.tw-pick .pick-row b{color:#f1fbf8}
+.tw-pick .pick-tip{background:rgba(255,255,255,.08);color:#d2e5e1}
+.tw-pad{position:absolute;right:16px;bottom:64px;display:none;grid-template-columns:repeat(3,38px);grid-template-rows:repeat(3,38px);gap:5px;pointer-events:auto;opacity:.86}
+.tw-pad button{border:1px solid rgba(255,255,255,.24);background:rgba(8,22,27,.66);color:#f2fbf8;border-radius:11px;font-size:13px;font-weight:700;touch-action:none}
+.tw-pad button[data-world-key="KeyW"]{grid-column:2;grid-row:1}
+.tw-pad button[data-world-key="KeyA"]{grid-column:1;grid-row:2}
+.tw-pad button[data-world-key="KeyS"]{grid-column:2;grid-row:2}
+.tw-pad button[data-world-key="KeyD"]{grid-column:3;grid-row:2}
+.tw-pad button[data-world-key="Space"]{grid-column:2;grid-row:3}
+.tw-pad button[data-world-toggle="fly"]{grid-column:3;grid-row:3;color:#ffcf99}
+.tw-pad button.pressing{background:rgba(232,89,12,.88);border-color:rgba(255,255,255,.5)}
+@media (pointer:coarse){.tw-pad{display:grid}.tw-hint{left:auto;right:16px;bottom:196px;transform:none;max-width:200px;text-align:right}}
+@media (max-width:760px){.tw-top{flex-direction:column}.tw-actions{justify-content:flex-start}.tw-hint{display:none}.tw-status{left:10px;bottom:12px;font-size:9px}.tw-pick{left:10px;bottom:54px;width:calc(100vw - 20px);max-height:32vh}.tw-pad{right:10px;bottom:54px}#view-twin.twin-immersive .twin-quality-bar{top:86px;right:10px}}
 .twin-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px 15px}
 .twin-presets{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:0 16px 14px;border-top:1px dashed var(--line);padding-top:12px}
 .twin-preset{border:1px solid #d7e2df;background:#f7fbfa;color:#315f59;border-radius:999px;padding:6px 11px;font-size:11px;font-weight:600;transition:.18s}
@@ -788,9 +830,10 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
           <div>
             <div class="eyebrow"><span class="eyebrow-extra">DIGITAL TWIN / </span>三维现场 · 高清贴图与物理效果</div>
             <h1>三维数字孪生现场</h1>
-            <p>把深基坑、支护墙、挖掘机、渣土车和作业人员放进同一个三维场景；用高清贴图、光照、扬尘和机械运动还原现场，点击场景里的设备还能查看对象详情与处置建议。</p>
+            <p>把深基坑、支护墙、挖掘机、渣土车和作业人员放进同一个三维场景；点击「进入 3D 世界」可全屏第一人称步行或飞行，边走边看塔吊、机械、扬尘与告警动画持续运行，左键点击设备查看详情与处置建议。</p>
           </div>
           <div class="head-actions">
+            <button class="btn primary" id="twinWorldBtn" type="button">⤢ 进入 3D 世界</button>
             <button class="btn dark" id="twinTourBtn" aria-pressed="false">▶ 自动巡检</button>
             <button class="btn ghost" id="twinResetViewBtn">重置视角</button>
             <button class="btn dark" id="twinOrbitBtn" aria-pressed="false">▶ 自动环绕</button>
@@ -813,6 +856,39 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
                 <span>拖拽旋转 · 滚轮/双指缩放 · 点击设备查看详情</span>
                 <span id="twinPerf">WebGL</span>
               </div>
+              <div class="twin-quality-bar">
+                <span>画质</span>
+                <select id="twinQualitySelect" aria-label="三维画质档位">
+                  <option value="auto" selected>自动适配</option>
+                  <option value="ultra">极致 · 显卡优先</option>
+                  <option value="high">高</option>
+                  <option value="balanced">均衡</option>
+                  <option value="low">流畅</option>
+                </select>
+                <span id="twinQualityInfo">检测 GPU…</span>
+              </div>
+              <div class="twin-world-hud" id="twinWorldHud" aria-hidden="true">
+                <div class="tw-top">
+                  <div><b>3D WORLD</b><span id="twinWorldMode">步行模式</span></div>
+                  <div class="tw-actions">
+                    <button type="button" id="twinWorldModeBtn">切换飞行 · F</button>
+                    <button type="button" id="twinWorldResetBtn">回到入口</button>
+                    <button type="button" id="twinWorldExitBtn">退出 3D 世界 · Esc</button>
+                  </div>
+                </div>
+                <div class="tw-crosshair" aria-hidden="true"></div>
+                <div class="tw-status"><span id="twinWorldCoord">X 3.5 · Y 1.8 · Z 10.5</span><span id="twinWorldQuality">画质检测中</span><span id="twinWorldFps">-- FPS</span></div>
+                <div class="tw-hint" id="twinWorldHint">WASD 移动 · Shift 加速 · 空格跳跃 · 鼠标转向 · 左键交互 · F 切换步行/飞行 · Esc 退出</div>
+                <div class="tw-pick" id="twinWorldPick" hidden></div>
+                <div class="tw-pad" aria-label="移动控制">
+                  <button type="button" data-world-key="KeyW" aria-label="前进">▲</button>
+                  <button type="button" data-world-key="KeyA" aria-label="左移">◀</button>
+                  <button type="button" data-world-key="KeyS" aria-label="后退">▼</button>
+                  <button type="button" data-world-key="KeyD" aria-label="右移">▶</button>
+                  <button type="button" data-world-key="Space" aria-label="跳跃或上升">跳</button>
+                  <button type="button" data-world-toggle="fly" aria-label="切换飞行">飞</button>
+                </div>
+              </div>
               <div class="twin-fallback" id="twinFallback">正在加载三维场景与高清贴图…</div>
             </div>
             <div class="twin-controls">
@@ -821,7 +897,7 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
               <button class="trigger" data-scenario="intrusion">人员进入半径</button>
               <button class="trigger" data-scenario="ramp">坡道异常</button>
               <button class="trigger" data-scenario="sensor">监测异常</button>
-              <span class="twin-note">物理效果：机械臂液压摆动 · 渣土车行驶与坡道倾斜 · 扬尘粒子下落 · 警戒圈脉冲 · 相机惯性</span>
+              <span class="twin-note">3D 世界：WASD 步行 / F 飞行 / 鼠标锁定转向 / 左键交互 · 机械臂摆动 · 渣土车坡道行驶 · 扬尘 · 警戒圈脉冲持续运行</span>
             </div>
             <div class="twin-presets" role="group" aria-label="三维视角预设">
               <span class="trigger-label">视角</span>
@@ -1025,7 +1101,7 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
           <div><div class="eyebrow">PROTOTYPE NOTES / TASK 06</div><h1>原型说明</h1><p>这不是单纯的大屏：它对应赛题 06 的四个核心动作——看见机械与人员、算清风险半径与坡道状态、把监测异常和现场违章关联、把预警真正推到责任人。</p></div>
           <div class="head-actions"><button class="btn ghost" data-view-btn="overview">返回总览</button></div>
         </div>
-        <div class="note-box"><b>建议演示路径：</b>① 态势总览点“自动演示”或四个场景触发按钮；② 看主视频检测框、风险指数与处置建议变化；③ 进入“三维现场”点“自动巡检”，看四个场景联动、视角切换和对象详情；也可以直接点击场景里的挖掘机、渣土车、作业人员或测点；④ 进入“告警闭环”依次确认 → 开始处置 → 确认销项；⑤ 到“监测数据”模拟一次监测异常，观察监测异常与视频违章的融合升级。</div>
+        <div class="note-box"><b>建议演示路径：</b>① 态势总览点“自动演示”或四个场景触发按钮；② 看主视频检测框、风险指数与处置建议变化；③ 进入“三维现场”点“自动巡检”，看四个场景联动、视角切换和对象详情；也可以直接点击场景里的挖掘机、渣土车、作业人员或测点；④ 在“三维现场”点击“进入 3D 世界”，用 WASD 走到坑边或沿坡道下到坑底，边走边观察塔吊回转、机械臂与渣土车动画，左键点击设备查看处置建议；⑤ 进入“告警闭环”依次确认 → 开始处置 → 确认销项；⑥ 到“监测数据”模拟一次监测异常，观察监测异常与视频违章的融合升级。</div>
         <div class="panel" style="margin-bottom:16px">
           <div class="panel-head"><h2>系统链路</h2><span class="tag orange">端—边—云</span></div>
           <div class="architecture">
@@ -3122,6 +3198,30 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.10;
 
+    let gpuName = 'WebGL';
+    try {
+      const gl = renderer.getContext();
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      if (dbg) gpuName = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || gpuName);
+    } catch (gpuErr) { /* WebGL renderer info unavailable */ }
+    const softwareGL = /swiftshader|llvmpipe|software|basic render/i.test(gpuName);
+    const gpuShort = (() => {
+      const hit = gpuName.match(/NVIDIA|GeForce|RTX|GTX|AMD|Radeon|Intel|Apple|Mali|Adreno|SwiftShader/i);
+      return hit ? hit[0] : (softwareGL ? '软件渲染' : gpuName.slice(0, 24));
+    })();
+    const DPR = Math.min(2, window.devicePixelRatio || 1);
+    const QUALITY_PRESETS = {
+      ultra:    { label: '极致', dpr: DPR, shadow: 2048, env: 0.72, aniso: 16, exposure: 1.14, dustOpacity: 0.40, dustSize: 0.30 },
+      high:     { label: '高',   dpr: Math.min(1.5, DPR), shadow: 2048, env: 0.55, aniso: 8,  exposure: 1.10, dustOpacity: 0.34, dustSize: 0.27 },
+      balanced: { label: '均衡', dpr: Math.min(1.25, DPR), shadow: 1024, env: 0.40, aniso: 4,  exposure: 1.06, dustOpacity: 0.28, dustSize: 0.24 },
+      low:      { label: '流畅', dpr: Math.min(1, DPR),   shadow: 512,  env: 0.25, aniso: 2,  exposure: 1.04, dustOpacity: 0.22, dustSize: 0.22 }
+    };
+    const quality = {
+      mode: 'auto', tier: softwareGL ? 'low' : 'ultra', scale: softwareGL ? 0.9 : 1,
+      software: softwareGL, gpu: gpuName, fps: 0, lowStreak: 0, highStreak: 0
+    };
+    const currentPreset = () => QUALITY_PRESETS[quality.tier] || QUALITY_PRESETS.high;
+
     const scene = new THREE.Scene();
     const pickables = [];
     const envMats = new Set();
@@ -3143,7 +3243,7 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         mats.forEach(m => {
           if (m && 'envMapIntensity' in m && !m.envMap) {
-            m.envMap = envTex; m.envMapIntensity = 0.55; m.needsUpdate = true; envMats.add(m);
+            m.envMap = envTex; m.envMapIntensity = currentPreset().env; m.needsUpdate = true; envMats.add(m);
           }
         });
       });
@@ -3173,7 +3273,7 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       t.colorSpace = THREE.SRGBColorSpace;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.repeat.set(rx, ry);
-      t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      t.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
       return t;
     };
 
@@ -3657,6 +3757,61 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     const dust = new THREE.Points(dustGeo, dustMat);
     scene.add(dust);
 
+    /* ===== 画质档位：默认 GPU 拉满 / 无显卡自动低档，可在界面手动指定 ===== */
+    function updateQualityText(){
+      const p = currentPreset();
+      const sel = document.getElementById('twinQualitySelect');
+      if (sel && sel.value !== quality.mode) sel.value = quality.mode;
+      const info = document.getElementById('twinQualityInfo');
+      if (info) {
+        info.textContent = `${p.label} · ${quality.mode === 'auto' ? '自动' : '手动'} · ${Math.round(quality.scale * 100)}% · ${softwareGL ? 'CPU/软件' : gpuShort}`;
+        info.title = `检测到的 WebGL 渲染器：${gpuName}`;
+      }
+      const wq = document.getElementById('twinWorldQuality');
+      if (wq) wq.textContent = `画质 ${p.label} · 分辨率 ${Math.round(quality.scale * 100)}% · ${softwareGL ? '软件渲染' : gpuShort}`;
+      const backend = document.getElementById('twinBackend');
+      if (backend) backend.textContent = `WebGL · PBR · ${p.label}`;
+    }
+    function applyRendererScale(){
+      const p = currentPreset();
+      const ratio = Math.max(0.5, Math.min(2, p.dpr * quality.scale));
+      renderer.setPixelRatio(ratio);
+      const w = stage.clientWidth, h = stage.clientHeight;
+      if (w && h) renderer.setSize(w, h, false);
+    }
+    function applyQuality(){
+      const p = currentPreset();
+      applyRendererScale();
+      sun.shadow.mapSize.set(p.shadow, p.shadow);
+      if (sun.shadow.map) { try { sun.shadow.map.dispose(); } catch(e){} sun.shadow.map = null; }
+      sun.shadow.needsUpdate = true;
+      [soilTex, wallTex, floorMat.map].filter(Boolean).forEach(t => {
+        t.anisotropy = Math.min(p.aniso, renderer.capabilities.getMaxAnisotropy());
+        t.needsUpdate = true;
+      });
+      dustMat.opacity = p.dustOpacity; dustMat.size = p.dustSize;
+      renderer.toneMappingExposure = night ? 0.99 : p.exposure;
+      envMats.forEach(m => { m.envMapIntensity = night ? Math.max(0.14, p.env * 0.3) : p.env; });
+      updateQualityText();
+    }
+    const qualitySelect = document.getElementById('twinQualitySelect');
+    if (qualitySelect) {
+      qualitySelect.addEventListener('change', () => {
+        quality.mode = qualitySelect.value;
+        if (quality.mode === 'auto') {
+          quality.tier = softwareGL ? 'low' : 'ultra';
+          quality.scale = softwareGL ? 0.9 : 1;
+        } else {
+          quality.tier = quality.mode;
+          quality.scale = 1;
+        }
+        quality.lowStreak = 0; quality.highStreak = 0;
+        applyQuality();
+        resize();
+        qualitySelect.blur();
+      });
+    }
+
     /* ===== 相机与交互 ===== */
     const updateCamera = () => {
       const sp = Math.sin(orbit.phi), cp = Math.cos(orbit.phi);
@@ -3678,6 +3833,14 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     const raycaster = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
     canvas.addEventListener('pointerdown', e => {
+      if (world.active) {
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+        world.dragMoved = false;
+        if (world.locked) { e.preventDefault(); return; }
+        world.dragging = true; world.dragX = e.clientX; world.dragY = e.clientY;
+        try { canvas.setPointerCapture(e.pointerId); } catch(capErr) {}
+        return;
+      }
       canvas.setPointerCapture(e.pointerId);
       fly = null;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -3689,6 +3852,19 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       orbit.vTheta = 0; orbit.vPhi = 0;
     });
     canvas.addEventListener('pointermove', e => {
+      if (world.active) {
+        if (world.locked) {
+          world.yaw -= (e.movementX || 0) * 0.0022;
+          world.pitch = clamp(world.pitch - (e.movementY || 0) * 0.0022, -1.25, 1.25);
+        } else if (world.dragging) {
+          const dx = e.clientX - world.dragX, dy = e.clientY - world.dragY;
+          if (Math.hypot(dx, dy) > 2) world.dragMoved = true;
+          world.dragX = e.clientX; world.dragY = e.clientY;
+          world.yaw -= dx * 0.004;
+          world.pitch = clamp(world.pitch - dy * 0.004, -1.25, 1.25);
+        }
+        return;
+      }
       if (!pointers.has(e.pointerId)) return;
       const prev = pointers.get(e.pointerId);
       const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
@@ -3706,6 +3882,7 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       }
     });
     const releasePointer = e => {
+      if (world.active) { world.dragging = false; return; }
       const wasSingle = pointers.size === 1;
       pointers.delete(e.pointerId);
       if (pointers.size < 2) pinchDist = 0;
@@ -3715,7 +3892,7 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     canvas.addEventListener('pointerup', releasePointer);
     canvas.addEventListener('pointercancel', releasePointer);
     canvas.addEventListener('wheel', e => {
-      e.preventDefault(); fly = null;
+      e.preventDefault(); if (world.active) return; fly = null;
       orbit.radius = clamp(orbit.radius * (1 + e.deltaY * 0.001), 16, 48);
     }, { passive: false });
 
@@ -3762,6 +3939,43 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     };
     let scenario = 'mixed', night = false;
     let lastState = { risk: 64, label: '中风险', alerts: 3 };
+    const world = {
+      active: false, locked: false, dragging: false, dragMoved: false, dragX: 0, dragY: 0,
+      keys: new Set(), yaw: 0.785, pitch: -0.18, pos: new THREE.Vector3(10.5, 1.75, 10.5),
+      fly: false, vy: 0, jump: 0
+    };
+    function groundHeight(x, z) {
+      // 东侧临时坡道：x≈1.5m（坑底 -4.2m）到 x≈11.5m（地面 0m）
+      if (x > 1.5 && x < 11.5 && z > 1.8 && z < 6.2) {
+        return -4.2 + clamp((x - 1.5) / 10, 0, 1) * 4.2;
+      }
+      const px = Math.abs(x), pz = Math.abs(z);
+      if (px <= 8.5 && pz <= 6.0) return -4.2;
+      if (px >= 12.0 || pz >= 8.0) return 0;
+      const tx = px <= 8.5 ? 0 : (px - 8.5) / 3.5;
+      const tz = pz <= 6.0 ? 0 : (pz - 6.0) / 2.0;
+      return -4.2 * (1 - Math.max(tx, tz));
+    }
+    function setWorldHint(text){
+      const hint = document.getElementById('twinWorldHint');
+      if (hint) hint.textContent = text || 'WASD 移动 · Shift 加速 · 空格跳跃 · 鼠标转向 · 左键交互 · F 切换步行/飞行 · Esc 退出';
+    }
+    function updateWorldHud(){
+      const modeBtn = document.getElementById('twinWorldModeBtn');
+      const mode = document.getElementById('twinWorldMode');
+      if (mode) mode.textContent = world.fly ? '飞行模式 · 自由视角' : '步行模式 · 可下坑 / 上坡道';
+      if (modeBtn) modeBtn.textContent = world.fly ? '切换步行 · F' : '切换飞行 · F';
+      const coord = document.getElementById('twinWorldCoord');
+      if (coord) coord.textContent = `X ${world.pos.x.toFixed(1)} · Y ${world.pos.y.toFixed(1)} · Z ${world.pos.z.toFixed(1)}`;
+    }
+    function toggleWorldFly(force){
+      if (!world.active) return;
+      world.fly = typeof force === 'boolean' ? force : !world.fly;
+      world.jump = 0; world.vy = 0;
+      if (!world.fly) world.pos.y = groundHeight(world.pos.x, world.pos.z) + 1.75;
+      updateWorldHud();
+      toast(world.fly ? '飞行模式：空格/E 上升，C/Q 下降' : '步行模式：自动贴合基坑地面与东侧坡道');
+    }
     const labelNow = () => labels[scenario] || labels.mixed;
     const pickPlaceholder = '点击三维场景中的挖掘机、渣土车、作业人员、坡道、支护墙或监测点，查看对象状态、关联规则与处置建议。';
     const pickSpecs = {
@@ -3847,6 +4061,8 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       body.innerHTML = `<div class="pick-name"><span class="tag ${tone}">${tagText}</span><b>${spec.name}</b></div>` +
         spec.rows().map(([k, v]) => `<div class="pick-row"><span>${k}</span><b>${v}</b></div>`).join('') +
         `<p class="pick-tip"><b>处置建议：</b>${spec.tip}</p>`;
+      const wp = document.getElementById('twinWorldPick');
+      if (wp) { const show = world.active && selectedKey === key; wp.hidden = !show; if (show) wp.innerHTML = body.innerHTML; }
     }
     function refreshPick() { if (selectedKey) renderPick(selectedKey); }
     function clearSelection() {
@@ -3856,6 +4072,7 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       const body = document.getElementById('twinPickBody');
       if (tag) { tag.textContent = '未选择'; tag.className = 'tag'; }
       if (body) body.innerHTML = `<p class="pick-empty">${pickPlaceholder}</p>`;
+      const wp = document.getElementById('twinWorldPick'); if (wp) { wp.hidden = true; wp.innerHTML = ''; }
     }
     function selectPick(key, obj) {
       if (!pickSpecs[key]) return;
@@ -3875,6 +4092,23 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       while (obj && !obj.userData.pick && obj.parent) obj = obj.parent;
       if (obj && obj.userData.pick) selectPick(obj.userData.pick, obj); else clearSelection();
     }
+    function pickAtCenter(){
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const hits = raycaster.intersectObjects(pickables, true);
+      if (!hits.length) { clearSelection(); return; }
+      let obj = hits[0].object;
+      while (obj && !obj.userData.pick && obj.parent) obj = obj.parent;
+      if (obj && obj.userData.pick) {
+        selectPick(obj.userData.pick, obj);
+        if (world.active) toast('已选中：' + (pickSpecs[obj.userData.pick]?.name || obj.userData.pick));
+      } else clearSelection();
+    }
+    canvas.addEventListener('click', e => {
+      if (!world.active) return;
+      if (world.locked) pickAtCenter();
+      else if (!world.dragMoved) pickAt(e.clientX, e.clientY);
+    });
+    canvas.addEventListener('dblclick', () => { if (!world.active) enterWorld(); });
     const pickMap = { excavator, truck, worker, worker2, sensor: sensorBeacon, ramp: rampGroup };
     window.addEventListener('pit-twin-select', e => {
       const key = e.detail && e.detail.key;
@@ -3890,12 +4124,12 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       fill.intensity = night ? 0.14 : 0.42;
       nightGroup.visible = night;
       nightGroup.children.forEach(c => { if (c.isPointLight) c.intensity = 18; });
-      renderer.toneMappingExposure = night ? 0.98 : 1.10;
-      envMats.forEach(m => { m.envMapIntensity = night ? 0.18 : 0.55; });
+      const p = currentPreset();
+      renderer.toneMappingExposure = night ? 0.99 : p.exposure;
+      envMats.forEach(m => { m.envMapIntensity = night ? Math.max(0.14, p.env * 0.3) : p.env; });
       const tag = document.getElementById('twinModeTag');
       if (tag) tag.textContent = night ? '夜间 · 现场照明' : '日间 · PBR 实景';
-      const backend = document.getElementById('twinBackend');
-      if (backend) backend.textContent = night ? 'WebGL · 夜间照明' : 'WebGL · PBR 实景';
+      updateQualityText();
     }
 
     const targets = {
@@ -3950,10 +4184,92 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       if (typeof d.night === 'boolean') { night = d.night; applyNight(); }
       refreshPick();
     }
+    /* ===== 3D 世界：全屏步行 / 飞行 + 自由交互，场景动画持续运行 ===== */
+    const viewEl = document.getElementById('view-twin');
+    function lockWorldPointer(){
+      if (!world.active) return;
+      try { const p = canvas.requestPointerLock?.(); if (p && p.catch) p.catch(() => {}); } catch(lockErr) {}
+    }
+    function enterWorld(){
+      if (world.active) return;
+      setAuto(false);
+      world.active = true; world.locked = false; world.dragging = false; world.keys.clear();
+      world.fly = false; world.jump = 0; world.vy = 0;
+      world.pos.set(3.5, groundHeight(3.5, 10.5) + 1.75, 10.5);
+      world.yaw = 0.36; world.pitch = -0.19;
+      viewEl.classList.add('twin-immersive');
+      document.body.classList.add('twin-world-open');
+      clearSelection();
+      setWorldHint('WASD 移动 · Shift 加速 · 空格跳跃 · 鼠标转向 · 左键交互 · F 切换步行/飞行 · Esc 退出');
+      updateWorldHud();
+      resize();
+      requestAnimationFrame(() => { resize(); updateCamera(); });
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      setTimeout(() => { resize(); try { const p = viewEl.requestFullscreen?.(); if (p && p.catch) p.catch(() => {}); } catch(fsErr) {} lockWorldPointer(); }, 60);
+      toast('已进入 3D 世界：WASD 移动，鼠标转向，左键查看设备，Esc 退出');
+    }
+    function exitWorld(){
+      if (!world.active) return;
+      world.active = false; world.locked = false; world.dragging = false; world.keys.clear(); world.fly = false;
+      viewEl.classList.remove('twin-immersive');
+      document.body.classList.remove('twin-world-open');
+      const wp = document.getElementById('twinWorldPick'); if (wp) { wp.hidden = true; wp.innerHTML = ''; }
+      if (document.pointerLockElement === canvas) { try { document.exitPointerLock?.(); } catch(lockErr) {} }
+      if (document.fullscreenElement) { try { const p = document.exitFullscreen?.(); if (p && p.catch) p.catch(() => {}); } catch(fsErr) {} }
+      setPreset('overview', true);
+      resize();
+      toast('已退出 3D 世界，返回全景视角');
+    }
+    document.getElementById('twinWorldBtn')?.addEventListener('click', enterWorld);
+    document.getElementById('twinWorldExitBtn')?.addEventListener('click', exitWorld);
+    document.getElementById('twinWorldModeBtn')?.addEventListener('click', () => toggleWorldFly());
+    document.getElementById('twinWorldResetBtn')?.addEventListener('click', () => {
+      if (!world.active) return;
+      world.pos.set(3.5, groundHeight(3.5, 10.5) + 1.75, 10.5);
+      world.yaw = 0.36; world.pitch = -0.19; world.fly = false; world.jump = 0; world.vy = 0;
+      updateWorldHud(); setWorldHint('已回到入口 · WASD 移动 · 鼠标转向 · 左键交互 · Esc 退出');
+    });
+    document.addEventListener('pointerlockchange', () => {
+      world.locked = document.pointerLockElement === canvas;
+      if (world.active) {
+        setWorldHint(world.locked
+          ? '鼠标已锁定 · 左键查看设备 · Esc 释放鼠标 / 退出全屏'
+          : '点击画面可交互 · 拖拽转向 · 双击画面重新锁定鼠标 · WASD 移动');
+      }
+    });
+    document.addEventListener('fullscreenchange', () => {
+      if (world.active && !document.fullscreenElement) exitWorld();
+    });
+    window.addEventListener('keydown', e => {
+      const tag = (e.target && e.target.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'Escape' && world.active) { e.preventDefault(); exitWorld(); return; }
+      if (e.code === 'KeyF' && world.active) { e.preventDefault(); toggleWorldFly(); return; }
+      if (!world.active) return;
+      if (document.activeElement && document.activeElement.tagName === 'BUTTON' && document.activeElement.blur) document.activeElement.blur();
+      if (['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space','KeyC','KeyQ','KeyE'].includes(e.code)) {
+        world.keys.add(e.code); e.preventDefault();
+      }
+    });
+    window.addEventListener('keyup', e => { if (world.keys.has(e.code)) { world.keys.delete(e.code); if (world.active) e.preventDefault(); } });
+    window.addEventListener('blur', () => world.keys.clear());
+    document.querySelectorAll('.tw-pad [data-world-key]').forEach(btn => {
+      const code = btn.dataset.worldKey;
+      const down = e => { e.preventDefault(); if (!world.active) return; world.keys.add(code); btn.classList.add('pressing'); };
+      const up = e => { e.preventDefault(); world.keys.delete(code); btn.classList.remove('pressing'); };
+      btn.addEventListener('pointerdown', down);
+      btn.addEventListener('pointerup', up);
+      btn.addEventListener('pointercancel', up);
+      btn.addEventListener('pointerleave', up);
+    });
+    document.querySelectorAll('.tw-pad [data-world-toggle="fly"]').forEach(btn => btn.addEventListener('click', () => toggleWorldFly()));
+    canvas.addEventListener('dblclick', () => { if (world.active && !world.locked) lockWorldPointer(); });
+
     window.addEventListener('pit-state', e => syncUI(e.detail || {}));
     applyScenario(document.documentElement.dataset.scenario || 'mixed');
     night = document.documentElement.dataset.night === '1';
     applyNight();
+    applyQuality();
     syncUI({ risk: parseInt(document.getElementById('riskBig')?.textContent || '64', 10) || 64, label: document.getElementById('riskLevel')?.textContent || '中风险', alerts: document.querySelectorAll('#overviewAlerts .alert-card:not(.closed)').length || 3 });
     markPreset('overview');
 
@@ -3978,12 +4294,50 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     const tmpPos = new THREE.Vector3();
     function animate(now) {
       requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - (last || now)) / 1000);
+      const dt = Math.min(0.1, (now - (last || now)) / 1000);
       last = now;
-      if (!active) return;
+      if (!active && !world.active) return;
       const t = now / 1000;
 
-      if (fly) {
+      if (world.active) {
+        const cp = Math.cos(world.pitch);
+        const fwd = new THREE.Vector3(-Math.sin(world.yaw) * cp, world.fly ? Math.sin(world.pitch) : 0, -Math.cos(world.yaw) * cp);
+        if (!world.fly) fwd.y = 0;
+        fwd.normalize();
+        const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+        const k = world.keys;
+        let mf = 0, mr = 0;
+        if (k.has('KeyW') || k.has('ArrowUp')) mf += 1;
+        if (k.has('KeyS') || k.has('ArrowDown')) mf -= 1;
+        if (k.has('KeyD') || k.has('ArrowRight')) mr += 1;
+        if (k.has('KeyA') || k.has('ArrowLeft')) mr -= 1;
+        const sprint = k.has('ShiftLeft') || k.has('ShiftRight');
+        if (world.fly) {
+          const sp = (sprint ? 16 : 8) * dt;
+          world.pos.addScaledVector(fwd, mf * sp).addScaledVector(right, mr * sp);
+          if (k.has('Space') || k.has('KeyE')) world.pos.y += sp;
+          if (k.has('KeyC') || k.has('KeyQ')) world.pos.y -= sp;
+          world.pos.y = clamp(world.pos.y, -3.95, 30);
+        } else {
+          const sp = (sprint ? 8.6 : 4.4) * dt;
+          const move = new THREE.Vector3().addScaledVector(fwd, mf).addScaledVector(right, mr);
+          if (move.lengthSq() > 0) move.normalize().multiplyScalar(sp);
+          world.pos.x += move.x; world.pos.z += move.z;
+          const ground = groundHeight(world.pos.x, world.pos.z);
+          if (k.has('Space') && world.jump <= 0.001 && Math.abs(world.pos.y - (ground + 1.75)) < 0.3) world.vy = 4.4;
+          world.vy -= 11.5 * dt;
+          world.jump = Math.max(0, world.jump + world.vy * dt);
+          if (world.jump <= 0) { world.jump = 0; world.vy = 0; }
+          world.pos.y = ground + 1.75 + world.jump;
+        }
+        world.pos.x = clamp(world.pos.x, -21, 21);
+        world.pos.z = clamp(world.pos.z, -16, 16);
+        if (!world.fly && world.jump === 0) world.pos.y = groundHeight(world.pos.x, world.pos.z) + 1.75;
+        camera.position.copy(world.pos);
+        const look = new THREE.Vector3(-Math.sin(world.yaw) * cp, Math.sin(world.pitch), -Math.cos(world.yaw) * cp);
+        camera.lookAt(tmpPos.copy(world.pos).add(look));
+        if ((clock.frames % 3) === 0) updateWorldHud();
+      } else if (fly) {
         const k = 1 - Math.exp(-4.2 * dt);
         orbit.theta += (fly.theta - orbit.theta) * k;
         orbit.phi += (fly.phi - orbit.phi) * k;
@@ -4087,8 +4441,33 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       clock.fpsAccum += dt;
       if (clock.frames >= 30) {
         const fps = Math.round(clock.frames / Math.max(0.001, clock.fpsAccum));
+        quality.fps = fps;
+        const p = currentPreset();
         const perf = document.getElementById('twinPerf');
-        if (perf) perf.textContent = `WebGL · ${fps} FPS`;
+        if (perf) perf.textContent = `${p.label} · ${fps} FPS · ${softwareGL ? 'SW' : gpuShort}`;
+        const wf = document.getElementById('twinWorldFps'); if (wf) wf.textContent = `${fps} FPS`;
+        if (quality.mode === 'auto') {
+          if (fps < 26) {
+            quality.lowStreak++; quality.highStreak = 0;
+            if (quality.lowStreak >= 2) {
+              quality.lowStreak = 0;
+              if (quality.scale > 0.62) {
+                quality.scale = Math.max(0.62, quality.scale - 0.08);
+                applyRendererScale(); updateQualityText();
+              } else {
+                const order = ['ultra', 'high', 'balanced', 'low'];
+                const idx = order.indexOf(quality.tier);
+                if (idx >= 0 && idx < order.length - 1) { quality.tier = order[idx + 1]; quality.scale = 0.9; applyQuality(); }
+              }
+            }
+          } else if (fps > 50) {
+            quality.highStreak++; quality.lowStreak = 0;
+            if (quality.highStreak >= 3) {
+              quality.highStreak = 0;
+              if (quality.scale < 1) { quality.scale = Math.min(1, quality.scale + 0.05); applyRendererScale(); updateQualityText(); }
+            }
+          } else { quality.lowStreak = 0; quality.highStreak = 0; }
+        }
         clock.frames = 0; clock.fpsAccum = 0;
       }
     }
