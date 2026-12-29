@@ -45,7 +45,7 @@ except Exception:  # noqa: BLE001
     _mcp_app = None
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.7.0",
+    version="1.8.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_mcp_app.lifespan if _mcp_app is not None else None,
 )
@@ -93,6 +93,7 @@ store.mirror = pg_mirror if pg_mirror.configured else None
 LATEST: dict[str, Any] | None = None
 APP_STARTED_AT = time.time()
 DEMO_SCENARIOS = ("cross", "intrusion", "ramp", "sensor", "edge", "ppe", "surcharge", "rain")
+EVIDENCE_MIN_INTERVAL_S = float(os.environ.get("PITSENTINEL_EVIDENCE_MIN_INTERVAL_S", "2.0"))
 STATE_VERSION = 0
 _agent_service: AgentService | None = None
 
@@ -151,7 +152,7 @@ def _default_assets() -> list[dict[str, Any]]:
             "id": f"GW-{pid}", "name": f"{pack.name} · 边缘网关", "kind": "gateway", "domain": pid,
             "location": "现场边缘机房" if pid != "tunnel" else "隧道口弱电箱",
             "last_heartbeat": now - gateway_offsets.get(pid, 120),
-            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.7.0", "domains": pack.name},
+            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.8.0", "domains": pack.name},
         })
     return assets
 
@@ -395,6 +396,27 @@ def update_runtime_metrics() -> None:
         pass
 
 
+def _evidence_signature(payload: dict[str, Any]) -> str:
+    return json.dumps(
+        {
+            "evidence": payload.get("evidence"),
+            "risk_level": payload.get("risk_level"),
+            "risk_score": payload.get("risk_score"),
+        },
+        ensure_ascii=False, sort_keys=True, default=str,
+    )
+
+
+def _should_store_evidence(alert: dict[str, Any], snap: dict[str, Any], now: float) -> bool:
+    """参考 Frigate should_update_db 思路：证据/风险未变化时按最小间隔节流写快照。"""
+    latest = store.latest_evidence(alert["id"])
+    if latest is None:
+        return True
+    if _evidence_signature(snap) != _evidence_signature(latest.get("payload") or {}):
+        return True
+    return (now - float(latest.get("ts") or 0.0)) >= EVIDENCE_MIN_INTERVAL_S
+
+
 @app.post("/api/frames")
 def ingest_frame(frame: FrameIn, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     """Accept one frame from the edge detector, run domain pack rules, persist time-series and alerts."""
@@ -412,10 +434,12 @@ def ingest_frame(frame: FrameIn, _auth: None = Depends(require_write_auth)) -> d
         "sensors": [x.model_dump() for x in frame.sensors],
         "risk_score": result.get("risk_score"), "risk_level": result.get("risk_level"),
     }
+    now = time.time()
     for alert in alerts:
         snap = dict(frame_snapshot)
         snap["evidence"] = alert.get("evidence", {})
-        store.add_evidence(alert["id"], "frame", snap, ts=time.time())
+        if _should_store_evidence(alert, snap, now):
+            store.add_evidence(alert["id"], "frame", snap, ts=now)
     readings = store.record_sensor_readings(
         frame.camera_id, frame.timestamp, frame.sensors, domain=frame.domain, site_id=frame.site_id
     )

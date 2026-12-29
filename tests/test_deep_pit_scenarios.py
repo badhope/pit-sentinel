@@ -115,6 +115,26 @@ class DeepPitScenarioApiTests(unittest.TestCase):
             for key in ("surcharge_kpa", "surcharge_min_distance_m", "edge_person_distance_m"):
                 setattr(app_module.engine.config, key, float(before[key]))
 
+    def test_identical_frames_do_not_duplicate_evidence_snapshot(self):
+        frame = self.client.get("/api/demo/cross").json()
+        first = self.client.post("/api/frames", json=frame)
+        self.assertEqual(first.status_code, 200, first.text)
+        alert_id = first.json()["alerts"][0]["id"]
+        second = self.client.post("/api/frames", json={**frame, "timestamp": frame["timestamp"] + 0.1})
+        self.assertEqual(second.status_code, 200, second.text)
+        bundle = self.client.get(f"/api/alerts/{alert_id}/evidence").json()
+        self.assertEqual(len(bundle["snapshots"]), 1)
+        # 阈值间隔设为 0 后，相同证据也按时间间隔写入新快照
+        old_interval = app_module.EVIDENCE_MIN_INTERVAL_S
+        app_module.EVIDENCE_MIN_INTERVAL_S = 0.0
+        try:
+            third = self.client.post("/api/frames", json={**frame, "timestamp": frame["timestamp"] + 0.2})
+            self.assertEqual(third.status_code, 200, third.text)
+            bundle2 = self.client.get(f"/api/alerts/{alert_id}/evidence").json()
+            self.assertEqual(len(bundle2["snapshots"]), 2)
+        finally:
+            app_module.EVIDENCE_MIN_INTERVAL_S = old_interval
+
     def test_existing_scenarios_keep_working(self):
         for scenario, expected in [("cross", "cross"), ("intrusion", "intrusion"), ("ramp", "ramp"), ("sensor", "sensor")]:
             body = self._run(scenario)

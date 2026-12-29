@@ -7,10 +7,12 @@ https://github.com/Ansarimajid/Construction-PPE-Detection
 Copyright (c) 2025 Ansari Majid Ali
 License: MIT
 
-Adapted file:
+Adapted files:
 - pitsentinel/temporal.py (EventGate: per-track consecutive-frame confirmation,
   cooldown and TTL state pruning, generalized from ViolationChecker and the
   majority-vote window idea of PPEStatusSmoother)
+- pitsentinel/ppe.py (head_region/torso_region/overlap_fraction/assign_ppe and
+  PPEStatusSmoother, adapted from app/core/ppe_assigner.py for dict detections)
 
 MIT License
 

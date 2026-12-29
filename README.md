@@ -86,6 +86,8 @@ start.bat
 20. **可观测性**：`/metrics` 输出 Prometheus 指标（HTTP 请求/耗时、告警、传感器采样、设备在线/延迟/离线、Agent 任务、评估样本、PostgreSQL 镜像与对象存储状态）；配置 `PITSENTINEL_OTEL_ENDPOINT` 后启用 OTLP/HTTP 追踪，`deploy/otel-collector.yaml` 提供 Collector 配置。
 21. **RBAC / OIDC 身份认证与旁路试点评估**：支持 `PITSENTINEL_RBAC_KEYS` 静态 Key、HS256 JWT、OIDC RS256（JWKS/Discovery）三种模式；`viewer / operator / safety_manager / admin` 四级角色分权，`/api/auth/context` 返回当前身份与权限，写操作强制鉴权并写入操作人；`/api/evaluation/cases` 与 `/api/evaluation/summary` 支持按现场标注样本计算混淆矩阵、精确率、召回率、F1、误报率/漏报率；完整现场旁路试点与评估报告模板见 [docs/FIELD_PILOT_AND_EVALUATION.md](docs/FIELD_PILOT_AND_EVALUATION.md)。
 22. **边缘事件时序确认与冷却**：`pitsentinel/edge_pipeline.py` 默认接入 `EventGate`（改编自 MIT 项目 Construction-PPE-Detection，见 [NOTICE](NOTICE)）：同一 `dedupe_key` 连续 3 帧命中后才输出事件，同键 10 秒冷却，60 秒未见自动清理状态；`engine.risk_summary()` 在门控后统一重算风险分/等级；演示 API 与直接 `/api/frames` 保持单帧即时触发（供赛题演示与边缘端已确认帧上报）。
+23. **PPE 归属与轨迹平滑**：`pitsentinel/ppe.py` 逐条学习并改编 MIT 项目 Construction-PPE-Detection 的 `ppe_assigner.py`（头部/躯干区域、PPE 与人员框重合归属、按 track 多数投票滑窗），适配本项目的字典检测格式；`EdgePipeline(enable_ppe_assignment=True)` 可将原始 Person/Hardhat/Safety Vest 检测转换为 `no_helmet/no_vest` 供 R6 使用并抑制单帧漏检抖动（默认关闭，接入分项检测模型后启用）。
+24. **工程化加固**：SQLite 启用 WAL / `synchronous=NORMAL` / `busy_timeout=5000` 并补 `alerts(dedupe_key,status)`、`(status,created_at)`、`(created_at)`、`(domain)` 索引；`/api/frames` 相同证据按 `PITSENTINEL_EVIDENCE_MIN_INTERVAL_S`（默认 2s）节流写证据快照（参考 Frigate `should_update_db`）；新增 `.github/workflows/ci.yml`（ruff + pytest + 前端构建一致性检查）。
 
 ## 深基坑 R1–R8 规则场景
 
@@ -136,7 +138,7 @@ start.bat
 │   ├── index.html          # 一体化前端（由 tools/build_web.py 生成）
 │   ├── assets/             # 8 类高清 PBR 贴图/法线/粗糙度、360° 环境全景、日/夜背景、监控底图、CC0 glTF 模型及授权文件
 │   └── vendor/             # three.module.js、addons/、cannon-es.js、echarts.min.js
-├── tests/                  # 70 项自动测试（含新场景 R5–R8/时序门控/阈值回滚/监测总览 API/图谱/多工程域/审计/鉴权与 Agent）
+├── tests/                  # 86 项自动测试（含新场景 R5–R8/时序门控/PPE 归属平滑/存储加固/阈值回滚/监测总览 API/图谱/审计/鉴权与 Agent）
 ├── tools/                  # 边缘视频入口、前端重建脚本
 ├── deploy/                 # PostGIS 初始化 SQL、OTel Collector 配置
 ├── docs/                   # 现场旁路试点与评估方案、素材来源与许可清单（ASSETS_AND_LICENSES.md）
@@ -201,7 +203,7 @@ cd 基坑哨兵_后端
 python3 -m unittest discover -s tests -v
 ```
 
-当前 **70 项测试**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；当前环境 69 项通过、1 项在未安装本地 ONNX 模型时自动跳过；
+当前 **86 项测试**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑、SQLite WAL 与索引、证据快照节流、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；当前环境 85 项通过、1 项在未安装本地 ONNX 模型时自动跳过；
 
 ## 前端修改后的同步方式
 

@@ -8,6 +8,7 @@ import httpx
 
 from .calibration import HomographyCalibration
 from .engine import RiskEngine, risk_summary
+from .ppe import PPEStatusSmoother, assign_ppe, violations_from_statuses
 from .schemas import EnvironmentState, FrameIn, SensorReading
 from .temporal import EventGate
 from .tracking import ByteTrackTracker
@@ -30,6 +31,8 @@ class EdgePipeline:
         confirm_frames: int = 3,
         event_cooldown_seconds: float = 10.0,
         enable_temporal_gate: bool = True,
+        enable_ppe_assignment: bool = False,
+        ppe_smoothing_window: int = 15,
         clock: Any = None,
     ) -> None:
         self.detector = detector
@@ -47,6 +50,37 @@ class EdgePipeline:
             if enable_temporal_gate
             else None
         )
+        self.ppe_smoother = (
+            PPEStatusSmoother(window=ppe_smoothing_window) if enable_ppe_assignment else None
+        )
+
+    @staticmethod
+    def _normalize_ppe_label(label: str) -> str:
+        key = str(label or "").strip().lower().replace(" ", "_").replace("-", "_")
+        return {
+            "worker": "person",
+            "hard_hat": "hardhat",
+            "safety_vest": "safety_vest",
+            "vest": "safety_vest",
+            "no_hardhat": "no_helmet",
+            "no_helmet": "no_helmet",
+            "no_safety_vest": "no_vest",
+            "no_vest": "no_vest",
+            "excavator": "machinery",
+            "vehicle": "truck",
+        }.get(key, key)
+
+    def _apply_ppe_assignment(self, raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Track raw detections, assign Hardhat/Safety Vest to persons, smooth, emit schema labels."""
+        normalized = [{**d, "label": self._normalize_ppe_label(d.get("label", ""))} for d in raw]
+        tracked = self.tracker.update(normalized)
+        persons = [d for d in tracked if d["label"] == "person"]
+        hardhats = [d for d in tracked if d["label"] == "hardhat"]
+        vests = [d for d in tracked if d["label"] == "safety_vest"]
+        direct_ppe = [d for d in tracked if d["label"] in {"no_helmet", "no_vest"}]
+        others = [d for d in tracked if d["label"] not in {"person", "hardhat", "safety_vest", "no_helmet", "no_vest"}]
+        statuses = self.ppe_smoother.update(assign_ppe(persons, hardhats, vests)) if self.ppe_smoother else []
+        return others + persons + direct_ppe + violations_from_statuses(statuses)
 
     def process_frame(
         self,
@@ -57,7 +91,11 @@ class EdgePipeline:
     ) -> dict[str, Any]:
         self.frame_index += 1
         raw = [d.to_schema_dict() for d in self.detector.infer(image_bgr)]
-        detections = self.tracker.update(raw)
+        detections = (
+            self._apply_ppe_assignment(raw)
+            if self.ppe_smoother is not None
+            else self.tracker.update(raw)
+        )
         if self.calibrator is not None:
             for d in detections:
                 # Skip detections without usable geometry; schema validator also guards.

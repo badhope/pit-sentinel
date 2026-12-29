@@ -122,8 +122,11 @@ class ByteTrackTracker:
             tracker_ids = (
                 tracked.tracker_id.tolist() if tracked.tracker_id is not None else [-1] * len(orig_indices)
             )
-            for local_j, orig_idx in enumerate(orig_indices):
-                bbox = boxes[indices.index(orig_idx)] if orig_idx in indices else boxes[local_j]
+            local_by_orig = {int(orig): local for local, orig in enumerate(indices)}
+            for local_j, raw_orig_idx in enumerate(orig_indices):
+                orig_idx = int(raw_orig_idx)
+                local_idx = local_by_orig.get(orig_idx, local_j)
+                bbox = boxes[local_idx] if 0 <= local_idx < len(boxes) else boxes[local_j]
                 tid = int(tracker_ids[local_j])
                 if tid >= 0:
                     key = (label, tid)
@@ -133,9 +136,12 @@ class ByteTrackTracker:
                         self._internal_to_external[key] = ext
                 else:
                     ext = self._take_provisional(label, bbox) or self._new_provisional(label, bbox)
-                out = dict(detections[orig_idx])
+                if 0 <= orig_idx < len(detections):
+                    out = dict(detections[orig_idx])
+                else:
+                    out = dict(detections[indices[local_idx]])
                 out["track_id"] = ext
-                results[orig_idx] = out
+                results[orig_idx if 0 <= orig_idx < len(detections) else indices[local_idx]] = out
 
         return [r for r in results if r is not None]
 

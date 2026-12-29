@@ -28,8 +28,12 @@ class AlertStore:
         self.path = str(db_path)
         self.mirror: Any | None = None
         self._lock = threading.RLock()
-        self.conn = sqlite3.connect(self.path, check_same_thread=False)
+        self.conn = sqlite3.connect(self.path, check_same_thread=False, timeout=15.0)
         self.conn.row_factory = sqlite3.Row
+        # 参考 Frigate / 生产 SQLite 实践：WAL 允许读写并行，busy_timeout 避免并发写立刻报 locked。
+        self.conn.execute("PRAGMA journal_mode=WAL")
+        self.conn.execute("PRAGMA synchronous=NORMAL")
+        self.conn.execute("PRAGMA busy_timeout=5000")
         self.conn.execute(
             """
             CREATE TABLE IF NOT EXISTS alerts (
@@ -96,6 +100,10 @@ class AlertStore:
                 payload TEXT NOT NULL DEFAULT '{}'
             );
             CREATE INDEX IF NOT EXISTS idx_evidence_alert ON alert_evidence(alert_id, id);
+            CREATE INDEX IF NOT EXISTS idx_alerts_dedupe ON alerts(dedupe_key, status);
+            CREATE INDEX IF NOT EXISTS idx_alerts_status_created ON alerts(status, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_alerts_created ON alerts(created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_alerts_domain ON alerts(domain);
             CREATE TABLE IF NOT EXISTS assets (
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
@@ -473,6 +481,21 @@ class AlertStore:
                 pass
             out.append(d)
         return out
+
+    def latest_evidence(self, alert_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT * FROM alert_evidence WHERE alert_id=? ORDER BY id DESC LIMIT 1",
+                (str(alert_id),),
+            ).fetchone()
+        if row is None:
+            return None
+        d = dict(row)
+        try:
+            d["payload"] = json.loads(d.get("payload") or "{}")
+        except (TypeError, ValueError):
+            d["payload"] = {}
+        return d
 
     def resource_audit(self, resource_id: str, limit: int = 100) -> list[dict[str, Any]]:
         with self._lock:
