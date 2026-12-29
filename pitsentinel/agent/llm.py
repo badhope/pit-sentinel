@@ -32,7 +32,6 @@ class LLMResult:
     usage: dict[str, int] = field(default_factory=dict)
     endpoint: str = ""
     attempts: int = 1
-    model: str = ""
 
 
 def _as_arguments(value: Any) -> str:
@@ -71,13 +70,8 @@ class LLMClient:
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
         on_delta: Callable[[str], Any | Awaitable[Any]] | None = None,
-        model_override: str | None = None,
     ) -> LLMResult:
-        override = (model_override or "").strip()
-        if override and override != self.settings.model and self.settings.model_configured:
-            endpoints = [ModelEndpoint(self.settings.base_url.rstrip("/"), self.settings.api_key, override, "primary")]
-        else:
-            endpoints = self.settings.endpoints()
+        endpoints = self.settings.endpoints()
         if not endpoints:
             raise LLMError("未配置模型：PITSENTINEL_LLM_BASE_URL / API_KEY / MODEL")
         errors: list[str] = []
@@ -185,7 +179,7 @@ class LLMClient:
             prompt_t = estimate_tokens(messages)
             completion_t = max(1, len(content) // 4)
             usage = {"prompt_tokens": prompt_t, "completion_tokens": completion_t, "total_tokens": prompt_t + completion_t}
-        return LLMResult(content=content, tool_calls=tool_calls, usage=usage, endpoint=ep.label or ep.model, model=ep.model)
+        return LLMResult(content=content, tool_calls=tool_calls, usage=usage, endpoint=ep.label or ep.model)
 
     @staticmethod
     def _result_from_json(data: dict[str, Any], ep: ModelEndpoint, messages: list[dict[str, Any]] | None = None) -> LLMResult:
@@ -208,4 +202,4 @@ class LLMClient:
             completion_t = max(1, len(content) // 4)
             usage = {"prompt_tokens": prompt_t, "completion_tokens": completion_t,
                      "total_tokens": prompt_t + completion_t}
-        return LLMResult(content=content, tool_calls=tool_calls, usage=usage, endpoint=ep.label or ep.model, model=ep.model)
+        return LLMResult(content=content, tool_calls=tool_calls, usage=usage, endpoint=ep.label or ep.model)
