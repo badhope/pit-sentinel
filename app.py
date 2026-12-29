@@ -9,6 +9,7 @@ import secrets
 import threading
 import time
 import uuid
+from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Literal
@@ -49,11 +50,58 @@ try:
     _mcp_app = create_mcp_app(lambda: get_agent_service())
 except Exception:  # noqa: BLE001
     _mcp_app = None
+
+
+async def _startup_tasks() -> None:
+    """启动钩子：PITSENTINEL_RESTORE_CAMERAS=1 时按台账恢复上次运行的摄像头任务。"""
+    if os.environ.get("PITSENTINEL_RESTORE_CAMERAS", "0") not in {"1", "true", "True"}:
+        return
+    for cfg in store.list_camera_configs():
+        if not cfg.get("is_active"):
+            continue
+        try:
+            await camera_manager.start_camera(
+                cfg["camera_id"], cfg["source_type"], cfg["source_uri"],
+                environment=cfg.get("environment") or {},
+            )
+        except Exception:  # noqa: BLE001 - 单路摄像头失败不阻断服务启动
+            continue
+
+
+async def _shutdown_tasks() -> None:
+    try:
+        await camera_manager.stop_all()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+@asynccontextmanager
+async def _app_lifespan(app_instance):
+    mcp_cm = None
+    if _mcp_app is not None:
+        try:
+            candidate = _mcp_app.lifespan(app_instance)
+            await candidate.__aenter__()
+            mcp_cm = candidate
+        except Exception:  # noqa: BLE001 - 多次 TestClient/头less 启动时 MCP 会话管理器不可重入，降级为不挂 MCP 生命周期
+            mcp_cm = None
+    try:
+        await _startup_tasks()
+        yield
+    finally:
+        await _shutdown_tasks()
+        if mcp_cm is not None:
+            try:
+                await mcp_cm.__aexit__(None, None, None)
+            except Exception:  # noqa: BLE001
+                pass
+
+
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.10.0",
+    version="1.11.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
-    lifespan=_mcp_app.lifespan if _mcp_app is not None else None,
+    lifespan=_app_lifespan,
 )
 obs = Observability()
 alert_notifier = WebhookNotifier.from_env()
@@ -171,7 +219,7 @@ def _default_assets() -> list[dict[str, Any]]:
             "id": f"GW-{pid}", "name": f"{pack.name} · 边缘网关", "kind": "gateway", "domain": pid,
             "location": "现场边缘机房" if pid != "tunnel" else "隧道口弱电箱",
             "last_heartbeat": now - gateway_offsets.get(pid, 120),
-            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.10.0", "domains": pack.name},
+            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.11.0", "domains": pack.name},
         })
     return assets
 
@@ -502,6 +550,16 @@ def _build_camera_pipeline(camera_id: str) -> EdgePipeline:
             excavator_model if excavator_model.exists() else None,
             conf_threshold=conf,
         )
+    pose_estimator = None
+    pose_model_raw = os.environ.get("PITSENTINEL_POSE_MODEL", "").strip()
+    if pose_model_raw:
+        pose_path = Path(pose_model_raw)
+        if not pose_path.exists():
+            raise RuntimeError(f"未找到姿态关键点 ONNX 模型：{pose_path}")
+        from pitsentinel.pose import YoloV8PoseONNXDetector
+        pose_estimator = YoloV8PoseONNXDetector(
+            pose_path, conf_threshold=float(os.environ.get("PITSENTINEL_POSE_CONF", "0.5"))
+        )
     return EdgePipeline(
         detector=detector,
         engine=engine,
@@ -513,6 +571,7 @@ def _build_camera_pipeline(camera_id: str) -> EdgePipeline:
         zones=_load_camera_zones() or None,
         lines=_load_camera_lines() or None,
         review=os.environ.get("PITSENTINEL_REVIEW", "0") in {"1", "true", "True"},
+        pose_estimator=pose_estimator,
     )
 
 
@@ -830,8 +889,25 @@ def latest_state() -> dict[str, Any]:
 
 
 @app.get("/api/alerts")
-def list_alerts(status: str | None = None) -> dict[str, Any]:
-    return {"items": store.list_alerts(status), "stats": store.stats()}
+def list_alerts(
+    status: str | None = None, domain: str | None = None, camera_id: str | None = None,
+    severity: str | None = None, limit: int | None = None, offset: int = 0,
+) -> dict[str, Any]:
+    rows = store.list_alerts(status)
+    if domain:
+        rows = [a for a in rows if a.get("domain") == domain]
+    if camera_id:
+        rows = [a for a in rows if a.get("camera_id") == camera_id]
+    if severity:
+        rows = [a for a in rows if a.get("severity") == severity]
+    total = len(rows)
+    start = max(0, int(offset or 0))
+    if limit is not None:
+        take = max(1, min(2000, int(limit)))
+        rows = rows[start:start + take]
+    elif start:
+        rows = rows[start:]
+    return {"items": rows, "stats": store.stats(), "total": total, "limit": limit, "offset": start}
 
 
 @app.get("/api/alerts/export.csv")

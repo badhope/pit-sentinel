@@ -38,6 +38,7 @@ class EdgePipeline:
         zones: list[dict[str, Any]] | None = None,
         lines: list[dict[str, Any]] | None = None,
         review: bool = False,
+        pose_estimator: Any = None,
         clock: Any = None,
     ) -> None:
         self.detector = detector
@@ -61,6 +62,7 @@ class EdgePipeline:
         self.zone_monitor = ZoneMonitor(zones) if zones else None
         self.line_monitor = LineMonitor(lines) if lines else None
         self.review_classifier = ReviewClassifier() if review else None
+        self.pose_estimator = pose_estimator
 
     @staticmethod
     def _normalize_ppe_label(label: str) -> str:
@@ -78,7 +80,7 @@ class EdgePipeline:
             "vehicle": "truck",
         }.get(key, key)
 
-    def _apply_ppe_assignment(self, raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def _apply_ppe_assignment(self, raw: list[dict[str, Any]], poses: list[Any] | None = None) -> list[dict[str, Any]]:
         """Track raw detections, assign Hardhat/Safety Vest to persons, smooth, emit schema labels."""
         normalized = [{**d, "label": self._normalize_ppe_label(d.get("label", ""))} for d in raw]
         tracked = self.tracker.update(normalized)
@@ -87,7 +89,7 @@ class EdgePipeline:
         vests = [d for d in tracked if d["label"] == "safety_vest"]
         direct_ppe = [d for d in tracked if d["label"] in {"no_helmet", "no_vest"}]
         others = [d for d in tracked if d["label"] not in {"person", "hardhat", "safety_vest", "no_helmet", "no_vest"}]
-        statuses = self.ppe_smoother.update(assign_ppe(persons, hardhats, vests)) if self.ppe_smoother else []
+        statuses = self.ppe_smoother.update(assign_ppe(persons, hardhats, vests, poses=poses)) if self.ppe_smoother else []
         return others + persons + direct_ppe + violations_from_statuses(statuses)
 
     def process_frame(
@@ -99,8 +101,9 @@ class EdgePipeline:
     ) -> dict[str, Any]:
         self.frame_index += 1
         raw = [d.to_schema_dict() for d in self.detector.infer(image_bgr)]
+        poses = self.pose_estimator.infer_poses(image_bgr) if self.pose_estimator is not None else None
         detections = (
-            self._apply_ppe_assignment(raw)
+            self._apply_ppe_assignment(raw, poses=poses)
             if self.ppe_smoother is not None
             else self.tracker.update(raw)
         )

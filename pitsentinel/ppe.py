@@ -22,6 +22,8 @@ from typing import Any
 
 import numpy as np
 
+from .pose import HEAD_KEYPOINTS, TORSO_KEYPOINTS, Pose, match_poses
+
 MIN_ITEM_OVERLAP = 0.3  # fraction of a PPE box that must fall inside the body region
 
 
@@ -29,17 +31,32 @@ def _box(obj: dict[str, Any]) -> np.ndarray:
     return np.array(obj["bbox"], dtype=float)
 
 
-def head_region(person: dict[str, Any]) -> np.ndarray:
-    """Region where a worn hardhat should appear (bbox fallback without pose)."""
+def head_region(person: dict[str, Any], pose: Pose | None = None) -> np.ndarray:
+    """Region where a worn hardhat should appear；有姿态时用面部关键点，否则退回人体框比例区域。"""
     x1, y1, x2, y2 = _box(person)
+    w = x2 - x1
     h = y2 - y1
+    pts = pose.visible(HEAD_KEYPOINTS) if pose is not None else np.empty((0, 2))
+    if len(pts):
+        cx, cy = pts.mean(axis=0)
+        size = max(float(np.ptp(pts[:, 0])), 0.25 * w)
+        return np.array([cx - size, cy - 1.5 * size, cx + size, cy + 0.75 * size], dtype=float)
     return np.array([x1, y1 - 0.1 * h, x2, y1 + 0.3 * h], dtype=float)
 
 
-def torso_region(person: dict[str, Any]) -> np.ndarray:
-    """Region where a worn safety vest should appear (bbox fallback without pose)."""
+def torso_region(person: dict[str, Any], pose: Pose | None = None) -> np.ndarray:
+    """Region where a worn safety vest should appear；有肩/髋关键点时按躯干范围，否则退回比例区域。"""
     x1, y1, x2, y2 = _box(person)
+    w = x2 - x1
     h = y2 - y1
+    pts = pose.visible(TORSO_KEYPOINTS) if pose is not None else np.empty((0, 2))
+    if len(pts) >= 2:
+        px1, py1 = pts.min(axis=0)
+        px2, py2 = pts.max(axis=0)
+        if py2 - py1 < 0.2 * h:  # hips not visible
+            py2 = py1 + 0.4 * h
+        pad = 0.2 * w
+        return np.array([px1 - pad, py1 - 0.05 * h, px2 + pad, py2], dtype=float)
     return np.array([x1, y1 + 0.2 * h, x2, y1 + 0.7 * h], dtype=float)
 
 
@@ -74,6 +91,7 @@ class PersonPPEStatus:
     person: dict[str, Any]
     has_hardhat: bool
     has_vest: bool
+    pose: Pose | None = None
 
     @property
     def track_id(self) -> Any:
@@ -84,16 +102,21 @@ def assign_ppe(
     persons: list[dict[str, Any]],
     hardhats: list[dict[str, Any]],
     vests: list[dict[str, Any]],
+    poses: list[Pose] | None = None,
 ) -> list[PersonPPEStatus]:
-    """Work out which tracked person is wearing which PPE item via region overlap."""
+    """Work out which tracked person is wearing which PPE item via region overlap (+ optional pose)."""
     if not persons:
         return []
-    heads = np.array([head_region(p) for p in persons]).reshape(-1, 4)
-    torsos = np.array([torso_region(p) for p in persons]).reshape(-1, 4)
+    matched_poses: list[Pose | None] = match_poses(persons, poses or [])
+    heads = np.array([head_region(p, pose) for p, pose in zip(persons, matched_poses)]).reshape(-1, 4)
+    torsos = np.array([torso_region(p, pose) for p, pose in zip(persons, matched_poses)]).reshape(-1, 4)
     with_hardhat = _assign(hardhats, heads)
     with_vest = _assign(vests, torsos)
     return [
-        PersonPPEStatus(person=p, has_hardhat=i in with_hardhat, has_vest=i in with_vest)
+        PersonPPEStatus(
+            person=p, has_hardhat=i in with_hardhat, has_vest=i in with_vest,
+            pose=matched_poses[i] if i < len(matched_poses) else None,
+        )
         for i, p in enumerate(persons)
     ]
 

@@ -76,5 +76,28 @@ class StorageHardeningTests(unittest.TestCase):
             self.assertIsNone(st.get_camera_config("CAM-09"))
 
 
+
+
+class AlertDiffUpdateTests(unittest.TestCase):
+    def test_identical_upsert_keeps_updated_at_and_change_updates(self):
+        import os
+        import tempfile
+        import time as _time
+        from pitsentinel.store import AlertStore
+        with tempfile.TemporaryDirectory() as d:
+            st = AlertStore(os.path.join(d, "m.db"))
+            ev = {"dedupe_key": "dk1", "rule": "R1", "severity": "high", "title": "t", "detail": "d",
+                  "suggestion": "s", "confidence": 0.9, "evidence": {"x": 1}}
+            [a1] = st.upsert_events("CAM-01", 1.0, [ev])
+            _time.sleep(0.01)
+            [a2] = st.upsert_events("CAM-01", 2.0, [ev])
+            self.assertEqual(a1["updated_at"], a2["updated_at"])
+            _time.sleep(0.01)
+            ev2 = {**ev, "severity": "medium"}
+            [a3] = st.upsert_events("CAM-01", 3.0, [ev2])
+            self.assertGreater(a3["updated_at"], a1["updated_at"])
+            self.assertEqual(a3["severity"], "medium")
+
+
 if __name__ == "__main__":
     unittest.main()

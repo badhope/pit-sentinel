@@ -104,6 +104,10 @@ start.bat
 34. **检测评估补齐 P/R/F1**：`POST /api/evaluation/detections` 在 mAP@50/75/50-95 与混淆矩阵基础上，增加 Precision / Recall / F1 的 @50 与 @75。
 35. **越线与静止目标复核**：`LineMonitor` 基于 `supervision.LineZone` 统计越线进出与轨迹号；`ReviewClassifier` / `StaticObjectFilter` 参考 Frigate `review/severity.py` 识别长时间静止目标并给事件补充 `review/review_severity/review_reasons`；`EdgePipeline` 支持 `lines=` 与 `review=True` 输出 `result["lines"]` / `result["review"]`。
 36. **RF-DETR 多类路线**：`RFDETRGenericONNXDetector` 支持 RF-DETR 导出的 `(dets, labels)` ONNX 与自定义类别/schema 映射（`PITSENTINEL_PPE_ARCH=rfdetr`）；新增 `tools/rfdetr_ppe_pipeline.py`（`check` / `train --export`，训练依赖 PyTorch/GPU，按需安装）；前端视频巡检页新增“真实摄像头接入”面板：填写 source_type/URI/抽帧间隔即可启停，实时展示 MJPEG 画面、帧数、检测计数与错误信息。
+37. **姿态关键点感知 PPE（ONNX 路线）**：新增 `pitsentinel/pose.py`（COCO-17 关键点常量、`Pose.visible`、IoU 贪心 `match_poses`、通用 `YoloV8PoseONNXDetector` 解码 `(1,56,N)/(1,N,56)`，不依赖 ultralytics/torch）；`head_region`/`torso_region` 在有人体姿态时改用面部/肩髋关键点（对齐 Construction-PPE `pose.py` 与 `ppe_assigner.py` 的思路），无姿态自动退回人体框比例；设置 `PITSENTINEL_POSE_MODEL` 后摄像头管线自动把姿态匹配进 PPE 归属。
+38. **Alembic 数据库迁移**：新增 `alembic.ini`、`alembic/env.py`（复用 `PITSENTINEL_DB`）、`alembic/versions/0001_initial_schema.py`（完整建表与索引）；`alembic upgrade head` 可与 `AlertStore` 轻量迁移台账共存；`requirements.txt` 增加 `alembic`，CI 增加迁移校验。
+39. **启动恢复与优雅关闭**：FastAPI lifespan 合并 FastMCP 生命周期；`PITSENTINEL_RESTORE_CAMERAS=1` 时启动阶段按摄像头台账恢复 `is_active=true` 的任务，关闭时统一停止所有摄像头任务。
+40. **告警查询与写入优化**：`GET /api/alerts` 增加 `domain/camera_id/severity/limit/offset` 过滤与分页（返回 `total`）；`AlertStore.upsert_events` 参考 Frigate `should_update_db` 做字段级 diff，内容完全一致时不再无意义 UPDATE、保留 `updated_at`。
 
 ## 深基坑 R1–R8 规则场景
 
@@ -144,6 +148,7 @@ start.bat
 │   ├── metrics.py          # supervision.metrics mAP 与检测混淆矩阵
 │   ├── notify.py           # 告警 webhook + SMTP 邮件通知（冷却/异步/多地址）
 │   ├── review.py           # 静止目标过滤 + Frigate 风格复核分级
+│   ├── pose.py             # COCO-17 姿态关键点 / YOLOv8-pose ONNX / 人体姿态匹配
 │   ├── config.py           # pydantic-settings 核心配置
 │   ├── edge_pipeline.py    # 检测→跟踪→标定→规则引擎→时序门控→区域→上报
 │   └── agent/              # Agent 任务机/工具/审批/压缩/注入防护/RAG/VLM
@@ -160,13 +165,14 @@ start.bat
 │   ├── index.html          # 一体化前端（由 tools/build_web.py 生成）
 │   ├── assets/             # 8 类高清 PBR 贴图/法线/粗糙度、360° 环境全景、日/夜背景、监控底图、CC0 glTF 模型及授权文件
 │   └── vendor/             # three.module.js、addons/、cannon-es.js、echarts.min.js
-├── tests/                  # 115 项自动测试（含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
+├── tests/                  # 121 项自动测试（含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
 ├── tools/                  # 边缘视频入口、前端重建脚本、RF-DETR 训练/导出辅助
 ├── deploy/                 # PostGIS 初始化 SQL、OTel Collector 配置
 ├── docs/                   # 现场旁路试点与评估方案、素材来源与许可清单（ASSETS_AND_LICENSES.md）
 ├── docker-compose.infra.yml # 可选 PostgreSQL/PostGIS + MinIO + OTel Collector
 ├── knowledge/              # 内置演示处置手册（非规范原文，可替换为正式规范/施工方案）
 ├── configs/                # 相机标定示例、Agent 环境变量示例、infra.example.env、domains/*.json
+├── alembic.ini / alembic/  # Alembic 数据库迁移配置与 0001_initial_schema 初始迁移
 ├── models/                 # 模型下载脚本与本地 ONNX（大文件不打进 zip）
 ├── requirements.txt
 ├── start.sh / start.bat
@@ -197,7 +203,7 @@ start.bat
 | GET | `/api/cameras/{id}/stream` | MJPEG 实时流（首帧等待最多 6s） |
 | GET | `/api/cameras/{id}/result` | 最新检测/规则结果（含 zones / lines / review） |
 | GET | `/api/state` | 最近一帧结果 + 告警 + 统计 |
-| GET | `/api/alerts` | 告警列表，可按 `?status=pending` 过滤 |
+| GET | `/api/alerts` | 告警列表，支持 `status/domain/camera_id/severity/limit/offset` 过滤分页并返回 `total` |
 | GET | `/api/alerts/export.csv` | 告警台账 CSV 导出（支持 status/domain/camera_id/severity 过滤） |
 | GET | `/api/alerts/{alert_id}/evidence` | 告警证据包：结构化证据、帧快照、生命周期时间线、关联传感器时序 |
 | POST | `/api/alerts/{alert_id}/evidence/archive` | 归档告警证据包到对象存储（S3/本地），写审计 |
@@ -237,7 +243,7 @@ cd 基坑哨兵_后端
 python3 -m unittest discover -s tests -v
 ```
 
-当前 **115 项测试**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑、YOLOv5/v8 与 RF-DETR ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 115 项全部通过（无 ONNX 模型时检测器相关用例自动跳过）；
+当前 **121 项测试**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑/姿态关键点区域、YOLOv5/v8、RF-DETR 与 YOLO-pose ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、告警分页过滤与字段级 diff、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、Alembic 初始迁移升级、应用 lifespan 启停、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 121 项全部通过（无 ONNX 模型时检测器相关用例自动跳过）；
 
 ## 前端修改后的同步方式
 
@@ -280,6 +286,8 @@ PYTHONPATH=. python3 tools/run_edge_video.py /path/to/video.mp4 \
 | `PITSENTINEL_ALERT_WEBHOOK_URL` | 告警 webhook 地址（多个用逗号分隔），默认关闭 |
 | `PITSENTINEL_ALERT_WEBHOOK_COOLDOWN_S` / `PITSENTINEL_ALERT_WEBHOOK_TIMEOUT` | 同一 `dedupe_key` 冷却秒数（默认 30）与单次超时（默认 3s） |
 | `PITSENTINEL_PPE_ARCH` | `PITSENTINEL_PPE_MODEL` 的模型架构：`yolo`（默认 YOLOv5/v8）或 `rfdetr`（RF-DETR 导出 ONNX） |
+| `PITSENTINEL_POSE_MODEL` / `PITSENTINEL_POSE_CONF` | YOLOv8-pose ONNX 路径与置信度（默认 0.5）；配置后 PPE 归属自动使用姿态关键点区域 |
+| `PITSENTINEL_RESTORE_CAMERAS` | 设为 `1` 时 FastAPI 启动阶段按摄像头台账恢复 `is_active=true` 任务 |
 | `PITSENTINEL_LINES_FILE` | 越线配置 JSON（数组或 `{"lines":[...]}`），字段 `name/start/end/labels/minimum_crossing_threshold` |
 | `PITSENTINEL_REVIEW` | 设为 `1` 启用静止目标过滤与事件复核分级（`result["review"]`） |
 | `PITSENTINEL_SMTP_HOST/PORT/USER/PASSWORD/TLS` | SMTP 邮件告警服务器配置（端口 465 自动 SSL，其余可用 STARTTLS） |

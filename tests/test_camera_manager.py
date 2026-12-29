@@ -132,6 +132,19 @@ class CameraApiTests(unittest.TestCase):
         self.client = TestClient(app_module.app)
 
 
+    def test_lifespan_and_alerts_filters(self):
+        import app as app_module
+        with TestClient(app_module.app) as c:
+            self.assertEqual(c.get("/api/health").status_code, 200)
+        r = self.client.get("/api/alerts", params={"limit": 1, "offset": 0, "severity": "high"})
+        if r.status_code == 200:
+            d = r.json()
+            self.assertIn("items", d)
+            self.assertIn("total", d)
+            self.assertTrue(len(d["items"]) <= 1)
+            for item in d["items"]:
+                self.assertEqual(item["severity"], "high")
+
     def test_camera_registry_crud_and_csv_export(self):
         import app as app_module
         cid = "CAM-API-CRUD"

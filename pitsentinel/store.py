@@ -195,14 +195,26 @@ class AlertStore:
                 (dedupe,),
             ).fetchone()
             if existing:
-                self.conn.execute(
-                    "UPDATE alerts SET severity=?, title=?, detail=?, suggestion=?, confidence=?, evidence=?, domain=?, updated_at=? WHERE id=?",
-                    (
-                        e["severity"], e["title"], e["detail"], e["suggestion"],
-                        float(e["confidence"]), json.dumps(e.get("evidence", {}), ensure_ascii=False),
-                        ev_domain, now, existing["id"],
-                    ),
+                new_evidence = json.dumps(e.get("evidence", {}), ensure_ascii=False)
+                new_confidence = float(e["confidence"])
+                # 参考 Frigate maintainer.should_update_db：字段完全一致时不做无意义 UPDATE（保留 updated_at）
+                changed = (
+                    str(existing["severity"]) != str(e["severity"])
+                    or str(existing["title"]) != str(e["title"])
+                    or str(existing["detail"]) != str(e["detail"])
+                    or str(existing["suggestion"]) != str(e["suggestion"])
+                    or abs(float(existing["confidence"]) - new_confidence) > 1e-9
+                    or str(existing["evidence"]) != new_evidence
+                    or str(existing["domain"]) != ev_domain
                 )
+                if changed:
+                    self.conn.execute(
+                        "UPDATE alerts SET severity=?, title=?, detail=?, suggestion=?, confidence=?, evidence=?, domain=?, updated_at=? WHERE id=?",
+                        (
+                            e["severity"], e["title"], e["detail"], e["suggestion"],
+                            new_confidence, new_evidence, ev_domain, now, existing["id"],
+                        ),
+                    )
                 row = self.conn.execute("SELECT * FROM alerts WHERE id=?", (existing["id"],)).fetchone()
             else:
                 aid = "A-" + uuid.uuid4().hex[:10].upper()

@@ -21,6 +21,9 @@ jobs:
         run: bash models/download_excavator_model.sh
       - name: Lint
         run: ruff check .
+      - name: Alembic migration check
+        run: |
+          PITSENTINEL_DB=/tmp/ci_alembic.db python -m alembic -c alembic.ini upgrade head
       - name: Test
         run: python -m pytest -q
       - name: Verify bundled web page is in sync with prototype

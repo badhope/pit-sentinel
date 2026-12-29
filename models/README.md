@@ -26,3 +26,8 @@
 - 将导出的 ONNX 放到本目录并设置 `PITSENTINEL_PPE_MODEL`；后端摄像头管线会自动启用 PPE 归属 + 轨迹平滑（`EdgePipeline(enable_ppe_assignment=True)`）。注意：`Construction-PPE-Detection` 的 `ppe.pt` 由 Ultralytics YOLOv8 训练，存在 AGPL 风险；建议用 Apache-2.0 的 RF-DETR 训练同类别后导出 ONNX，再接入本检测器。
 - 模型训练/导出可用参考项目 `rf-detr`（Apache-2.0）：`python3 tools/rfdetr_ppe_pipeline.py check` 检查环境，`train --dataset-dir <COCO目录> --output-dir outputs/ppe_rfdetr --export` 训练并导出 ONNX（需要 PyTorch/GPU，不在运行时 `requirements.txt`）。
 - RF-DETR 导出的多类 ONNX 可通过 `RFDETRGenericONNXDetector` 接入：设置 `PITSENTINEL_PPE_MODEL=<onnx>` 且 `PITSENTINEL_PPE_ARCH=rfdetr`；YOLOv5/v8 导出则保持默认 `yolo`。
+
+## 姿态关键点模型（可选，不随仓库分发）
+
+- `pitsentinel.pose.YoloV8PoseONNXDetector` 支持 YOLOv8-pose 导出的 ONNX（输出 `(1,56,N)` 或 `(1,N,56)`，COCO-17 关键点），设置 `PITSENTINEL_POSE_MODEL=/path/pose.onnx` 后，摄像头管线会把姿态与人员框按 IoU 匹配，`head_region`/`torso_region` 优先使用面部/肩髋关键点，无姿态时退回人体框比例区域。
+- 建议使用 Apache-2.0 或可商用许可的姿态权重自行导出；训练/导出不在运行时依赖内。
