@@ -37,10 +37,12 @@ class OpenCVCameraSource(CameraSource):
     def __init__(self, source: str | int) -> None:
         self.source = source
         self._cap: cv2.VideoCapture | None = None
+        self._eof = False
 
     async def connect(self) -> bool:
         loop = asyncio.get_running_loop()
         self._cap = await loop.run_in_executor(None, self._open)
+        self._eof = False
         return bool(self._cap is not None and self._cap.isOpened())
 
     def _open(self) -> cv2.VideoCapture:
@@ -51,7 +53,11 @@ class OpenCVCameraSource(CameraSource):
             return None
         loop = asyncio.get_running_loop()
         ok, frame = await loop.run_in_executor(None, self._cap.read)
-        return frame if ok else None
+        if not ok:
+            # 文件/断流：标记 EOF，避免 CameraManager 在 isOpen() 仍为 True 时无限空转
+            self._eof = True
+            return None
+        return frame
 
     async def release(self) -> None:
         cap = self._cap
@@ -62,7 +68,7 @@ class OpenCVCameraSource(CameraSource):
 
     @property
     def is_open(self) -> bool:
-        return self._cap is not None and self._cap.isOpened()
+        return self._cap is not None and self._cap.isOpened() and not self._eof
 
 
 class RTSPSource(OpenCVCameraSource):
@@ -113,6 +119,7 @@ class CameraManager:
         self._source_factory = source_factory or self._default_source_factory
         self._result_handler = result_handler
         self.jpeg_quality = max(10, min(95, int(jpeg_quality)))
+        self._subscribers: dict[str, set[asyncio.Queue[dict[str, Any]]]] = {}
 
     @staticmethod
     def _default_pipeline_factory(camera_id: str) -> Any:
@@ -131,6 +138,27 @@ class CameraManager:
         if kind == "webcam":
             return WebcamSource(source_uri)
         raise ValueError(f"不支持的摄像头源类型：{source_type!r}（可选 rtsp/file/webcam）")
+
+    def subscribe(self, camera_id: str, maxsize: int = 16) -> asyncio.Queue[dict[str, Any]]:
+        """订阅某路摄像头最新计数（供 WebSocket 推送）。"""
+        q: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=maxsize)
+        self._subscribers.setdefault(str(camera_id), set()).add(q)
+        return q
+
+    def unsubscribe(self, camera_id: str, queue: asyncio.Queue[dict[str, Any]]) -> None:
+        subs = self._subscribers.get(str(camera_id))
+        if not subs:
+            return
+        subs.discard(queue)
+        if not subs:
+            self._subscribers.pop(str(camera_id), None)
+
+    def _broadcast(self, camera_id: str, counts: dict[str, Any]) -> None:
+        for q in list(self._subscribers.get(str(camera_id), set())):
+            try:
+                q.put_nowait(dict(counts))
+            except asyncio.QueueFull:
+                pass
 
     def get(self, camera_id: str) -> CameraEntry | None:
         return self._entries.get(camera_id)
@@ -213,7 +241,8 @@ class CameraManager:
             await self.stop_camera(camera_id)
 
     @staticmethod
-    def _annotate(frame: np.ndarray, detections: list[dict[str, Any]], event_count: int) -> np.ndarray:
+    def _annotate(frame: np.ndarray, detections: list[dict[str, Any]], event_count: int,
+                  counts: dict[str, Any] | None = None) -> np.ndarray:
         canvas = frame.copy()
         h, w = canvas.shape[:2]
         colors = {
@@ -231,6 +260,16 @@ class CameraManager:
             cv2.putText(canvas, label, (x1, max(16, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1, cv2.LINE_AA)
         if event_count:
             cv2.putText(canvas, f"ALERT {event_count}", (12, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (42, 42, 220), 2, cv2.LINE_AA)
+        if counts:
+            lines = [
+                f"Persons: {counts.get('persons', 0)}  Machinery: {counts.get('machinery', 0)}",
+                f"Vehicles: {counts.get('vehicles', 0)}  Events: {counts.get('events', 0)}  Risk: {counts.get('risk_score', 0)}",
+            ]
+            for i, text in enumerate(lines):
+                y = h - 14 - (len(lines) - 1 - i) * 20
+                (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.48, 1)
+                cv2.rectangle(canvas, (8, y - th - 5), (12 + tw, y + 4), (15, 23, 30), -1)
+                cv2.putText(canvas, text, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (240, 244, 248), 1, cv2.LINE_AA)
         return canvas
 
     async def _process_loop(
@@ -275,10 +314,11 @@ class CameraManager:
                     "events": len(events),
                     "risk_score": int(result.get("risk_score") or 0),
                 }
-                annotated = self._annotate(frame, detections, len(events))
+                annotated = self._annotate(frame, detections, len(events), counts=entry.latest_counts)
                 ok, jpeg = cv2.imencode(".jpg", annotated, [int(cv2.IMWRITE_JPEG_QUALITY), self.jpeg_quality])
                 if ok:
                     entry.latest_frame = jpeg.tobytes()
+                self._broadcast(entry.camera_id, entry.latest_counts)
                 if self._result_handler is not None:
                     maybe = self._result_handler(entry.camera_id, result, frame)
                     if isinstance(maybe, Awaitable):

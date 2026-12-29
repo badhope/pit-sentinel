@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import csv
+import io
 import json
 import os
 import secrets
@@ -11,7 +13,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -28,7 +30,7 @@ from pitsentinel.config import CoreSettings
 from pitsentinel.domains import DomainRegistry
 from pitsentinel.engine import RiskEngine
 from pitsentinel.edge_pipeline import EdgePipeline
-from pitsentinel.notify import WebhookNotifier
+from pitsentinel.notify import EmailNotifier, WebhookNotifier
 from pitsentinel.schemas import (
     DetectionIn,
     EnvironmentState,
@@ -49,12 +51,23 @@ except Exception:  # noqa: BLE001
     _mcp_app = None
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.9.0",
+    version="1.10.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_mcp_app.lifespan if _mcp_app is not None else None,
 )
 obs = Observability()
 alert_notifier = WebhookNotifier.from_env()
+email_notifier = EmailNotifier.from_env()
+
+
+def _notify_alert_channels(alerts: list[dict[str, Any]]) -> None:
+    """新告警异步外发所有已配置通道（webhook / SMTP 邮件），失败不影响主流程。"""
+    if not alerts:
+        return
+    if alert_notifier.enabled:
+        alert_notifier.notify(alerts)
+    if email_notifier.enabled:
+        email_notifier.notify(alerts)
 
 BASE_DIR = Path(__file__).resolve().parent
 CORE_SETTINGS = CoreSettings()
@@ -158,7 +171,7 @@ def _default_assets() -> list[dict[str, Any]]:
             "id": f"GW-{pid}", "name": f"{pack.name} · 边缘网关", "kind": "gateway", "domain": pid,
             "location": "现场边缘机房" if pid != "tunnel" else "隧道口弱电箱",
             "last_heartbeat": now - gateway_offsets.get(pid, 120),
-            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.9.0", "domains": pack.name},
+            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.10.0", "domains": pack.name},
         })
     return assets
 
@@ -431,22 +444,30 @@ def _should_store_evidence(alert: dict[str, Any], snap: dict[str, Any], now: flo
     return (now - float(latest.get("ts") or 0.0)) >= EVIDENCE_MIN_INTERVAL_S
 
 
-def _load_camera_zones() -> list[dict[str, Any]]:
-    path = os.environ.get("PITSENTINEL_ZONES_FILE", "").strip()
+def _load_json_list(env_name: str, dict_key: str) -> list[dict[str, Any]]:
+    path = os.environ.get(env_name, "").strip()
     if not path:
         return []
-    zone_path = Path(path)
-    if not zone_path.exists():
-        raise RuntimeError(f"PITSENTINEL_ZONES_FILE 指向的区域配置不存在：{zone_path}")
+    cfg_path = Path(path)
+    if not cfg_path.exists():
+        raise RuntimeError(f"{env_name} 指向的配置不存在：{cfg_path}")
     try:
-        data = json.loads(zone_path.read_text(encoding="utf-8"))
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
     except Exception as exc:  # noqa: BLE001
-        raise RuntimeError(f"区域配置 JSON 解析失败：{exc}") from exc
+        raise RuntimeError(f"{env_name} 配置 JSON 解析失败：{exc}") from exc
     if isinstance(data, dict):
-        data = data.get("zones", [])
+        data = data.get(dict_key, [])
     if not isinstance(data, list):
-        raise RuntimeError("区域配置必须是 JSON 数组（或 {\"zones\": [...]}）")
+        raise RuntimeError(f"{env_name} 配置必须是 JSON 数组（或 {{\"{dict_key}\": [...]}}）")
     return data
+
+
+def _load_camera_zones() -> list[dict[str, Any]]:
+    return _load_json_list("PITSENTINEL_ZONES_FILE", "zones")
+
+
+def _load_camera_lines() -> list[dict[str, Any]]:
+    return _load_json_list("PITSENTINEL_LINES_FILE", "lines")
 
 
 def _build_camera_pipeline(camera_id: str) -> EdgePipeline:
@@ -458,9 +479,13 @@ def _build_camera_pipeline(camera_id: str) -> EdgePipeline:
         ppe_model = Path(ppe_model_raw)
         if not ppe_model.exists():
             raise RuntimeError(f"未找到 PPE 多类 ONNX 模型：{ppe_model}")
-        from pitsentinel.detector import build_ppe_detector
-
-        detector = build_ppe_detector(ppe_model, conf_threshold=conf)
+        arch = os.environ.get("PITSENTINEL_PPE_ARCH", "yolo").strip().lower()
+        if arch == "rfdetr":
+            from pitsentinel.detector import build_rfdetr_detector
+            detector = build_rfdetr_detector(ppe_model, conf_threshold=conf)
+        else:
+            from pitsentinel.detector import build_ppe_detector
+            detector = build_ppe_detector(ppe_model, conf_threshold=conf)
         ppe_assignment = True  # 多类 PPE 模型输出 Hardhat/Safety Vest，必须走归属/平滑
     else:
         person_model = Path(os.environ.get("PITSENTINEL_PERSON_MODEL", str(BASE_DIR / "models" / "yolox_s.onnx")))
@@ -486,6 +511,8 @@ def _build_camera_pipeline(camera_id: str) -> EdgePipeline:
         enable_ppe_assignment=ppe_assignment,
         ppe_smoothing_window=int(os.environ.get("PITSENTINEL_PPE_SMOOTH_WINDOW", "15")),
         zones=_load_camera_zones() or None,
+        lines=_load_camera_lines() or None,
+        review=os.environ.get("PITSENTINEL_REVIEW", "0") in {"1", "true", "True"},
     )
 
 
@@ -497,7 +524,7 @@ def _persist_camera_result(camera_id: str, result: dict[str, Any], frame: Any = 
     alerts = store.upsert_events(camera_id, result.get("timestamp", time.time()), events, domain="deep_pit")
     new_alerts = [a for a in alerts if a.get("dedupe_key") not in existing_keys]
     if new_alerts:
-        alert_notifier.notify(new_alerts)
+        _notify_alert_channels(new_alerts)
     snapshot = {
         "camera_id": camera_id, "timestamp": result.get("timestamp"), "domain": "deep_pit", "site_id": "default",
         "detections": result.get("detections", []), "environment": result.get("environment", {}),
@@ -532,9 +559,17 @@ camera_manager = CameraManager(
 
 class CameraStartPayload(BaseModel):
     camera_id: str = Field(min_length=1, max_length=64)
+    name: str = Field(default="", max_length=128)
     source_type: Literal["rtsp", "file", "webcam"] = "rtsp"
     source_uri: str = Field(min_length=1, max_length=512)
     sample_every: int = Field(default=1, ge=1, le=30)
+    environment: dict[str, Any] | None = None
+
+
+class CameraUpdatePayload(BaseModel):
+    name: str | None = Field(default=None, max_length=128)
+    source_type: Literal["rtsp", "file", "webcam"] | None = None
+    source_uri: str | None = Field(default=None, max_length=512)
     environment: dict[str, Any] | None = None
 
 
@@ -550,7 +585,7 @@ def ingest_frame(frame: FrameIn, _auth: None = Depends(require_write_auth)) -> d
     alerts = store.upsert_events(frame.camera_id, frame.timestamp, result["events"], domain=frame.domain)
     new_alerts = [a for a in alerts if a.get("dedupe_key") not in existing_keys]
     if new_alerts:
-        alert_notifier.notify(new_alerts)
+        _notify_alert_channels(new_alerts)
     frame_snapshot = {
         "camera_id": frame.camera_id, "timestamp": frame.timestamp, "domain": frame.domain,
         "site_id": frame.site_id,
@@ -579,9 +614,43 @@ def ingest_frame(frame: FrameIn, _auth: None = Depends(require_write_auth)) -> d
     return result
 
 
+def _camera_view(camera_id: str) -> dict[str, Any] | None:
+    runtime = {c["camera_id"]: c for c in camera_manager.list_cameras()}
+    for item in _merged_cameras(runtime):
+        if item["camera_id"] == camera_id:
+            return item
+    return None
+
+
+def _merged_cameras(runtime: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    runtime = runtime if runtime is not None else {c["camera_id"]: c for c in camera_manager.list_cameras()}
+    runtime = dict(runtime)
+    items: list[dict[str, Any]] = []
+    for cfg in store.list_camera_configs():
+        cid = cfg["camera_id"]
+        r = runtime.pop(cid, None)
+        items.append({
+            **cfg,
+            "running": bool(r and r.get("running")),
+            "frames": r.get("frames", 0) if r else 0,
+            "latest_counts": r.get("latest_counts", {}) if r else {},
+            "started_at": r.get("started_at") if r else None,
+            "last_error": r.get("last_error", "") if r else "",
+            "registered": True,
+        })
+    for cid, r in runtime.items():
+        items.append({
+            "camera_id": cid, "name": cid, "source_type": r.get("source_type", ""),
+            "source_uri": r.get("source_uri", ""), "is_active": bool(r.get("running")),
+            "environment": {}, **r, "registered": False,
+        })
+    items.sort(key=lambda x: x["camera_id"])
+    return items
+
+
 @app.post("/api/cameras/start")
 async def start_camera(body: CameraStartPayload, _perm: dict[str, Any] = Depends(require_write_auth)) -> dict[str, Any]:
-    """启动一路摄像头推理任务（RTSP / 文件 / 本地摄像头），缺模型时返回明确错误。"""
+    """启动一路摄像头推理任务并登记到摄像头台账（RTSP / 文件 / 本地摄像头）。"""
     try:
         ok = await camera_manager.start_camera(
             body.camera_id, body.source_type, body.source_uri,
@@ -593,18 +662,125 @@ async def start_camera(body: CameraStartPayload, _perm: dict[str, Any] = Depends
         raise HTTPException(status_code=503, detail=str(exc))
     if not ok:
         raise HTTPException(status_code=503, detail="摄像头连接失败或该 camera_id 已在运行")
-    return {"camera": next((c for c in camera_manager.list_cameras() if c["camera_id"] == body.camera_id), None)}
+    store.save_camera(
+        body.camera_id, name=body.name or body.camera_id, source_type=body.source_type,
+        source_uri=body.source_uri, is_active=True, environment=body.environment or {},
+    )
+    store.audit(_perm.get("subject") or "api", "camera.start", "camera", body.camera_id,
+                {"source_type": body.source_type, "source_uri": body.source_uri})
+    return {"camera": _camera_view(body.camera_id)}
+
+
+@app.post("/api/cameras/restore")
+async def restore_cameras(_perm: dict[str, Any] = Depends(require_write_auth)) -> dict[str, Any]:
+    """按台账中 is_active=true 的配置恢复摄像头任务（重启后手动/脚本调用）。"""
+    started: list[str] = []
+    failed: list[dict[str, str]] = []
+    for cfg in store.list_camera_configs():
+        if not cfg.get("is_active"):
+            continue
+        cid = cfg["camera_id"]
+        if camera_manager.get(cid) and camera_manager.get(cid).task and not camera_manager.get(cid).task.done():
+            started.append(cid)
+            continue
+        try:
+            ok = await camera_manager.start_camera(
+                cid, cfg["source_type"], cfg["source_uri"], environment=cfg.get("environment") or {},
+            )
+            if ok:
+                started.append(cid)
+            else:
+                failed.append({"camera_id": cid, "error": "连接失败"})
+        except Exception as exc:  # noqa: BLE001
+            failed.append({"camera_id": cid, "error": f"{type(exc).__name__}: {exc}"})
+    return {"started": started, "failed": failed, "items": _merged_cameras()}
+
+
+@app.post("/api/cameras/{camera_id}/start")
+async def start_registered_camera(
+    camera_id: str, sample_every: int = 1, _perm: dict[str, Any] = Depends(require_write_auth),
+) -> dict[str, Any]:
+    """按已登记配置启动摄像头。"""
+    cfg = store.get_camera_config(camera_id)
+    if cfg is None:
+        raise HTTPException(status_code=404, detail="摄像头配置不存在")
+    try:
+        ok = await camera_manager.start_camera(
+            camera_id, cfg["source_type"], cfg["source_uri"],
+            environment=cfg.get("environment") or {}, sample_every=sample_every,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if not ok:
+        raise HTTPException(status_code=503, detail="摄像头连接失败或已在运行")
+    store.set_camera_active(camera_id, True)
+    return {"camera": _camera_view(camera_id)}
+
+
+@app.put("/api/cameras/{camera_id}")
+async def update_camera_config(
+    camera_id: str, body: CameraUpdatePayload, _perm: dict[str, Any] = Depends(require_write_auth),
+) -> dict[str, Any]:
+    cfg = store.get_camera_config(camera_id)
+    if cfg is None:
+        raise HTTPException(status_code=404, detail="摄像头配置不存在")
+    entry = camera_manager.get(camera_id)
+    if entry is not None and entry.task is not None and not entry.task.done():
+        raise HTTPException(status_code=409, detail="摄像头运行中，请先停止再修改配置")
+    updated = store.save_camera(
+        camera_id,
+        name=body.name if body.name is not None else cfg.get("name", camera_id),
+        source_type=body.source_type if body.source_type is not None else cfg.get("source_type", "rtsp"),
+        source_uri=body.source_uri if body.source_uri is not None else cfg.get("source_uri", ""),
+        is_active=bool(cfg.get("is_active")),
+        environment=body.environment if body.environment is not None else cfg.get("environment") or {},
+    )
+    return {"camera": updated}
+
+
+@app.delete("/api/cameras/{camera_id}")
+async def delete_camera_config(camera_id: str, _perm: dict[str, Any] = Depends(require_write_auth)) -> dict[str, Any]:
+    await camera_manager.stop_camera(camera_id)
+    deleted = store.delete_camera_config(camera_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="摄像头配置不存在")
+    return {"camera_id": camera_id, "deleted": True}
 
 
 @app.post("/api/cameras/{camera_id}/stop")
 async def stop_camera(camera_id: str, _perm: dict[str, Any] = Depends(require_write_auth)) -> dict[str, Any]:
     stopped = await camera_manager.stop_camera(camera_id)
+    store.set_camera_active(camera_id, False)
     return {"camera_id": camera_id, "stopped": stopped}
 
 
 @app.get("/api/cameras")
 def list_cameras() -> dict[str, Any]:
-    return {"items": camera_manager.list_cameras(), "count": len(camera_manager.list_cameras())}
+    items = _merged_cameras()
+    return {"items": items, "count": len(items), "running": sum(1 for c in items if c.get("running"))}
+
+
+@app.websocket("/api/cameras/{camera_id}/counts/ws")
+async def camera_counts_ws(websocket: WebSocket, camera_id: str) -> None:
+    """WebSocket 实时推送某路摄像头计数与风险分（对应 Construction-PPE 的 WS 广播）。"""
+    await websocket.accept()
+    queue = camera_manager.subscribe(camera_id)
+    try:
+        latest = camera_manager.get(camera_id)
+        if latest is not None and latest.latest_counts:
+            await websocket.send_json({"camera_id": camera_id, "counts": latest.latest_counts, "heartbeat": False})
+        while True:
+            try:
+                counts = await asyncio.wait_for(queue.get(), timeout=15.0)
+                await websocket.send_json({"camera_id": camera_id, "counts": counts, "heartbeat": False})
+            except asyncio.TimeoutError:
+                await websocket.send_json({"camera_id": camera_id, "counts": {}, "heartbeat": True})
+    except WebSocketDisconnect:
+        pass
+    finally:
+        camera_manager.unsubscribe(camera_id, queue)
 
 
 @app.get("/api/cameras/{camera_id}/snapshot")
@@ -617,6 +793,11 @@ def camera_snapshot(camera_id: str) -> Response:
 
 @app.get("/api/cameras/{camera_id}/stream")
 async def camera_stream(camera_id: str) -> StreamingResponse:
+    # 摄像头刚启动时首帧推理可能尚未完成：等待最多 6 秒再决定是否 404，避免前端 MJPEG 首次请求误失败
+    for _ in range(60):
+        if camera_manager.get_latest_frame(camera_id) is not None:
+            break
+        await asyncio.sleep(0.1)
     if camera_manager.get_latest_frame(camera_id) is None:
         raise HTTPException(status_code=404, detail="摄像头无可用画面")
 
@@ -651,6 +832,36 @@ def latest_state() -> dict[str, Any]:
 @app.get("/api/alerts")
 def list_alerts(status: str | None = None) -> dict[str, Any]:
     return {"items": store.list_alerts(status), "stats": store.stats()}
+
+
+@app.get("/api/alerts/export.csv")
+def export_alerts_csv(
+    status: str | None = None, domain: str | None = None,
+    camera_id: str | None = None, severity: str | None = None,
+) -> StreamingResponse:
+    """服务端导出告警台账 CSV（UTF-8 BOM，Excel 可直接打开；对应参考项目 violations/export）。"""
+    rows = store.list_alerts(status)
+    if domain:
+        rows = [a for a in rows if a.get("domain") == domain]
+    if camera_id:
+        rows = [a for a in rows if a.get("camera_id") == camera_id]
+    if severity:
+        rows = [a for a in rows if a.get("severity") == severity]
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([
+        "id", "dedupe_key", "camera_id", "domain", "rule", "severity", "title",
+        "status", "status_label", "confidence", "created_at", "updated_at", "detail", "suggestion",
+    ])
+    for a in rows:
+        writer.writerow([
+            a.get("id", ""), a.get("dedupe_key", ""), a.get("camera_id", ""), a.get("domain", ""),
+            a.get("rule", ""), a.get("severity", ""), a.get("title", ""), a.get("status", ""),
+            a.get("status_label", ""), a.get("confidence", ""), a.get("created_at", ""), a.get("updated_at", ""),
+            a.get("detail", ""), a.get("suggestion", ""),
+        ])
+    headers = {"Content-Disposition": 'attachment; filename="pitsentinel_alerts.csv"'}
+    return StreamingResponse(iter(["\ufeff" + buf.getvalue()]), media_type="text/csv; charset=utf-8", headers=headers)
 
 
 @app.get("/api/alerts/{alert_id}/evidence")

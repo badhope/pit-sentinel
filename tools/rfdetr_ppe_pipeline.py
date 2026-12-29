@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""RF-DETR PPE/施工多类模型训练与 ONNX 导出辅助脚本（Apache-2.0 路线，规避 YOLOv8 AGPL 权重）。
+
+运行环境需要额外安装 GPU 训练依赖（不在 requirements.txt 内）：
+  pip install "rfdetr[train]"
+用法：
+  python3 tools/rfdetr_ppe_pipeline.py check
+  python3 tools/rfdetr_ppe_pipeline.py train --dataset-dir data/ppe_coco --output-dir outputs/ppe_rfdetr \\
+      --model nano --epochs 30 --batch-size 8 --export
+训练数据集采用 COCO 格式（YOLO 数据集可用五十岚/roboflow 脚本转换），类别顺序与
+pitsentinel.detector.PPE_CLASSES 一致时，导出的 ONNX 可直接被 RFDETRGenericONNXDetector 加载。
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import sys
+
+
+def check_environment() -> dict:
+    info = {
+        "rfdetr_installed": importlib.util.find_spec("rfdetr") is not None,
+        "torch_installed": importlib.util.find_spec("torch") is not None,
+        "onnxruntime_installed": importlib.util.find_spec("onnxruntime") is not None,
+        "hint": 'pip install "rfdetr[train]"  # 需要 PyTorch/GPU 环境；运行时推理只依赖 onnxruntime',
+    }
+    return info
+
+
+def cmd_check(_args: argparse.Namespace) -> int:
+    print(json.dumps(check_environment(), ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_train(args: argparse.Namespace) -> int:
+    try:
+        import rfdetr
+    except ImportError as exc:
+        print(f"缺少 rfdetr 训练依赖：{exc}\n请先执行：pip install \"rfdetr[train]\"", file=sys.stderr)
+        return 2
+    model_cls = getattr(rfdetr, args.model_class, None)
+    if model_cls is None:
+        print(f"当前 rfdetr 版本没有 {args.model_class}；可选 RFDETRNano/Small/Medium/Large", file=sys.stderr)
+        return 2
+    model = model_cls()
+    kwargs = {
+        "dataset_dir": args.dataset_dir,
+        "output_dir": args.output_dir,
+        "epochs": int(args.epochs),
+        "batch_size": int(args.batch_size),
+        "device": args.device,
+    }
+    if args.resolution:
+        kwargs["resolution"] = int(args.resolution)
+    model.train(**kwargs)
+    if args.export:
+        model.export(output_dir=args.output_dir, format="onnx")
+        print(f"ONNX 已导出到 {args.output_dir}；设置 PITSENTINEL_PPE_MODEL 指向导出的 .onnx 即可接入摄像头管线")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=" RF-DETR 施工 PPE 多类模型训练/导出辅助")
+    sub = parser.add_subparsers(dest="command", required=True)
+    p_check = sub.add_parser("check", help="检查本机 rfdetr/torch/onnxruntime 环境")
+    p_check.set_defaults(func=cmd_check)
+    p_train = sub.add_parser("train", help="训练 RF-DETR 并可选导出 ONNX")
+    p_train.add_argument("--dataset-dir", required=True, help="COCO 格式数据集目录")
+    p_train.add_argument("--output-dir", default="outputs/ppe_rfdetr", help="模型与 ONNX 输出目录")
+    p_train.add_argument("--model", dest="model_class", default="RFDETRNano",
+                         choices=["RFDETRNano", "RFDETRSmall", "RFDETRMedium", "RFDETRLarge"])
+    p_train.add_argument("--epochs", type=int, default=30)
+    p_train.add_argument("--batch-size", type=int, default=8)
+    p_train.add_argument("--resolution", type=int, default=None, help="输入分辨率（默认按模型变体）")
+    p_train.add_argument("--device", default="cuda")
+    p_train.add_argument("--export", action="store_true", help="训练结束后导出 ONNX")
+    p_train.set_defaults(func=cmd_train)
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

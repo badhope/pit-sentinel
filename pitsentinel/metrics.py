@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 import supervision as sv
-from supervision.metrics import MeanAveragePrecision
+from supervision.metrics import F1Score, MeanAveragePrecision, Precision, Recall
 from supervision.metrics.detection import ConfusionMatrix
 
 DEFAULT_CLASSES = [
@@ -73,8 +73,23 @@ def evaluate_detection_batch(
         map50 = float(res.map50)
         map75 = float(res.map75)
         map50_95 = float(res.map50_95)
+        try:
+            precision = Precision().update(pred_dets, target_dets).compute()
+            recall = Recall().update(pred_dets, target_dets).compute()
+            f1 = F1Score().update(pred_dets, target_dets).compute()
+            prf = {
+                "precision_50": round(float(precision.precision_at_50), 4),
+                "precision_75": round(float(precision.precision_at_75), 4),
+                "recall_50": round(float(recall.recall_at_50), 4),
+                "recall_75": round(float(recall.recall_at_75), 4),
+                "f1_50": round(float(f1.f1_50), 4),
+                "f1_75": round(float(f1.f1_75), 4),
+            }
+        except Exception:  # noqa: BLE001 - 某些边界批次（全空目标）指标库会自处理，失败时留空
+            prf = {}
     else:
         map50 = map75 = map50_95 = -1.0
+        prf = {}
     cm = ConfusionMatrix.from_detections(
         pred_dets, target_dets, classes=class_names,
         conf_threshold=max(0.0, min(1.0, float(conf_threshold))),
@@ -87,6 +102,7 @@ def evaluate_detection_batch(
             "map50": round(map50, 4) if map50 >= 0 else None,
             "map75": round(map75, 4) if map75 >= 0 else None,
             "map50_95": round(map50_95, 4) if map50_95 >= 0 else None,
+            **prf,
         },
         "confusion_matrix": {
             "labels": class_names + ["background"],

@@ -386,6 +386,92 @@ class ExcavatorRFDetector:
         return results
 
 
+class RFDETRGenericONNXDetector:
+    """通用 RF-DETR ONNX 检测器（支持自定义类别与 schema 映射）。
+
+    输出约定与 rf-detr 导出一致：dets [N,4] 归一化 cxcywh、labels [N,nc] logits；
+    输入 384x384（可配）RGB ImageNet 归一化。对应 Apache-2.0 RF-DETR 训练后导出的多类模型。
+    """
+
+    def __init__(
+        self,
+        model_path: str | Path | None = None,
+        class_names: tuple[str, ...] | list[str] = PPE_CLASSES,
+        schema_map: dict[str, str] | None = None,
+        conf_threshold: float = 0.35,
+        input_size: tuple[int, int] = (384, 384),
+        session: Any = None,
+        input_name: str | None = None,
+    ) -> None:
+        if session is None:
+            if model_path is None:
+                raise ValueError("model_path 与 session 至少提供一个")
+            path = Path(model_path)
+            if not path.exists():
+                raise FileNotFoundError(f"RF-DETR ONNX model not found: {path}")
+            import onnxruntime as ort
+            session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+        self.session = session
+        self.input_name = input_name or self.session.get_inputs()[0].name
+        self.class_names = [str(c) for c in class_names]
+        self.schema_map = dict(schema_map if schema_map is not None else PPE_SCHEMA_MAP)
+        self.conf_threshold = float(conf_threshold)
+        self.input_size = input_size
+        self.mean = np.array([0.485, 0.456, 0.406], dtype=np.float32).reshape(1, 1, 3)
+        self.std = np.array([0.229, 0.224, 0.225], dtype=np.float32).reshape(1, 1, 3)
+
+    def _preprocess(self, image_bgr: np.ndarray) -> np.ndarray:
+        h, w = self.input_size
+        rgb = cv2.cvtColor(cv2.resize(image_bgr, (w, h)), cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+        rgb = (rgb - self.mean) / self.std
+        return np.transpose(rgb, (2, 0, 1))[None, ...].astype(np.float32)
+
+    def _decode(self, dets: np.ndarray, labels: np.ndarray, src_w: int, src_h: int) -> list[Detection]:
+        det_arr = np.asarray(dets, dtype=np.float32)
+        logits = np.asarray(labels, dtype=np.float32)
+        if det_arr.ndim == 3:
+            det_arr = det_arr[0]
+        if logits.ndim == 3:
+            logits = logits[0]
+        if det_arr.ndim != 2 or det_arr.shape[1] < 4:
+            raise ValueError(f"RF-DETR dets 形状不支持：{det_arr.shape}")
+        if logits.ndim != 2 or logits.shape[0] != det_arr.shape[0]:
+            raise ValueError(f"RF-DETR labels 形状不支持：{logits.shape}")
+        # 较稳定 sigmoid（与 RF-DETR 二值/多标签输出一致）；若已是 0..1 概率也可直接使用
+        in_range = bool(np.all((logits >= 0.0) & (logits <= 1.0)))
+        probs = logits if in_range else 1.0 / (1.0 + np.exp(-np.clip(logits, -30.0, 30.0)))
+        results: list[Detection] = []
+        for i in range(probs.shape[0]):
+            cls_idx = int(np.argmax(probs[i]))
+            score = float(probs[i, cls_idx])
+            if score < self.conf_threshold:
+                continue
+            cx, cy, bw, bh = [float(v) for v in det_arr[i, :4]]
+            x1 = max(0.0, (cx - bw / 2.0) * src_w)
+            y1 = max(0.0, (cy - bh / 2.0) * src_h)
+            x2 = min(float(src_w), (cx + bw / 2.0) * src_w)
+            y2 = min(float(src_h), (cy + bh / 2.0) * src_h)
+            if x2 <= x1 or y2 <= y1:
+                continue
+            raw_name = self.class_names[cls_idx] if cls_idx < len(self.class_names) else f"class_{cls_idx}"
+            label = self.schema_map.get(raw_name, raw_name)
+            results.append(Detection(label=label, raw_class=raw_name, confidence=score, bbox=(x1, y1, x2, y2)))
+        results.sort(key=lambda d: d.confidence, reverse=True)
+        return results
+
+    def infer(self, image_bgr: np.ndarray) -> list[Detection]:
+        src_h, src_w = image_bgr.shape[:2]
+        outputs = self.session.run(None, {self.input_name: self._preprocess(image_bgr)})
+        if not isinstance(outputs, (list, tuple)) or len(outputs) < 2:
+            raise ValueError("RF-DETR ONNX 需要输出 dets 与 labels 两个张量")
+        return self._decode(outputs[0], outputs[1], src_w, src_h)
+
+
+def build_rfdetr_detector(model_path: str | Path, conf_threshold: float = 0.35) -> RFDETRGenericONNXDetector:
+    return RFDETRGenericONNXDetector(model_path, class_names=PPE_CLASSES, schema_map=PPE_SCHEMA_MAP,
+                                     conf_threshold=conf_threshold)
+
+
 class ConstructionDetector:
     """Two-model baseline: YOLOX for persons + RF-DETR for excavator parts/trucks."""
 

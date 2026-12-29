@@ -126,6 +126,16 @@ class AlertStore:
                 category TEXT NOT NULL DEFAULT '',
                 note TEXT NOT NULL DEFAULT ''
             );
+            CREATE TABLE IF NOT EXISTS cameras (
+                camera_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL DEFAULT '',
+                source_type TEXT NOT NULL DEFAULT 'rtsp',
+                source_uri TEXT NOT NULL DEFAULT '',
+                is_active INTEGER NOT NULL DEFAULT 0,
+                environment TEXT NOT NULL DEFAULT '{}',
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            );
             """
         )
         # 轻量迁移台账：记录已应用的 schema 版本，避免升级时无从追踪手工 ALTER。
@@ -136,6 +146,7 @@ class AlertStore:
             ("0001_initial", "alerts/sensors/audit/config/evidence/assets/evaluation schema"),
             ("0002_v18_hardening", "WAL/索引/证据节流与 PPE 扩展字段"),
             ("0003_v19_parity", "迁移台账与多摄像头/检测评估配套"),
+            ("0004_v20_cameras", "摄像头注册表 CRUD 与激活状态持久化"),
         ]
         now_mig = time.time()
         for version, description in migrations:
@@ -215,6 +226,67 @@ class AlertStore:
         for alert in results:
             self._mirror("alert", alert)
         return results
+
+    @staticmethod
+    def _camera_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+        d = dict(row)
+        d["is_active"] = bool(d.get("is_active"))
+        try:
+            d["environment"] = json.loads(d.get("environment") or "{}")
+        except Exception:  # noqa: BLE001
+            d["environment"] = {}
+        return d
+
+    def save_camera(
+        self, camera_id: str, name: str = "", source_type: str = "rtsp", source_uri: str = "",
+        is_active: bool = False, environment: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """新增/更新摄像头注册配置（对应电视监控摄像头台账）。"""
+        now = time.time()
+        with self._lock:
+            existing = self.conn.execute("SELECT created_at FROM cameras WHERE camera_id=?", (camera_id,)).fetchone()
+            env_json = json.dumps(environment or {}, ensure_ascii=False)
+            if existing:
+                self.conn.execute(
+                    "UPDATE cameras SET name=?, source_type=?, source_uri=?, is_active=?, environment=?, updated_at=? WHERE camera_id=?",
+                    (name or camera_id, source_type, source_uri, int(bool(is_active)), env_json, now, camera_id),
+                )
+            else:
+                self.conn.execute(
+                    "INSERT INTO cameras(camera_id, name, source_type, source_uri, is_active, environment, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+                    (camera_id, name or camera_id, source_type, source_uri, int(bool(is_active)), env_json, now, now),
+                )
+            self.conn.commit()
+            row = self.conn.execute("SELECT * FROM cameras WHERE camera_id=?", (camera_id,)).fetchone()
+        return self._camera_row_to_dict(row)
+
+    def list_camera_configs(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self.conn.execute("SELECT * FROM cameras ORDER BY camera_id").fetchall()
+        return [self._camera_row_to_dict(r) for r in rows]
+
+    def get_camera_config(self, camera_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.conn.execute("SELECT * FROM cameras WHERE camera_id=?", (camera_id,)).fetchone()
+        return None if row is None else self._camera_row_to_dict(row)
+
+    def set_camera_active(self, camera_id: str, active: bool) -> dict[str, Any] | None:
+        with self._lock:
+            cur = self.conn.execute(
+                "UPDATE cameras SET is_active=?, updated_at=? WHERE camera_id=?",
+                (int(bool(active)), time.time(), camera_id),
+            )
+            self.conn.commit()
+            if cur.rowcount == 0:
+                return None
+            row = self.conn.execute("SELECT * FROM cameras WHERE camera_id=?", (camera_id,)).fetchone()
+        return self._camera_row_to_dict(row)
+
+    def delete_camera_config(self, camera_id: str) -> bool:
+        with self._lock:
+            cur = self.conn.execute("DELETE FROM cameras WHERE camera_id=?", (camera_id,))
+            self.conn.commit()
+            return cur.rowcount > 0
 
     def active_dedupe_keys(self, dedupe_keys: list[str]) -> set[str]:
         """返回给定 dedupe_key 中当前仍活跃（未关闭）的集合，用于识别新建告警。"""

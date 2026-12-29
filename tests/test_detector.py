@@ -75,3 +75,34 @@ class YoloV8OnnxDetectorTests(unittest.TestCase):
         results = det.infer(np.zeros((64, 64, 3), dtype=np.uint8))
         self.assertEqual(len(results), 1)
         self.assertAlmostEqual(results[0].confidence, 0.72, places=4)
+
+
+class _FakeRFDetrSession:
+    class _Input:
+        name = "input"
+    def __init__(self, dets, labels):
+        self._dets, self._labels = dets, labels
+    def get_inputs(self):
+        return [self._Input()]
+    def run(self, _, feeds):
+        assert feeds["input"].shape == (1, 3, 384, 384)
+        return [self._dets, self._labels]
+
+
+class RfDetrGenericDetectorTests(unittest.TestCase):
+    def test_generic_rfdetr_decode_and_schema_mapping(self):
+        import numpy as np
+        from pitsentinel.detector import RFDETRGenericONNXDetector
+        dets = np.array([[[0.5, 0.5, 0.2, 0.2], [0.25, 0.25, 0.1, 0.1], [0.9, 0.9, 0.05, 0.05]]], dtype=np.float32)
+        labels = np.array([[[ -5.0, 4.0 ], [4.0, -5.0], [-6.0, -6.0]]], dtype=np.float32)
+        det = RFDETRGenericONNXDetector(
+            class_names=["Person", "Hardhat"], schema_map={"Person": "person", "Hardhat": "hardhat"},
+            conf_threshold=0.5, session=_FakeRFDetrSession(dets, labels),
+        )
+        results = det.infer(np.zeros((480, 640, 3), dtype=np.uint8))
+        by_label = {d.label: d for d in results}
+        self.assertEqual(set(by_label), {"person", "hardhat"})
+        x1, y1, x2, y2 = by_label["hardhat"].bbox
+        self.assertAlmostEqual((x1 + x2) / 2, 320.0, delta=1.0)
+        self.assertAlmostEqual((y1 + y2) / 2, 240.0, delta=1.0)
+        self.assertGreater(by_label["hardhat"].confidence, 0.9)

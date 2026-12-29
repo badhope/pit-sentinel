@@ -106,6 +106,20 @@ class CameraManagerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(manager.list_cameras(), [])
         self.assertFalse(await manager.stop_camera("cam-live"))
 
+
+    async def test_counts_subscription_receives_broadcast(self):
+        manager = CameraManager(
+            pipeline_factory=lambda cid: FakePipeline(),
+            source_factory=lambda kind, uri: FakeSource(_frames(2)),
+        )
+        q = manager.subscribe("cam-sub")
+        self.assertTrue(await manager.start_camera("cam-sub", "file", "fake.mp4", max_frames=2))
+        data = await asyncio.wait_for(q.get(), timeout=1.0)
+        self.assertEqual(data["persons"], 1)
+        self.assertEqual(data["events"], 1)
+        manager.unsubscribe("cam-sub", q)
+        self.assertNotIn("cam-sub", manager._subscribers)
+
     async def test_invalid_source_type_raises(self):
         manager = CameraManager(pipeline_factory=lambda cid: FakePipeline())
         with self.assertRaises(ValueError):
@@ -116,6 +130,28 @@ class CameraApiTests(unittest.TestCase):
     def setUp(self):
         import app as app_module
         self.client = TestClient(app_module.app)
+
+
+    def test_camera_registry_crud_and_csv_export(self):
+        import app as app_module
+        cid = "CAM-API-CRUD"
+        app_module.store.delete_camera_config(cid)
+        app_module.store.save_camera(cid, name="测试摄像头", source_type="file", source_uri="/tmp/none.mp4", is_active=False)
+        try:
+            r = self.client.get("/api/cameras")
+            self.assertEqual(r.status_code, 200)
+            row = next(x for x in r.json()["items"] if x["camera_id"] == cid)
+            self.assertFalse(row["running"])
+            r = self.client.put(f"/api/cameras/{cid}", json={"name": "改名摄像头"})
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.json()["camera"]["name"], "改名摄像头")
+            self.assertEqual(self.client.post(f"/api/cameras/{cid}/start").status_code, 503)
+        finally:
+            app_module.store.delete_camera_config(cid)
+        r = self.client.get("/api/alerts/export.csv")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("text/csv", r.headers.get("content-type", ""))
+        self.assertIn("dedupe_key", r.text.splitlines()[0])
 
     def test_list_cameras_and_missing_file_start(self):
         r = self.client.get("/api/cameras")
@@ -130,3 +166,28 @@ class CameraApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OpenCVCameraSourceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_file_source_reaches_eof(self):
+        import os
+        import tempfile
+        from pitsentinel.camera_manager import FileSource
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "clip.avi")
+            writer = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"MJPG"), 10, (64, 48))
+            self.assertTrue(writer.isOpened())
+            for _ in range(3):
+                writer.write(np.zeros((48, 64, 3), dtype=np.uint8))
+            writer.release()
+            src = FileSource(path)
+            self.assertTrue(await src.connect())
+            frames = 0
+            for _ in range(6):
+                f = await src.read_frame()
+                if f is None:
+                    break
+                frames += 1
+            self.assertEqual(frames, 3)
+            self.assertFalse(src.is_open)
+            await src.release()

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import threading
+from email.message import EmailMessage
 import time
 from typing import Any
 
@@ -107,4 +108,137 @@ class WebhookNotifier:
         if not self.enabled or not alerts:
             return False
         threading.Thread(target=self.notify_sync, args=(list(alerts),), daemon=True, name="pitsentinel-webhook").start()
+        return True
+
+
+# ===== Email 通道（参考 Construction-PPE-Detection EmailHandler，使用标准库 SMTP） =====
+
+
+def build_alert_email(alert: dict[str, Any], sender: str, recipients: list[str]) -> EmailMessage:
+    msg = EmailMessage()
+    msg["Subject"] = f"[基坑哨兵] [{alert.get('severity', 'unknown')}] {alert.get('rule', '')} · {alert.get('title', '')}"
+    msg["From"] = sender
+    msg["To"] = ", ".join(recipients)
+    created = alert.get("created_at")
+    try:
+        created_text = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(float(created)))
+    except (TypeError, ValueError):
+        created_text = str(created)
+    body = "\n".join([
+        "基坑哨兵 · 深基坑施工现场安全智能检测 告警通知",
+        f"告警编号：{alert.get('id', '')}",
+        f"规则：{alert.get('rule', '')}    风险等级：{alert.get('severity', '')}",
+        f"摄像头：{alert.get('camera_id', '')}    工程域：{alert.get('domain', '')}",
+        f"时间：{created_text}    置信度：{alert.get('confidence', '')}",
+        f"标题：{alert.get('title', '')}",
+        f"详情：{alert.get('detail', '')}",
+        f"处置建议：{alert.get('suggestion', '')}",
+        "请登录系统查看证据快照并完成确认/处置闭环。",
+    ])
+    msg.set_content(body)
+    return msg
+
+
+class EmailNotifier:
+    """SMTP 邮件通知：环境变量 PITSENTINEL_SMTP_HOST/PORT/USER/PASSWORD/FROM/TO 配置后启用。"""
+
+    def __init__(
+        self,
+        host: str = "",
+        port: int = 587,
+        username: str = "",
+        password: str = "",
+        sender: str = "",
+        recipients: list[str] | None = None,
+        use_tls: bool = True,
+        smtp_factory: Any = None,
+        cooldown_s: float = 30.0,
+    ) -> None:
+        self.host = host.strip()
+        self.port = int(port)
+        self.username = username
+        self.password = password
+        self.sender = sender or username
+        self.recipients = [r.strip() for r in (recipients or []) if r.strip()]
+        self.use_tls = use_tls
+        self._smtp_factory = smtp_factory
+        self.cooldown_s = max(0.0, float(cooldown_s))
+        self._last_sent: dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    @classmethod
+    def from_env(cls) -> "EmailNotifier":
+        def _float(name: str, default: float) -> float:
+            try:
+                return float(os.environ.get(name, str(default)))
+            except ValueError:
+                return default
+
+        recipients = [x.strip() for x in os.environ.get("PITSENTINEL_ALERT_EMAIL_TO", "").split(",") if x.strip()]
+        try:
+            port = int(os.environ.get("PITSENTINEL_SMTP_PORT", "587"))
+        except ValueError:
+            port = 587
+        return cls(
+            host=os.environ.get("PITSENTINEL_SMTP_HOST", ""),
+            port=port,
+            username=os.environ.get("PITSENTINEL_SMTP_USER", ""),
+            password=os.environ.get("PITSENTINEL_SMTP_PASSWORD", ""),
+            sender=os.environ.get("PITSENTINEL_ALERT_EMAIL_FROM", ""),
+            recipients=recipients,
+            use_tls=os.environ.get("PITSENTINEL_SMTP_TLS", "1") not in {"0", "false", "False"},
+            cooldown_s=_float("PITSENTINEL_ALERT_EMAIL_COOLDOWN_S", 30.0),
+        )
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.host and self.recipients and (self.sender or self.username))
+
+    def _filter_cooldown(self, alerts: list[dict[str, Any]], now: float | None = None) -> list[dict[str, Any]]:
+        now = time.time() if now is None else now
+        out: list[dict[str, Any]] = []
+        with self._lock:
+            for alert in alerts:
+                key = str(alert.get("dedupe_key") or alert.get("id") or "")
+                if not key:
+                    continue
+                last = self._last_sent.get(key)
+                if last is not None and self.cooldown_s > 0 and now - last < self.cooldown_s:
+                    continue
+                self._last_sent[key] = now
+                out.append(alert)
+        return out
+
+    def notify_sync(self, alerts: list[dict[str, Any]]) -> int:
+        if not self.enabled or not alerts:
+            return 0
+        pending = self._filter_cooldown(alerts)
+        if not pending:
+            return 0
+        delivered = 0
+        smtp_cls = self._smtp_factory
+        for alert in pending:
+            msg = build_alert_email(alert, self.sender or self.username, self.recipients)
+            try:
+                if smtp_cls is None:
+                    import smtplib
+                    if self.port == 465:
+                        smtp_cls = smtplib.SMTP_SSL
+                    else:
+                        smtp_cls = smtplib.SMTP
+                with smtp_cls(self.host, self.port, timeout=5) as client:
+                    if self.use_tls and hasattr(client, "starttls") and self.port != 465:
+                        client.starttls()
+                    if self.username and self.password and hasattr(client, "login"):
+                        client.login(self.username, self.password)
+                    client.send_message(msg)
+                delivered += 1
+            except Exception:  # noqa: BLE001
+                continue
+        return delivered
+
+    def notify(self, alerts: list[dict[str, Any]]) -> bool:
+        if not self.enabled or not alerts:
+            return False
+        threading.Thread(target=self.notify_sync, args=(list(alerts),), daemon=True, name="pitsentinel-email").start()
         return True

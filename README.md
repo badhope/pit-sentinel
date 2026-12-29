@@ -24,6 +24,10 @@
 |---|---|
 | ![监测数据](docs/screenshots/sensors-monitoring.png) | ![视频巡检](docs/screenshots/video-inspection.png) |
 
+| 真实摄像头接入 · MJPEG 实时流与计数 | 摄像头台账 / 启停 / 快照 |
+|---|---|
+| ![真实摄像头接入](docs/screenshots/live-cameras-panel.png) | 由 `/api/cameras` 系列接口驱动，完整程序模式下实时可用 |
+
 | 3D 世界 · 第一人称步行/飞行 | 刚体物理 · 交通锥可被撞倒 |
 |---|---|
 | ![3D 世界](docs/screenshots/twin-world-mobile.png) | ![刚体物理](docs/screenshots/twin-physics.png) |
@@ -93,6 +97,13 @@ start.bat
 27. **supervision 平滑与检测模型评估**：`ByteTrackTracker` 默认接入 `sv.DetectionsSmoother` 按 tracker_id 平滑框与置信度（可 `smooth_boxes=False` 关闭）；新增 `pitsentinel/metrics.py` 基于 `supervision.metrics` 计算 mAP@50/mAP@75/mAP@50-95 与目标检测混淆矩阵，接口 `POST /api/evaluation/detections`。
 28. **告警 webhook 通知**：`pitsentinel/notify.py` 支持 `PITSENTINEL_ALERT_WEBHOOK_URL`（逗号分隔多个）、超时与按 `dedupe_key` 冷却，新告警异步外发，不阻塞帧上报与摄像头推理，失败不影响主流程。
 29. **配置收敛**：`pitsentinel/config.py` 用 `pydantic-settings` 的 `BaseSettings` 统一 `PITSENTINEL_DB/DATA_DIR/CORS_ORIGINS/EVIDENCE_MIN_INTERVAL_S/CAMERA_JPEG_QUALITY/PRODUCTION/ALLOW_OPEN_AUTH`；生产模式仍开匿名管理员或 CORS `*` 时在 `/api/metrics` 输出 `runtime.warnings`。
+30. **摄像头台账 CRUD 与恢复**：SQLite `cameras` 表持久化 `camera_id/name/source_type/source_uri/is_active/environment`；启动时登记并置 `is_active=true`，停止置 false；提供按登记配置启动（`POST /api/cameras/{id}/start`）、修改（PUT）、删除（DELETE）、批量恢复（`POST /api/cameras/restore`）；`GET /api/cameras` 合并台账与运行状态；修复文件视频源 EOF 后无限空转的 bug。
+31. **WebSocket 计数推送与画面 HUD**：`CameraManager` 增加订阅队列广播，`WS /api/cameras/{id}/counts/ws` 实时推送检测框/人员/机械/车辆/事件/风险分；摄像头标注画面增加底部计数 HUD；`/stream` 对刚启动尚未出首帧的摄像头最多等待 6 秒再判定 404。
+32. **多通道告警通知**：`WebhookNotifier` 之外新增 `EmailNotifier`（标准库 SMTP，支持 STARTTLS/465 SSL、多收件人、按 dedupe_key 冷却、后台线程发送），新告警同时投递已配置的 webhook 与邮件通道，失败不影响主流程。
+33. **服务端告警 CSV 导出**：`GET /api/alerts/export.csv` 支持 `status/domain/camera_id/severity` 过滤，UTF-8 BOM 方便 Excel 打开。
+34. **检测评估补齐 P/R/F1**：`POST /api/evaluation/detections` 在 mAP@50/75/50-95 与混淆矩阵基础上，增加 Precision / Recall / F1 的 @50 与 @75。
+35. **越线与静止目标复核**：`LineMonitor` 基于 `supervision.LineZone` 统计越线进出与轨迹号；`ReviewClassifier` / `StaticObjectFilter` 参考 Frigate `review/severity.py` 识别长时间静止目标并给事件补充 `review/review_severity/review_reasons`；`EdgePipeline` 支持 `lines=` 与 `review=True` 输出 `result["lines"]` / `result["review"]`。
+36. **RF-DETR 多类路线**：`RFDETRGenericONNXDetector` 支持 RF-DETR 导出的 `(dets, labels)` ONNX 与自定义类别/schema 映射（`PITSENTINEL_PPE_ARCH=rfdetr`）；新增 `tools/rfdetr_ppe_pipeline.py`（`check` / `train --export`，训练依赖 PyTorch/GPU，按需安装）；前端视频巡检页新增“真实摄像头接入”面板：填写 source_type/URI/抽帧间隔即可启停，实时展示 MJPEG 画面、帧数、检测计数与错误信息。
 
 ## 深基坑 R1–R8 规则场景
 
@@ -128,10 +139,11 @@ start.bat
 │   ├── calibration.py      # 四点透视标定
 │   ├── tracking.py         # 类别感知 ByteTrack（基于 trackers + supervision）
 │   ├── detector.py         # YOLOX 人员 + RF-DETR 挖掘机/卡车 + 通用 YOLOv5/v8 ONNX / PPE 10 类预设
-│   ├── camera_manager.py   # 多摄像头管理：RTSP/文件/摄像头、异步管线、JPEG 快照/MJPEG 流
+│   ├── camera_manager.py   # 多摄像头管理：RTSP/文件/摄像头、异步管线、JPEG 快照/MJPEG 流、WS 订阅
 │   ├── zones.py            # PolygonZone 危险区域电子围栏 + 滞留监测
 │   ├── metrics.py          # supervision.metrics mAP 与检测混淆矩阵
-│   ├── notify.py           # 告警 webhook 通知（冷却/异步/多地址）
+│   ├── notify.py           # 告警 webhook + SMTP 邮件通知（冷却/异步/多地址）
+│   ├── review.py           # 静止目标过滤 + Frigate 风格复核分级
 │   ├── config.py           # pydantic-settings 核心配置
 │   ├── edge_pipeline.py    # 检测→跟踪→标定→规则引擎→时序门控→区域→上报
 │   └── agent/              # Agent 任务机/工具/审批/压缩/注入防护/RAG/VLM
@@ -148,8 +160,8 @@ start.bat
 │   ├── index.html          # 一体化前端（由 tools/build_web.py 生成）
 │   ├── assets/             # 8 类高清 PBR 贴图/法线/粗糙度、360° 环境全景、日/夜背景、监控底图、CC0 glTF 模型及授权文件
 │   └── vendor/             # three.module.js、addons/、cannon-es.js、echarts.min.js
-├── tests/                  # 104 项自动测试（含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头/电子围栏/检测评估/webhook/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
-├── tools/                  # 边缘视频入口、前端重建脚本
+├── tests/                  # 115 项自动测试（含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
+├── tools/                  # 边缘视频入口、前端重建脚本、RF-DETR 训练/导出辅助
 ├── deploy/                 # PostGIS 初始化 SQL、OTel Collector 配置
 ├── docs/                   # 现场旁路试点与评估方案、素材来源与许可清单（ASSETS_AND_LICENSES.md）
 ├── docker-compose.infra.yml # 可选 PostgreSQL/PostGIS + MinIO + OTel Collector
@@ -174,14 +186,19 @@ start.bat
 | POST | `/api/demo/reset` | 恢复初始演示态势（同 seed） |
 | GET | `/api/demo/{scenario}` | 返回示例边缘帧（供手工 POST `/api/frames` 调试） |
 | POST | `/api/frames` | 接收边缘端检测帧，运行规则引擎并写台账 |
-| POST | `/api/cameras/start` | 启动一路 RTSP/文件/摄像头推理任务（`camera_id`, `source_type`, `source_uri`, `sample_every`） |
-| POST | `/api/cameras/{id}/stop` | 停止摄像头推理任务并释放源 |
-| GET | `/api/cameras` | 列出摄像头任务状态、帧数、最新计数与错误 |
+| POST | `/api/cameras/start` | 启动一路 RTSP/文件/摄像头并登记台账（`camera_id`, `name`, `source_type`, `source_uri`, `sample_every`, `environment`） |
+| POST | `/api/cameras/restore` | 按台账 `is_active=true` 批量恢复摄像头任务 |
+| POST | `/api/cameras/{id}/start` | 按已登记配置启动摄像头（`?sample_every=`） |
+| PUT / DELETE | `/api/cameras/{id}` | 修改（运行中拒绝）/ 删除摄像头配置 |
+| POST | `/api/cameras/{id}/stop` | 停止摄像头推理任务并标记台账 `is_active=false` |
+| GET | `/api/cameras` | 合并台账与运行状态：帧数、最新计数、错误、是否 running |
+| WS | `/api/cameras/{id}/counts/ws` | WebSocket 实时推送计数与风险分（15s 心跳） |
 | GET | `/api/cameras/{id}/snapshot` | 最新标注 JPEG 快照 |
-| GET | `/api/cameras/{id}/stream` | MJPEG 实时流 |
-| GET | `/api/cameras/{id}/result` | 最新检测/规则结果（含 zones） |
+| GET | `/api/cameras/{id}/stream` | MJPEG 实时流（首帧等待最多 6s） |
+| GET | `/api/cameras/{id}/result` | 最新检测/规则结果（含 zones / lines / review） |
 | GET | `/api/state` | 最近一帧结果 + 告警 + 统计 |
 | GET | `/api/alerts` | 告警列表，可按 `?status=pending` 过滤 |
+| GET | `/api/alerts/export.csv` | 告警台账 CSV 导出（支持 status/domain/camera_id/severity 过滤） |
 | GET | `/api/alerts/{alert_id}/evidence` | 告警证据包：结构化证据、帧快照、生命周期时间线、关联传感器时序 |
 | POST | `/api/alerts/{alert_id}/evidence/archive` | 归档告警证据包到对象存储（S3/本地），写审计 |
 | GET | `/api/evidence/archives` | 查询证据归档列表，可按 `?alert_id=` 过滤 |
@@ -205,7 +222,7 @@ start.bat
 | GET | `/api/auth/context` | 当前身份上下文：subject / role / permissions / 认证模式 |
 | GET | `/api/evaluation/summary` | 误报漏报评估汇总：混淆矩阵、Precision/Recall/F1/FAR/准确率、分规则结果 |
 | GET/POST | `/api/evaluation/cases` | 查询/录入现场标注评估样本（需 `evaluation.write` 权限） |
-| POST | `/api/evaluation/detections` | 检测模型级评估：批量预测/真值 → mAP@50/75/50-95 与混淆矩阵 |
+| POST | `/api/evaluation/detections` | 检测模型级评估：批量预测/真值 → mAP@50/75/50-95、P/R/F1 与混淆矩阵 |
 | GET | `/metrics` | Prometheus 文本指标（HTTP、告警、资产、Agent、评估、基础设施状态） |
 | GET | `/api/graph?domain=` | 工程安全知识图谱（nodes/links/categories/summary/top_nodes） |
 | GET | `/api/ready` / `/api/metrics` | 就绪探针与运行指标 |
@@ -220,7 +237,7 @@ cd 基坑哨兵_后端
 python3 -m unittest discover -s tests -v
 ```
 
-当前 **104 项测试**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑、YOLOv5/v8 ONNX 解码与 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/快照/MJPEG/API、PolygonZone 电子围栏与滞留、supervision mAP/混淆矩阵评估、webhook 通知与冷却、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地下载 ONNX 模型后全部通过（未下载时检测器相关用例自动跳过）；
+当前 **115 项测试**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑、YOLOv5/v8 与 RF-DETR ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 115 项全部通过（无 ONNX 模型时检测器相关用例自动跳过）；
 
 ## 前端修改后的同步方式
 
@@ -262,6 +279,11 @@ PYTHONPATH=. python3 tools/run_edge_video.py /path/to/video.mp4 \
 | `PITSENTINEL_ZONES_FILE` | JSON 区域配置（数组或 `{"zones":[...]}`），字段 `name/polygon/labels/minimum_crossing_threshold/max_absent_frames/loitering_seconds` |
 | `PITSENTINEL_ALERT_WEBHOOK_URL` | 告警 webhook 地址（多个用逗号分隔），默认关闭 |
 | `PITSENTINEL_ALERT_WEBHOOK_COOLDOWN_S` / `PITSENTINEL_ALERT_WEBHOOK_TIMEOUT` | 同一 `dedupe_key` 冷却秒数（默认 30）与单次超时（默认 3s） |
+| `PITSENTINEL_PPE_ARCH` | `PITSENTINEL_PPE_MODEL` 的模型架构：`yolo`（默认 YOLOv5/v8）或 `rfdetr`（RF-DETR 导出 ONNX） |
+| `PITSENTINEL_LINES_FILE` | 越线配置 JSON（数组或 `{"lines":[...]}`），字段 `name/start/end/labels/minimum_crossing_threshold` |
+| `PITSENTINEL_REVIEW` | 设为 `1` 启用静止目标过滤与事件复核分级（`result["review"]`） |
+| `PITSENTINEL_SMTP_HOST/PORT/USER/PASSWORD/TLS` | SMTP 邮件告警服务器配置（端口 465 自动 SSL，其余可用 STARTTLS） |
+| `PITSENTINEL_ALERT_EMAIL_FROM/TO` | 邮件发件人与收件人（多个逗号分隔）；未配置时邮件通道关闭 |
 | `PITSENTINEL_PRODUCTION` / `PITSENTINEL_ALLOW_OPEN_AUTH` | 生产模式安全告警开关（仍开启匿名管理员或 CORS `*` 时在 `/api/metrics` 的 `runtime.warnings` 提示） |
 
 ## Agent 助手配置（可选）

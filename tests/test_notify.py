@@ -36,3 +36,39 @@ class NotifyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class _FakeSMTP:
+    sent = []
+    def __init__(self, host, port, timeout=5):
+        self.host, self.port = host, port
+    def __enter__(self):
+        return self
+    def __exit__(self, *args):
+        return False
+    def starttls(self):
+        self.tls = True
+    def login(self, user, pwd):
+        self.user = user
+    def send_message(self, msg):
+        type(self).sent.append((self.host, self.port, msg["Subject"], msg.get_content()))
+
+
+class EmailNotifyTests(unittest.TestCase):
+    def test_email_payload_and_send_with_fake_smtp(self):
+        from pitsentinel.notify import EmailNotifier, build_alert_email
+        _FakeSMTP.sent.clear()
+        alert = {"id": "A-9", "dedupe_key": "ek1", "rule": "R6", "severity": "high", "title": "未戴安全帽",
+                 "camera_id": "CAM-03", "domain": "deep_pit", "detail": "人员未戴安全帽", "suggestion": "立即整改",
+                 "confidence": 0.91, "created_at": 1700000000.0}
+        msg = build_alert_email(alert, "from@example.com", ["to@example.com"])
+        self.assertIn("R6", msg["Subject"])
+        self.assertIn("未戴安全帽", msg.get_content())
+        notifier = EmailNotifier(host="smtp.example.com", port=587, username="u@example.com", password="p",
+                                 recipients=["to@example.com"], smtp_factory=_FakeSMTP, cooldown_s=60)
+        self.assertTrue(notifier.enabled)
+        self.assertEqual(notifier.notify_sync([alert]), 1)
+        self.assertEqual(notifier.notify_sync([alert]), 0)
+        self.assertEqual(_FakeSMTP.sent[0][0], "smtp.example.com")
+        self.assertIn("R6", _FakeSMTP.sent[0][2])
+        self.assertFalse(EmailNotifier().enabled)

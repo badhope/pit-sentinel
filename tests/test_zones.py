@@ -67,3 +67,15 @@ class ZoneMonitorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LineMonitorTests(unittest.TestCase):
+    def test_line_crossing_counts(self):
+        from pitsentinel.zones import LineMonitor
+        mon = LineMonitor([{"name": "坡道口", "start": [0, 40], "end": [200, 40], "labels": ["person"],
+                            "minimum_crossing_threshold": 1}])
+        mon.update([_person([10, 5, 30, 35])], timestamp=1.0)
+        out = mon.update([_person([10, 30, 30, 70])], timestamp=2.0)
+        line = out["坡道口"]
+        self.assertGreaterEqual(line["in_count"] + line["out_count"], 1)
+        self.assertTrue(line["crossed_in_track_ids"] or line["crossed_out_track_ids"])

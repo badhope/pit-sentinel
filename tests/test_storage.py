@@ -53,9 +53,27 @@ class StorageHardeningTests(unittest.TestCase):
         from pitsentinel.store import AlertStore
         with tempfile.TemporaryDirectory() as d:
             st = AlertStore(os.path.join(d, "m.db"))
-            self.assertEqual(st.schema_version(), "0003_v19_parity")
+            self.assertEqual(st.schema_version(), "0004_v20_cameras")
             rows = st.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()
             self.assertGreaterEqual(len(rows), 3)
+
+
+
+    def test_camera_registry_crud(self):
+        import os
+        import tempfile
+        from pitsentinel.store import AlertStore
+        with tempfile.TemporaryDirectory() as d:
+            st = AlertStore(os.path.join(d, "m.db"))
+            c = st.save_camera("CAM-09", name="东侧通道", source_type="rtsp", source_uri="rtsp://x", is_active=True,
+                               environment={"stage": "earthwork"})
+            self.assertTrue(c["is_active"])
+            self.assertEqual(c["environment"]["stage"], "earthwork")
+            self.assertEqual(st.get_camera_config("CAM-09")["name"], "东侧通道")
+            self.assertEqual(len(st.list_camera_configs()), 1)
+            self.assertFalse(st.set_camera_active("CAM-09", False)["is_active"])
+            self.assertTrue(st.delete_camera_config("CAM-09"))
+            self.assertIsNone(st.get_camera_config("CAM-09"))
 
 
 if __name__ == "__main__":

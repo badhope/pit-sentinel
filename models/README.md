@@ -24,4 +24,5 @@
 - 后端 `pitsentinel.detector.YoloV8ONNXDetector` 支持 YOLOv5/v8 导出的 ONNX（`(1, 4+nc, N)`、`(1, N, 4+nc)` 或含 objectness 的 `(1, N, 5+nc)`），不依赖 `ultralytics`/`torch`。
 - 预置 `PPE_CLASSES` 10 类顺序：`Hardhat, Mask, NO-Hardhat, NO-Mask, NO-Safety Vest, Person, Safety Cone, Safety Vest, Machinery, Vehicle`，对应 `PPE_SCHEMA_MAP`。
 - 将导出的 ONNX 放到本目录并设置 `PITSENTINEL_PPE_MODEL`；后端摄像头管线会自动启用 PPE 归属 + 轨迹平滑（`EdgePipeline(enable_ppe_assignment=True)`）。注意：`Construction-PPE-Detection` 的 `ppe.pt` 由 Ultralytics YOLOv8 训练，存在 AGPL 风险；建议用 Apache-2.0 的 RF-DETR 训练同类别后导出 ONNX，再接入本检测器。
-- 模型训练/导出可用参考项目 `rf-detr`（Apache-2.0）的 `rfdetr` CLI；训练依赖 PyTorch/GPU，不列入运行时 `requirements.txt`。
+- 模型训练/导出可用参考项目 `rf-detr`（Apache-2.0）：`python3 tools/rfdetr_ppe_pipeline.py check` 检查环境，`train --dataset-dir <COCO目录> --output-dir outputs/ppe_rfdetr --export` 训练并导出 ONNX（需要 PyTorch/GPU，不在运行时 `requirements.txt`）。
+- RF-DETR 导出的多类 ONNX 可通过 `RFDETRGenericONNXDetector` 接入：设置 `PITSENTINEL_PPE_MODEL=<onnx>` 且 `PITSENTINEL_PPE_ARCH=rfdetr`；YOLOv5/v8 导出则保持默认 `yolo`。

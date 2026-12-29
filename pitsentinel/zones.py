@@ -113,3 +113,56 @@ class ZoneMonitor:
         for state in self._zones:
             state.zone.reset()
             state.inside_since.clear()
+
+
+class LineMonitor:
+    """越线计数（基于 supervision.LineZone，用于坡道/通道人员或车辆越线统计）。"""
+
+    def __init__(self, lines: list[dict[str, Any]] | None = None) -> None:
+        self._lines: list[tuple[str, tuple[str, ...], sv.LineZone]] = []
+        for raw in lines or []:
+            name = str(raw.get("name") or "").strip() or f"line-{len(self._lines) + 1}"
+            start = raw.get("start") or []
+            end = raw.get("end") or []
+            if len(start) < 2 or len(end) < 2:
+                raise ValueError(f"越线 {name!r} 需要 start/end 各 2 个坐标")
+            labels = tuple(str(x) for x in (raw.get("labels") or ["person"]))
+            zone = sv.LineZone(
+                start=sv.Point(float(start[0]), float(start[1])),
+                end=sv.Point(float(end[0]), float(end[1])),
+                triggering_anchors=(sv.Position.BOTTOM_CENTER,),
+                minimum_crossing_threshold=max(1, int(raw.get("minimum_crossing_threshold", 1))),
+                max_absent_frames=max(1, int(raw.get("max_absent_frames", 15))),
+            )
+            self._lines.append((name, labels, zone))
+
+    def update(self, detections: list[dict[str, Any]], timestamp: float | None = None) -> dict[str, dict[str, Any]]:
+        out: dict[str, dict[str, Any]] = {}
+        for name, labels, zone in self._lines:
+            rows = [d for d in detections if str(d.get("label") or "") in labels and len(d.get("bbox") or []) >= 4]
+            if rows:
+                label_to_id = {label: i for i, label in enumerate(labels)}
+                dets = sv.Detections(
+                    xyxy=np.asarray([d["bbox"][:4] for d in rows], dtype=float),
+                    class_id=np.asarray([label_to_id[str(d.get("label"))] for d in rows], dtype=int),
+                    tracker_id=np.asarray([_tracker_int(d.get("track_id"), -1) for d in rows], dtype=int),
+                )
+            else:
+                dets = sv.Detections(
+                    xyxy=np.empty((0, 4), dtype=float),
+                    class_id=np.empty((0,), dtype=int),
+                    tracker_id=np.empty((0,), dtype=int),
+                )
+            crossed_in, crossed_out = zone.trigger(dets)
+            tids = dets.tracker_id.tolist() if len(dets) > 0 and dets.tracker_id is not None else []
+            out[name] = {
+                "in_count": int(zone.in_count),
+                "out_count": int(zone.out_count),
+                "crossed_in_track_ids": [int(tids[i]) for i in np.flatnonzero(crossed_in)] if len(tids) else [],
+                "crossed_out_track_ids": [int(tids[i]) for i in np.flatnonzero(crossed_out)] if len(tids) else [],
+            }
+        return out
+
+    def reset(self) -> None:
+        for _, _, zone in self._lines:
+            zone.reset()
