@@ -120,6 +120,21 @@ class CameraManagerTests(unittest.IsolatedAsyncioTestCase):
         manager.unsubscribe("cam-sub", q)
         self.assertNotIn("cam-sub", manager._subscribers)
 
+
+    async def test_on_stopped_callback_fires(self):
+        stopped = []
+        manager = CameraManager(
+            pipeline_factory=lambda cid: FakePipeline(),
+            source_factory=lambda kind, uri: FakeSource(_frames(1)),
+            on_stopped=lambda cid, reason: stopped.append((cid, reason)),
+        )
+        self.assertTrue(await manager.start_camera("cam-stop", "file", "fake.mp4", max_frames=1))
+        for _ in range(60):
+            if stopped:
+                break
+            await asyncio.sleep(0.02)
+        self.assertEqual(stopped[0][0], "cam-stop")
+
     async def test_invalid_source_type_raises(self):
         manager = CameraManager(pipeline_factory=lambda cid: FakePipeline())
         with self.assertRaises(ValueError):

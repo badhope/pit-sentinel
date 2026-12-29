@@ -35,6 +35,18 @@ class ZoneMonitorTests(unittest.TestCase):
         self.assertEqual(out["坑边危险区"]["current_count"], 0)
         self.assertEqual(out["坑边危险区"]["inside_track_ids"], [])
 
+
+    def test_min_confidence_filters_low_confidence_detection(self):
+        mon = ZoneMonitor([{
+            "name": "低置信过滤区", "polygon": [[0, 0], [100, 0], [100, 100], [0, 100]],
+            "labels": ["person"], "min_confidence": 0.8,
+        }])
+        low = [{"label": "person", "confidence": 0.4, "bbox": [10, 10, 30, 50], "track_id": "P-001"}]
+        out = mon.update(low, timestamp=1.0)
+        self.assertEqual(out["低置信过滤区"]["current_count"], 0)
+        high = [{"label": "person", "confidence": 0.9, "bbox": [10, 10, 30, 50], "track_id": "P-001"}]
+        self.assertEqual(mon.update(high, timestamp=2.0)["低置信过滤区"]["current_count"], 1)
+
     def test_ignores_other_labels_and_rejects_bad_polygon(self):
         out = self.monitor.update([{"label": "truck", "bbox": [10, 10, 30, 50], "track_id": "M-001"}])
         self.assertEqual(out["坑边危险区"]["current_count"], 0)

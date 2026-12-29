@@ -1,0 +1,96 @@
+# 基坑哨兵 · 开源参考能力覆盖矩阵与验收清单（v1.12.0）
+
+> 目标：对照 5 个参考开源项目逐模块补齐能力、修复错误，确保可运行能力只比参考多、不比参考少；不整库照搬代码，不引入 AGPL/GPL 运行时依赖，不把参考仓库、模型权重或测试数据提交进公开仓。
+
+## 1. 参考项目与许可边界
+
+| 参考项目 | 许可 | 我们吸收的内容 | 明确不吸收 |
+|---|---|---|---|
+| Construction-PPE-Detection | MIT | CameraSource/CameraManager 思路、PPE 归属/平滑、姿态关键点区域、EventGate 时序门控、告警分发、摄像头台账/WS/HUD、违规导出 | `ppe.pt`（Ultralytics YOLOv8 AGPL 权重） |
+| supervision | MIT | `DetectionsSmoother`、`PolygonZone`、`LineZone`、`MeanAveragePrecision` / `ConfusionMatrix` / `Precision` / `Recall` / `F1Score` | 整库二次封装，不重复造轮子 |
+| rf-detr | Apache-2.0 | 训练/导出路线、RF-DETR 输出格式与通用 ONNX 检测器、辅助训练脚本 | 运行时 PyTorch/GPU 强依赖；训练不在本机执行 |
+| full-stack-fastapi-template | MIT | `pydantic-settings` BaseSettings、Alembic 迁移、CI、健康/配置/安全告警思路 | 模板业务模型与前端框架，不替换现有单页前端 |
+| frigate | MIT | Zone inertia/loitering/min_confidence、静止目标过滤/复核分级、字段级 diff 写库、SQLite WAL/索引/证据节流 | 整站 NVR/FFmpeg 录像/PTZ/多进程/GenAI 子系统 |
+
+## 2. 能力覆盖矩阵（参考项目 → 基坑哨兵）
+
+### 2.1 Construction-PPE-Detection
+
+| 核心能力 | 参考实现 | 基坑哨兵对应 | 超出项 / 验收 |
+|---|---|---|---|
+| PPE 多类检测 | `PPEDetector`（Ultralytics YOLOv8，10 类） | `YoloV8ONNXDetector` + `PPE_CLASSES` 10 类、`RFDETRGenericONNXDetector`、`YoloXDetector`/`ExcavatorRFDetector` 双模型 | 不依赖 ultralytics/torch；支持 YOLOv5/v8 与 RF-DETR 两种 ONNX 输出；真实 `yolox_s.onnx`/`excavator_rfdetr_nano.onnx` 已跑通 |
+| 跟踪与平滑 | `IoUTracker` | `ByteTrackTracker`（类别感知）+ `supervision.DetectionsSmoother` | 用 ByteTrack 替代 IoU tracker，平滑框/置信度可开关；补抖动/禁用测试 |
+| PPE 归属 | `ppe_assigner.py` bbox 比例区域 | `pitsentinel/ppe.py` `head_region/torso_region/overlap_fraction/assign_ppe/PPEStatusSmoother` | 同逻辑按字典检测改写；`min_item_overlap=0.3`；保持 11 项归属/平滑测试 |
+| 姿态关键点 | `PoseEstimator`（YOLO pose） | `pitsentinel/pose.py` COCO-17 + `YoloV8PoseONNXDetector` + IoU 贪心 `match_poses` | ONNX 解码 + 姿态区域（面部 5 点/肩髋 4 点），无姿态自动回退 bbox；合成输出测试通过（真实权重未下载） |
+| 违规时序确认 | `ViolationChecker` persist/cooldown | `EventGate`（3 帧确认/10s 冷却/60s TTL） | 泛化为任意 `dedupe_key`；`risk_summary` 门控后重算风险分 |
+| 摄像头源与多路管理 | `CameraSource/RTSPSource/FileSource/WebcamSource`、`CameraManager` | `pitsentinel/camera_manager.py` 同等抽象 + 每路独立 `EdgePipeline`、异步任务、MJPEG/JPEG | 修复文件源 EOF 无限空转；`/stream` 首帧等待 6 秒；自然结束回写台账 `is_active=false` |
+| 摄像头台账 CRUD/恢复 | SQLAlchemy Camera 表、启动恢复 | SQLite `cameras` 表 + CRUD API + `restore` + `PITSENTINEL_RESTORE_CAMERAS=1` lifespan 自动恢复 | 比参考多：`PUT/DELETE` 运行中保护、按配置启动、`on_stopped` 回写 |
+| 实时计数推送 | WebSocket 广播 | `CameraManager` 订阅队列 + `WS /api/cameras/{id}/counts/ws` | 15 秒心跳；前端轮询 + MJPEG 面板；HUD 增加安全帽/反光衣/未戴帽/未穿背心计数 |
+| 告警通知 | `AlertDispatcher` + DB/Email/Webhook Handler | SQLite 告警闭环 + `WebhookNotifier` + `EmailNotifier`（SMTP/TLS/冷却/后台线程） | 双通道并行，失败不影响主流程；新告警去重触发 |
+| 违规查询/导出 | `/violations` 分页 + CSV 导出 | `/api/alerts` 状态/域/摄像头/等级/limit/offset 过滤分页 + `/api/alerts/export.csv` | 字段更全（状态标签/证据/处置建议），UTF-8 BOM |
+| 画面标注 | `frame_annotator.py` 计数面板/告警 | `CameraManager._annotate` 检测框 + 告警横幅 + 三行 HUD（含 PPE 计数） | 无需额外依赖，JPEG 压缩质量可配 |
+| 视频文件处理 | `FileSource` | `FileSource` + `EdgePipeline.process_video` + 摄像头异步任务 | EOF 停止测试；`max_frames`/`sample_every` |
+
+### 2.2 supervision
+
+| 核心能力 | 参考实现 | 基坑哨兵对应 | 验收 |
+|---|---|---|---|
+| 检测框/置信度平滑 | `DetectionsSmoother` | `ByteTrackTracker(smooth_boxes=True, smooth_length=5)` | 抖动平滑/关闭平滑测试 |
+| 多边形区域计数/进出 | `PolygonZone` | `ZoneMonitor`（锚点判定、去抖、缺帧清理、in/out、滞留） + `EdgePipeline(zones=...)` | 区域进出/滞留/低置信过滤测试 |
+| 越线计数 | `LineZone` | `LineMonitor` + `EdgePipeline(lines=...)` | 越线进出/轨迹号测试 |
+| 模型评估 | `MeanAveragePrecision` / `ConfusionMatrix` / `Precision` / `Recall` / `F1Score` | `pitsentinel/metrics.py` + `POST /api/evaluation/detections` | mAP@50/75/50-95、P/R/F1@50/75、混淆矩阵、FP/FN 测试 |
+| 标注工具 | Box/Label/Polygon Annotator | 自研轻量 OpenCV HUD（不额外引入绘制依赖） | 真实视频帧截图验证 |
+
+### 2.3 rf-detr
+
+| 核心能力 | 参考实现 | 基坑哨兵对应 | 状态 |
+|---|---|---|---|
+| Apache-2.0 检测模型路线 | RF-DETR Nano/Small/Medium/Large | `ExcavatorRFDetector`（RF-DETR nano 部件聚合）、`RFDETRGenericONNXDetector`（通用多类/schema 映射） | 真实 excavator ONNX 推理通过；通用 RF-DETR 解码合成测试通过 |
+| 训练/导出流程 | Lightning CLI + `model.export(format="onnx")` | `tools/rfdetr_ppe_pipeline.py`（`check` / `train --export`） | 脚本/参数/缺依赖友好报错测试通过；**本机无 GPU/数据集，未实际训练** |
+| 导出 ONNX 接入 | — | `PITSENTINEL_PPE_MODEL` + `PITSENTINEL_PPE_ARCH=rfdetr` 接入摄像头管线 | 接入代码就绪，真实权重需训练/导出 |
+
+### 2.4 full-stack-fastapi-template
+
+| 核心能力 | 参考实现 | 基坑哨兵对应 | 验收 |
+|---|---|---|---|
+| 配置管理 | `pydantic-settings` BaseSettings | `pitsentinel/config.py::CoreSettings` + `pitsentinel/agent/config.py` | 环境变量覆盖/路径解析/生产告警测试 |
+| 数据库迁移 | Alembic `env.py` + versions | `alembic.ini` + `alembic/env.py` + `versions/0001_initial_schema.py` + `schema_migrations` 轻量台账 | `alembic upgrade head` 子进程测试 + CI 步骤 |
+| CI 流水线 | GitHub Actions lint/test | `.github/workflows/ci.yml`（ruff + alembic + pytest + 前端构建一致性；可选下载 ONNX） | 本地 123 项测试 + ruff 通过 |
+| 鉴权/安全 | JWT/OAuth/OIDC | RBAC Key/HS256 JWT/OIDC RS256 + 角色权限 + 安全响应头 + CORS 白名单/生产告警 | 既有鉴权测试 + 安全头测试 |
+| 测试分层 | pytest fixtures + Playwright | unittest 测试 123 项 + 真实后端/Playwright 前端截图验收 | 截图 `docs/screenshots/live-cameras-panel.png` |
+
+### 2.5 frigate
+
+| 核心能力 | 参考实现 | 基坑哨兵对应 | 验收 |
+|---|---|---|---|
+| 区域配置 | `ZoneConfig` inertia/loitering/filters | `ZoneMonitor` 的 `minimum_crossing_threshold`（inertia）、`loitering_seconds`、`min_confidence` | 区域/滞留/低置信过滤测试 |
+| 静态目标复核 | `review/severity.py` 静止目标过滤 | `StaticObjectFilter` + `ReviewClassifier`（`EdgePipeline(review=True)`） | 静止时长/IoU、复核原因测试 |
+| 事件写库 diff | `should_update_db` | 证据快照签名节流 + 告警字段级 diff 更新 + `latest_evidence` | 相同 upsert 保留 `updated_at`、变化才更新测试 |
+| 存储加固 | SQLite WAL/indexes | `AlertStore/AgentStore/RagStore` WAL、`synchronous=NORMAL`、`busy_timeout=5000`、alerts 索引 | `test_storage.py` 全通过 |
+| 多摄像头/WS | 相机状态/回调 | 台账+CRUD+恢复+WS 订阅+HUD | 真实 ONNX+测试视频+Playwright 跑通 |
+| 未吸收 | 录像/FFmpeg/PTZ/GenAI | — | 与赛题 / 轻量部署目标不匹配，明确不照搬 |
+
+## 3. 自有超出项（相对参考项目）
+
+- **深基坑规则引擎 R1–R8**：机械交叉/回转半径/坡道异常/监测融合/临边防护/PPE/坑边堆载沉降融合/暴雨水位，参考项目均无。
+- **8 个工程场景包**：深基坑、边坡、高支模、脚手架、塔吊升降机、隧道、桥梁、通用工地。
+- **三维数字孪生**：Three.js + PBR/HDRI + cannon-es 刚体物理 + 第一人称漫游 + 8 场景 3D 标记/R5 围栏缺口/R6 PPE 部件隐藏/R7 警戒环/R8 雨幕。
+- **Agent 闭环**：任务状态机、审批、SSE、持久化、提示注入防护、上下文压缩、RAG/VLM、FastMCP 只读工具面。
+- **工业级配套**：证据回放与对象存储归档、SQLite/PostgreSQL 镜像、Prometheus/OTel、RBAC/OIDC、资产心跳、知识图谱、误报漏报评估、配置版本回滚、审计日志。
+- **告警/台账**：告警状态闭环、CSV 导出、分页过滤、字段级 diff、SMTP+Webhook 双通道。
+
+## 4. 验收清单（v1.12.0）
+
+- 自动测试：**123 项全部通过**（本地 ONNX 模型齐备；无模型环境检测器相关用例自动跳过）
+- 静态检查：`ruff check .` 通过；`tools/build_web.py` 与 `web/index.html` 一致；`shot.py prototype/index.html` 0 控制台错误 / 0 裂图
+- 真实端到端：真实后端 + `yolox_s.onnx`/`excavator_rfdetr_nano.onnx` + 18 帧测试视频，API 启停摄像头、`/snapshot` 200 JPEG、`/result` 返回 machinery/risk、Playwright 点击启动并显示 MJPEG 画面与计数
+- 迁移：`alembic upgrade head` 可在空 SQLite 建全表，AlertStore 可继续使用
+- 版本：v1.12.0；三端同步 GitHub/Gitee/GitCode；完整包已打包；线上静态页已发布
+- 清理：ONNX 权重（`models/*.onnx`）与临时测试 DB 不入公开仓/压缩包；参考仓库仅本地学习不提交
+
+## 5. 已知边界（如实记录）
+
+1. RF-DETR **实际训练**需要 GPU、PyTorch 与数据集，本机只完成脚本与 ONNX 接入端，未执行训练。
+2. YOLO-pose **真实权重**未下载，`YoloV8PoseONNXDetector` 与姿态 PPE 区域已用合成输出单测验证；接入真实权重只需设置 `PITSENTINEL_POSE_MODEL`。
+3. 真实 RTSP 网络摄像头未做现场长时稳定性测试，仅完成文件视频源 + 真实推理模型的端到端验证；RTSP 走同一 `OpenCVCameraSource` 实现。
+4. Frigate 的 NVR 录像/FFmpeg/PTZ/GenAI 子系统不在本项目范围，未吸收。

@@ -113,11 +113,13 @@ class CameraManager:
         source_factory: Callable[[str, str], CameraSource] | None = None,
         result_handler: Callable[[str, dict[str, Any], np.ndarray], Any] | None = None,
         jpeg_quality: int = 72,
+        on_stopped: Callable[[str, str], Any] | None = None,
     ) -> None:
         self._entries: dict[str, CameraEntry] = {}
         self._pipeline_factory = pipeline_factory or self._default_pipeline_factory
         self._source_factory = source_factory or self._default_source_factory
         self._result_handler = result_handler
+        self._on_stopped = on_stopped
         self.jpeg_quality = max(10, min(95, int(jpeg_quality)))
         self._subscribers: dict[str, set[asyncio.Queue[dict[str, Any]]]] = {}
 
@@ -262,8 +264,9 @@ class CameraManager:
             cv2.putText(canvas, f"ALERT {event_count}", (12, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (42, 42, 220), 2, cv2.LINE_AA)
         if counts:
             lines = [
-                f"Persons: {counts.get('persons', 0)}  Machinery: {counts.get('machinery', 0)}",
-                f"Vehicles: {counts.get('vehicles', 0)}  Events: {counts.get('events', 0)}  Risk: {counts.get('risk_score', 0)}",
+                f"Persons: {counts.get('persons', 0)}  Machinery: {counts.get('machinery', 0)}  Vehicles: {counts.get('vehicles', 0)}",
+                f"Helmets: {counts.get('hardhats', 0)}  Vests: {counts.get('vests', 0)}  NoHelmet: {counts.get('no_helmet', 0)}  NoVest: {counts.get('no_vest', 0)}",
+                f"Events: {counts.get('events', 0)}  Risk: {counts.get('risk_score', 0)}",
             ]
             for i, text in enumerate(lines):
                 y = h - 14 - (len(lines) - 1 - i) * 20
@@ -311,6 +314,10 @@ class CameraManager:
                     "persons": sum(1 for d in detections if d.get("label") in {"person", "worker"}),
                     "machinery": sum(1 for d in detections if d.get("label") in {"machinery", "excavator", "crane"}),
                     "vehicles": sum(1 for d in detections if d.get("label") in {"truck", "vehicle"}),
+                    "hardhats": sum(1 for d in detections if d.get("label") == "hardhat"),
+                    "vests": sum(1 for d in detections if d.get("label") == "safety_vest"),
+                    "no_helmet": sum(1 for d in detections if d.get("label") == "no_helmet"),
+                    "no_vest": sum(1 for d in detections if d.get("label") == "no_vest"),
                     "events": len(events),
                     "risk_score": int(result.get("risk_score") or 0),
                 }
@@ -330,6 +337,11 @@ class CameraManager:
             entry.last_error = f"{type(exc).__name__}: {exc}"
         finally:
             await entry.source.release()
+            if self._on_stopped is not None:
+                try:
+                    self._on_stopped(entry.camera_id, entry.last_error or "stopped")
+                except Exception:  # noqa: BLE001
+                    pass
 
     def get_latest_frame(self, camera_id: str) -> bytes | None:
         entry = self._entries.get(str(camera_id))

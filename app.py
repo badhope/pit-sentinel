@@ -99,7 +99,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.11.0",
+    version="1.12.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -219,7 +219,7 @@ def _default_assets() -> list[dict[str, Any]]:
             "id": f"GW-{pid}", "name": f"{pack.name} · 边缘网关", "kind": "gateway", "domain": pid,
             "location": "现场边缘机房" if pid != "tunnel" else "隧道口弱电箱",
             "last_heartbeat": now - gateway_offsets.get(pid, 120),
-            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.11.0", "domains": pack.name},
+            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.12.0", "domains": pack.name},
         })
     return assets
 
@@ -613,6 +613,7 @@ def _persist_camera_result(camera_id: str, result: dict[str, Any], frame: Any = 
 camera_manager = CameraManager(
     pipeline_factory=_build_camera_pipeline, result_handler=_persist_camera_result,
     jpeg_quality=CORE_SETTINGS.camera_jpeg_quality,
+    on_stopped=lambda camera_id, _reason: store.set_camera_active(camera_id, False),
 )
 
 

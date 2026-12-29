@@ -1838,7 +1838,9 @@ const LiveCamerasUI = {
       const counts = cur && cur.latest_counts ? cur.latest_counts : null;
       counters.innerHTML = counts ? [
         ['检测框', counts.detections || 0], ['人员', counts.persons || 0], ['机械', counts.machinery || 0],
-        ['车辆', counts.vehicles || 0], ['事件', counts.events || 0], ['风险分', counts.risk_score || 0],
+        ['车辆', counts.vehicles || 0], ['安全帽', counts.hardhats || 0], ['反光衣', counts.vests || 0],
+        ['未戴帽', counts.no_helmet || 0], ['未穿背心', counts.no_vest || 0],
+        ['事件', counts.events || 0], ['风险分', counts.risk_score || 0],
       ].map(([k, v]) => `<span>${k} <b>${esc(String(v))}</b></span>`).join('') : '';
     }
   },

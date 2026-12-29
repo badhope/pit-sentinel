@@ -35,6 +35,7 @@ class _ZoneState:
     polygon: list[list[float]]
     labels: tuple[str, ...]
     loitering_seconds: float
+    min_confidence: float
     zone: sv.PolygonZone
     inside_since: dict[int, float]
 
@@ -57,6 +58,7 @@ class ZoneMonitor:
             self._zones.append(_ZoneState(
                 name=name, polygon=polygon, labels=labels,
                 loitering_seconds=max(0.0, float(raw.get("loitering_seconds", 0.0))),
+                min_confidence=max(0.0, min(1.0, float(raw.get("min_confidence", 0.0)))),
                 zone=zone, inside_since={},
             ))
 
@@ -67,6 +69,7 @@ class ZoneMonitor:
             rows = [
                 d for d in detections
                 if str(d.get("label") or "") in state.labels and len(d.get("bbox") or []) >= 4
+                and float(d.get("confidence", 1.0)) >= state.min_confidence
             ]
             if rows:
                 xyxy = np.asarray([d["bbox"][:4] for d in rows], dtype=float)
@@ -119,7 +122,7 @@ class LineMonitor:
     """越线计数（基于 supervision.LineZone，用于坡道/通道人员或车辆越线统计）。"""
 
     def __init__(self, lines: list[dict[str, Any]] | None = None) -> None:
-        self._lines: list[tuple[str, tuple[str, ...], sv.LineZone]] = []
+        self._lines: list[tuple[str, tuple[str, ...], sv.LineZone, float]] = []
         for raw in lines or []:
             name = str(raw.get("name") or "").strip() or f"line-{len(self._lines) + 1}"
             start = raw.get("start") or []
@@ -134,12 +137,17 @@ class LineMonitor:
                 minimum_crossing_threshold=max(1, int(raw.get("minimum_crossing_threshold", 1))),
                 max_absent_frames=max(1, int(raw.get("max_absent_frames", 15))),
             )
-            self._lines.append((name, labels, zone))
+            min_conf = max(0.0, min(1.0, float(raw.get("min_confidence", 0.0))))
+            self._lines.append((name, labels, zone, min_conf))
 
     def update(self, detections: list[dict[str, Any]], timestamp: float | None = None) -> dict[str, dict[str, Any]]:
         out: dict[str, dict[str, Any]] = {}
-        for name, labels, zone in self._lines:
-            rows = [d for d in detections if str(d.get("label") or "") in labels and len(d.get("bbox") or []) >= 4]
+        for name, labels, zone, min_conf in self._lines:
+            rows = [
+                d for d in detections
+                if str(d.get("label") or "") in labels and len(d.get("bbox") or []) >= 4
+                and float(d.get("confidence", 1.0)) >= min_conf
+            ]
             if rows:
                 label_to_id = {label: i for i, label in enumerate(labels)}
                 dets = sv.Detections(
@@ -164,5 +172,5 @@ class LineMonitor:
         return out
 
     def reset(self) -> None:
-        for _, _, zone in self._lines:
+        for _, _, zone, _ in self._lines:
             zone.reset()
