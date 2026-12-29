@@ -872,13 +872,15 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
                   <div><b>3D WORLD</b><span id="twinWorldMode">步行模式</span></div>
                   <div class="tw-actions">
                     <button type="button" id="twinWorldModeBtn">切换飞行 · F</button>
+                    <button type="button" id="twinWorldKickBtn">踢开道具 · G</button>
+                    <button type="button" id="twinWorldResetPropsBtn">重置道具 · R</button>
                     <button type="button" id="twinWorldResetBtn">回到入口</button>
                     <button type="button" id="twinWorldExitBtn">退出 3D 世界 · Esc</button>
                   </div>
                 </div>
                 <div class="tw-crosshair" aria-hidden="true"></div>
-                <div class="tw-status"><span id="twinWorldCoord">X 3.5 · Y 1.8 · Z 10.5</span><span id="twinWorldQuality">画质检测中</span><span id="twinWorldFps">-- FPS</span></div>
-                <div class="tw-hint" id="twinWorldHint">WASD 移动 · Shift 加速 · 空格跳跃 · 鼠标转向 · 左键交互 · F 切换步行/飞行 · Esc 退出</div>
+                <div class="tw-status"><span id="twinWorldCoord">X 3.5 · Y 1.8 · Z 10.5</span><span id="twinWorldQuality">画质检测中</span><span id="twinWorldPhysics">刚体 0 件</span><span id="twinWorldFps">-- FPS</span></div>
+                <div class="tw-hint" id="twinWorldHint">WASD 移动 · Shift 加速 · 空格跳跃 · 鼠标转向 · 左键交互 · F 飞行 · G 踢道具 · R 重置道具 · Esc 退出</div>
                 <div class="tw-pick" id="twinWorldPick" hidden></div>
                 <div class="tw-pad" aria-label="移动控制">
                   <button type="button" data-world-key="KeyW" aria-label="前进">▲</button>
@@ -925,13 +927,13 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
             <div class="panel">
               <div class="panel-head"><h2>三维图层</h2><span class="tag orange">高保真贴图</span></div>
               <div class="layer-list">
-                <div class="layer-item"><span class="dot orange"></span><div><b>深基坑 / 支护墙</b><p>高清土壤、喷射混凝土、混凝土地坪与波纹钢板的 PBR 贴图（法线 + 粗糙度 + 金属度），叠加混凝土作业平台、放坡、装配式围挡与塔吊。</p></div></div>
+                <div class="layer-item"><span class="dot orange"></span><div><b>深基坑 / 支护墙 / 道路</b><p>土壤、喷射混凝土、混凝土地坪、波纹钢板、碎石、防尘绿网、沥青路面与铺路钢板 8 类 PBR 贴图（法线 + 粗糙度），叠加作业平台、施工道路、防尘网覆盖土堆、放坡、装配式围挡与塔吊。</p></div></div>
                 <div class="layer-item"><span class="dot blue"></span><div><b>机械与人员</b><p>Grab3D 挖掘机/渣土车 + 3DAssets CC0 作业人员 glTF 模型；机械臂与车辆按场景联动。</p></div></div>
                 <div class="layer-item"><span class="dot red"></span><div><b>动态风险边界</b><p>机械旋转警戒半径、机械交叉危险连线、人员侵入高亮，随场景变化。</p></div></div>
-                <div class="layer-item"><span class="dot green"></span><div><b>环境物理效果</b><p>360° 日/夜 HDRI 环境反射、cannon-es 刚体物理（交通锥/油桶可被推倒）、吊钩阻尼单摆、扬尘粒子、坡道坡度、夜间照明与相机阻尼惯性。</p></div></div>
+                <div class="layer-item"><span class="dot green"></span><div><b>环境物理效果</b><p>360° 日/夜 HDRI 环境反射、cannon-es 刚体世界 13 件道具（交通锥 / 油桶 / 砌块堆 / 坡道滚石，可撞倒、被 G 踢开、R 复位）、吊钩阻尼单摆、卡车悬架颠簸、扬尘粒子、夜间照明与相机阻尼惯性。</p></div></div>
               </div>
             </div>
-            <div class="note-box" style="margin:0"><b>真实性说明：</b>三维场景为浏览器实时渲染的 PBR 交互原型；土壤、支护墙、混凝土地坪、波纹钢板、日/夜背景与 HDRI 环境全景为 AI 生成贴图，挖掘机/渣土车为 Grab3D CC0 glTF 模型、作业人员为 3DAssets CC0 glTF 模型（均保留程序化低模兜底）；刚体物理基于 cannon-es（重力/碰撞/摩擦），吊钩为阻尼单摆模型，均为实时模拟而非现场实测或高精度 CFD/FEM 仿真。</div>
+            <div class="note-box" style="margin:0"><b>真实性说明：</b>三维场景为浏览器实时渲染的 PBR 交互原型；土壤、支护墙、混凝土地坪、波纹钢板、碎石、防尘绿网、沥青道路、铺路钢板、日/夜背景与 HDRI 环境全景为 AI 生成贴图，挖掘机/渣土车为 Grab3D CC0 glTF 模型、作业人员为 3DAssets CC0 glTF 模型（均保留程序化低模兜底）；刚体物理基于 cannon-es（重力/碰撞/摩擦），吊钩为阻尼单摆模型，均为实时模拟而非现场实测或高精度 CFD/FEM 仿真。</div>
           </div>
         </div>
         <div class="asset-preload" hidden aria-hidden="true">
@@ -954,6 +956,18 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
           <img id="asset-corr-rough" crossorigin="anonymous" alt="" width="1024" height="1024" src="./assets/corrugated_metal_rough.jpg">
           <img id="asset-conc-normal" crossorigin="anonymous" alt="" width="1024" height="1024" src="./assets/concrete_pad_normal.jpg">
           <img id="asset-conc-rough" crossorigin="anonymous" alt="" width="1024" height="1024" src="./assets/concrete_pad_rough.jpg">
+          <img id="asset-gravel" crossorigin="anonymous" alt="" width="1024" height="1024" src="./assets/gravel_opt.jpg">
+          <img id="asset-dustnet" crossorigin="anonymous" alt="" width="1024" height="1024" src="./assets/dust_net_opt.jpg">
+          <img id="asset-asphalt" crossorigin="anonymous" alt="" width="1024" height="1024" src="./assets/asphalt_opt.jpg">
+          <img id="asset-steelplate" crossorigin="anonymous" alt="" width="1024" height="1024" src="./assets/steel_plate_opt.jpg">
+          <img id="asset-gravel-normal" crossorigin="anonymous" alt="" width="1024" height="1024" src="./assets/gravel_normal.jpg">
+          <img id="asset-gravel-rough" crossorigin="anonymous" alt="" width="1024" height="1024" src="./assets/gravel_rough.jpg">
+          <img id="asset-dustnet-normal" crossorigin="anonymous" alt="" width="1024" height="1024" src="./assets/dust_net_normal.jpg">
+          <img id="asset-dustnet-rough" crossorigin="anonymous" alt="" width="1024" height="1024" src="./assets/dust_net_rough.jpg">
+          <img id="asset-asphalt-normal" crossorigin="anonymous" alt="" width="1024" height="1024" src="./assets/asphalt_normal.jpg">
+          <img id="asset-asphalt-rough" crossorigin="anonymous" alt="" width="1024" height="1024" src="./assets/asphalt_rough.jpg">
+          <img id="asset-steelplate-normal" crossorigin="anonymous" alt="" width="1024" height="1024" src="./assets/steel_plate_normal.jpg">
+          <img id="asset-steelplate-rough" crossorigin="anonymous" alt="" width="1024" height="1024" src="./assets/steel_plate_rough.jpg">
         </div>
       </section>
 
@@ -3318,6 +3332,18 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     const corrR = loadDataTex('asset-corr-rough', 1, 1);
     const concN = loadDataTex('asset-conc-normal', 5, 5);
     const concR = loadDataTex('asset-conc-rough', 5, 5);
+    const gravelTex = loadTex('asset-gravel', 4, 4);
+    const gravelN = loadDataTex('asset-gravel-normal', 4, 4);
+    const gravelR = loadDataTex('asset-gravel-rough', 4, 4);
+    const dustNetTex = loadTex('asset-dustnet', 3, 3);
+    const dustNetN = loadDataTex('asset-dustnet-normal', 3, 3);
+    const dustNetR = loadDataTex('asset-dustnet-rough', 3, 3);
+    const asphaltTex = loadTex('asset-asphalt', 6, 2);
+    const asphaltN = loadDataTex('asset-asphalt-normal', 6, 2);
+    const asphaltR = loadDataTex('asset-asphalt-rough', 6, 2);
+    const steelPlateTex = loadTex('asset-steelplate', 2, 2);
+    const steelPlateN = loadDataTex('asset-steelplate-normal', 2, 2);
+    const steelPlateR = loadDataTex('asset-steelplate-rough', 2, 2);
     const bgDay = loadTex('asset-day');
     const bgNight = loadTex('asset-night');
     if (bgDay) { bgDay.wrapS = bgDay.wrapT = THREE.ClampToEdgeWrapping; scene.background = bgDay; }
@@ -3355,6 +3381,11 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     const wallMat = new THREE.MeshStandardMaterial({ map: wallTex || null, normalMap: wallN, roughnessMap: wallR, normalScale: new THREE.Vector2(1.35, 1.35), color: wallTex ? 0xffffff : 0x9a9488, roughness: wallR ? 1.0 : 0.86, metalness: 0.06, side: THREE.DoubleSide });
     const floorMat = new THREE.MeshStandardMaterial({ map: soilTex || null, normalMap: soilN, roughnessMap: soilR, normalScale: new THREE.Vector2(1.1, 1.1), color: soilTex ? 0xbdac8d : 0x8b7352, roughness: 1.0 });
     const padMat = new THREE.MeshStandardMaterial({ map: concTex || null, normalMap: concN, roughnessMap: concR, normalScale: new THREE.Vector2(1.15, 1.15), color: concTex ? 0xffffff : 0xaba598, roughness: concR ? 1.0 : 0.84, metalness: 0.02 });
+    const gravelMat = new THREE.MeshStandardMaterial({ map: gravelTex || null, normalMap: gravelN, roughnessMap: gravelR, normalScale: new THREE.Vector2(1.5, 1.5), color: gravelTex ? 0xffffff : 0x8b7d68, roughness: gravelR ? 1.0 : 0.96, metalness: 0 });
+    const dustNetMat = new THREE.MeshStandardMaterial({ map: dustNetTex || null, normalMap: dustNetN, roughnessMap: dustNetR, normalScale: new THREE.Vector2(1.2, 1.2), color: dustNetTex ? 0xffffff : 0x5e6b42, roughness: dustNetR ? 1.0 : 0.9, metalness: 0, side: THREE.DoubleSide });
+    const asphaltMat = new THREE.MeshStandardMaterial({ map: asphaltTex || null, normalMap: asphaltN, roughnessMap: asphaltR, normalScale: new THREE.Vector2(1.2, 1.2), color: asphaltTex ? 0xffffff : 0x4b4a46, roughness: asphaltR ? 1.0 : 0.88, metalness: 0.02 });
+    const steelPlateMat = new THREE.MeshPhysicalMaterial({ map: steelPlateTex || null, normalMap: steelPlateN, roughnessMap: steelPlateR, normalScale: new THREE.Vector2(1.6, 1.6), color: steelPlateTex ? 0xffffff : 0x566064, roughness: steelPlateR ? 1.0 : 0.46, metalness: steelPlateTex ? 0.68 : 0.4, clearcoat: 0.12, clearcoatRoughness: 0.35 });
+    const blockMat = new THREE.MeshStandardMaterial({ map: concTex || null, normalMap: concN, roughnessMap: concR, normalScale: new THREE.Vector2(1.3, 1.3), color: concTex ? 0xe3dccd : 0xb5aea0, roughness: concR ? 1.0 : 0.9, metalness: 0.02 });
     const concreteMat = new THREE.MeshStandardMaterial({ color: 0xaba598, roughness: 0.86, metalness: 0.04 });
     const yellowMat = new THREE.MeshPhysicalMaterial({ color: 0xe2a01b, roughness: 0.38, metalness: 0.30, clearcoat: 0.62, clearcoatRoughness: 0.22 });
     const yellowDark = new THREE.MeshPhysicalMaterial({ color: 0xb77c0a, roughness: 0.5, metalness: 0.32, clearcoat: 0.32, clearcoatRoughness: 0.3 });
@@ -3386,6 +3417,15 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       m.position.set(x, y, z); m.receiveShadow = true; m.castShadow = false; padGroup.add(m);
     });
     scene.add(padGroup);
+    // 坑周施工道路（高清沥青贴图）与材料堆场铺路钢板
+    const roadGroup = new THREE.Group();
+    [[27, 0.06, 2.05, 0, 0.03, -12.25], [27, 0.06, 2.05, 0, 0.03, 12.25]].forEach(([w, h, d, x, y, z]) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), asphaltMat);
+      m.position.set(x, y, z); m.receiveShadow = true; roadGroup.add(m);
+    });
+    const steelYard = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.06, 5.2), steelPlateMat);
+    steelYard.position.set(15.2, 0.03, -10.8); steelYard.receiveShadow = true; roadGroup.add(steelYard);
+    scene.add(roadGroup);
 
     const pitFloor = new THREE.Mesh(new THREE.PlaneGeometry(17, 12), floorMat);
     pitFloor.rotation.x = -Math.PI / 2;
@@ -3432,10 +3472,14 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     for (let z = -8; z <= 8; z += 2) { addPost(-12.7, 0, z, alt); alt = !alt; }
     scene.add(fenceGroup);
 
-    // spoil piles
-    [[-14, 0.9, -10, 2.3, 1.9], [14, 0.8, -9.5, 2.8, 1.7], [-14, 0.8, 10.5, 2.5, 1.8]].forEach(([x, y, z, r, h]) => {
-      const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 18), soilMat);
+    // spoil piles：碎石堆 + 防尘绿网覆盖
+    [[-14, 0.9, -10, 2.3, 1.9, 'net'], [14, 0.8, -9.5, 2.8, 1.7, 'gravel'], [-14, 0.8, 10.5, 2.5, 1.8, 'net']].forEach(([x, y, z, r, h, kind]) => {
+      const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 24), gravelMat);
       m.position.set(x, y, z); m.rotation.y = x * 0.2; m.castShadow = true; m.receiveShadow = true; scene.add(m);
+      if (kind === 'net') {
+        const cover = new THREE.Mesh(new THREE.ConeGeometry(r * 1.018, h * 1.012, 24, 1, true), dustNetMat);
+        cover.position.set(x, y, z); cover.rotation.y = x * 0.2; cover.castShadow = true; cover.receiveShadow = true; scene.add(cover);
+      }
     });
 
     // puddle on pit floor
@@ -3447,7 +3491,7 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     const rampAngle = Math.atan2(4.2, 9.5);
     const rampLen = Math.hypot(9.5, 4.2);
     const rampGroup = new THREE.Group();
-    const rampMat = new THREE.MeshStandardMaterial({ map: concTex || wallTex || null, normalMap: concN || wallN, roughnessMap: concR || wallR, normalScale: new THREE.Vector2(1.3, 1.3), color: concTex ? 0xd9cfbd : (wallTex ? 0xc8bfae : 0xaba598), roughness: (concR || wallR) ? 1.0 : 0.93 });
+    const rampMat = new THREE.MeshPhysicalMaterial({ map: steelPlateTex || concTex || wallTex || null, normalMap: steelPlateN || concN || wallN, roughnessMap: steelPlateR || concR || wallR, normalScale: new THREE.Vector2(1.5, 1.5), color: steelPlateTex ? 0xe9e4d9 : (concTex ? 0xd9cfbd : 0xaba598), roughness: (steelPlateR || concR || wallR) ? 1.0 : 0.93, metalness: steelPlateTex ? 0.5 : 0.04, clearcoat: steelPlateTex ? 0.12 : 0 });
     const rampDeck = new THREE.Mesh(new THREE.BoxGeometry(rampLen, 0.28, 4.2), rampMat);
     rampDeck.castShadow = false; rampDeck.receiveShadow = true; rampGroup.add(rampDeck);
     [-2.0, 2.0].forEach(z => {
@@ -3630,10 +3674,10 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
           return b;
         };
         // 坑外地面（与可见土方地面一致）
-        staticBox(35, 0.3, 13.5, 0, -0.3, -21.5);
-        staticBox(35, 0.3, 13.5, 0, -0.3, 21.5);
-        staticBox(11.5, 0.3, 8, 23.5, -0.3, 0);
-        staticBox(11.5, 0.3, 8, -23.5, -0.3, 0);
+        staticBox(35, 0.3, 13.5, 0, -0.18, -21.5);
+        staticBox(35, 0.3, 13.5, 0, -0.18, 21.5);
+        staticBox(11.5, 0.3, 8, 23.5, -0.18, 0);
+        staticBox(11.5, 0.3, 8, -23.5, -0.18, 0);
         // 坑底、东侧坡道与坑底挡墙（坡道入口留空）
         staticBox(8.5, 0.25, 6, 0, -4.45, 0);
         staticBox(rampLen / 2, 0.16, 2.1, 7.25, -2.1, 4, rampAngle);
@@ -3645,22 +3689,23 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
         const coneOrange = new THREE.MeshPhysicalMaterial({ color: 0xf0621a, roughness: 0.46, metalness: 0.05, clearcoat: 0.25, clearcoatRoughness: 0.3 });
         const coneWhite = new THREE.MeshStandardMaterial({ color: 0xf5f2e8, roughness: 0.38, metalness: 0.05 });
         const coneBaseMat = new THREE.MeshStandardMaterial({ color: 0x2c3437, roughness: 0.82 });
-        const addProp = (mesh, x, y, z, half, mass) => {
+        const addProp = (mesh, x, y, z, shape, mass, damping = 0.18) => {
           mesh.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
           scene.add(mesh);
-          const body = new CANNON.Body({ mass, shape: new CANNON.Box(new CANNON.Vec3(...half)), linearDamping: 0.18, angularDamping: 0.32 });
+          const body = new CANNON.Body({ mass, shape, linearDamping: damping, angularDamping: 0.32 });
           body.position.set(x, y, z);
           pWorld.addBody(body);
           mesh.position.set(x, y, z);
           physicsProps.push({ mesh, body, home: { x, y, z } });
         };
+        const boxShape = half => new CANNON.Box(new CANNON.Vec3(...half));
         const addCone = (x, z) => {
           const g = new THREE.Group();
           const base = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.055, 0.46), coneBaseMat); base.position.y = -0.27; g.add(base);
           const cone = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.56, 18), coneOrange); cone.position.y = 0; g.add(cone);
           const band = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.135, 0.125, 18), coneWhite); band.position.y = 0.04; g.add(band);
           const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.175, 0.045, 18), coneWhite); stripe.position.y = -0.15; g.add(stripe);
-          addProp(g, x, -3.9, z, [0.23, 0.30, 0.23], 1.15);
+          addProp(g, x, -3.9, z, boxShape([0.23, 0.30, 0.23]), 1.15);
         };
         [[0.7, 3.0], [1.5, 1.6], [-0.8, -2.8], [2.8, -1.4]].forEach(([x, z]) => addCone(x, z));
         // 油桶
@@ -3671,7 +3716,27 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
           const ring = new THREE.Mesh(new THREE.TorusGeometry(0.295, 0.022, 8, 24), steelMat);
           ring.rotation.x = Math.PI / 2; ring.position.y = y; barrel.add(ring);
         });
-        addProp(barrel, 6.2, -3.84, 1.2, [0.30, 0.36, 0.30], 2.4);
+        addProp(barrel, 6.2, -3.84, 1.2, boxShape([0.30, 0.36, 0.30]), 2.4, 0.24);
+
+        // 可撞倒的混凝土砌块堆（南侧作业平台）
+        const blockGeo = new THREE.BoxGeometry(0.9, 0.32, 0.44);
+        const blockPositions = [
+          [4.45, 0.28, 9.9], [5.4, 0.28, 9.9], [6.35, 0.28, 9.9],
+          [4.92, 0.60, 9.9], [5.87, 0.60, 9.9]
+        ];
+        blockPositions.forEach(([x, y, z]) => {
+          const m = new THREE.Mesh(blockGeo, blockMat);
+          addProp(m, x, y, z, boxShape([0.45, 0.16, 0.22]), 3.4, 0.22);
+        });
+        // 坡道上可滚落的碎石（球体刚体，重力驱动沿坡道滚落）
+        const rockGeo = new THREE.IcosahedronGeometry(0.18, 1);
+        [[9.6, -0.50, 3.7], [10.3, -0.18, 4.4], [8.8, -0.90, 3.2]].forEach(([x, y, z], i) => {
+          const m = new THREE.Mesh(i === 1 ? new THREE.IcosahedronGeometry(0.22, 1) : rockGeo, gravelMat);
+          m.rotation.set(i * 0.7, i * 1.1, i * 0.4);
+          addProp(m, x, y, z, new CANNON.Sphere(i === 1 ? 0.22 : 0.18), 0.7, 0.12);
+        });
+        const physCount = document.getElementById('twinWorldPhysics');
+        if (physCount) physCount.textContent = `刚体 ${physicsProps.length} 件`;
 
         const playerBody = new CANNON.Body({
           mass: 0, type: CANNON.Body.KINEMATIC || 4, shape: new CANNON.Sphere(0.42)
@@ -3683,6 +3748,31 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
         console.warn('rigid body physics init failed, keep kinematic visuals', physInitErr);
         physics = null;
       }
+    }
+    function resetPhysicsProps() {
+      if (!physics) return;
+      physicsProps.forEach(pr => {
+        pr.body.position.set(pr.home.x, pr.home.y, pr.home.z);
+        pr.body.velocity.set(0, 0, 0); pr.body.angularVelocity.set(0, 0, 0);
+        pr.body.quaternion.set(0, 0, 0, 1);
+        pr.mesh.position.copy(pr.body.position);
+        pr.mesh.quaternion.copy(pr.body.quaternion);
+      });
+      toast('物理道具已复位');
+    }
+    function kickPhysics() {
+      if (!physics || !world.active) return;
+      const dir = new THREE.Vector3(-Math.sin(world.yaw), 0, -Math.cos(world.yaw)).normalize();
+      let nearest = null, best = 2.6;
+      for (const pr of physicsProps) {
+        const p = pr.body.position;
+        const d = Math.hypot(p.x - world.pos.x, (p.y - (world.pos.y - 1.25)) * 0.55, p.z - world.pos.z);
+        if (d < best) { best = d; nearest = pr; }
+      }
+      if (!nearest) { toast('附近没有可踢动的物理道具，靠近后再按 G'); return; }
+      nearest.body.wakeUp();
+      nearest.body.applyImpulse(new CANNON.Vec3(dir.x * 7.5, 3.0, dir.z * 7.5), new CANNON.Vec3(0, 0.08, 0));
+      toast('已对物理道具施加冲量');
     }
 
     /* ===== 挖掘机 ===== */
@@ -3958,7 +4048,7 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       sun.shadow.mapSize.set(shadowSize, shadowSize);
       if (sun.shadow.map) { try { sun.shadow.map.dispose(); } catch(e){} sun.shadow.map = null; }
       sun.shadow.needsUpdate = true;
-      [soilTex, wallTex, corrTex, concTex, soilN, soilR, wallN, wallR, corrN, corrR, concN, concR].filter(Boolean).forEach(t => {
+      [soilTex, wallTex, corrTex, concTex, gravelTex, dustNetTex, asphaltTex, steelPlateTex, soilN, soilR, wallN, wallR, corrN, corrR, concN, concR, gravelN, gravelR, dustNetN, dustNetR, asphaltN, asphaltR, steelPlateN, steelPlateR].filter(Boolean).forEach(t => {
         t.anisotropy = Math.min(p.aniso, renderer.capabilities.getMaxAnisotropy());
         t.needsUpdate = true;
       });
@@ -4376,7 +4466,7 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       viewEl.classList.add('twin-immersive');
       document.body.classList.add('twin-world-open');
       clearSelection();
-      setWorldHint('WASD 移动 · Shift 加速 · 空格跳跃 · 鼠标转向 · 左键交互 · F 切换步行/飞行 · Esc 退出');
+      setWorldHint('WASD 移动 · Shift 加速 · 空格跳跃 · 鼠标转向 · 左键交互 · F 飞行 · G 踢道具 · R 重置道具 · Esc 退出');
       updateWorldHud();
       resize();
       requestAnimationFrame(() => { resize(); updateCamera(); });
@@ -4399,6 +4489,8 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     document.getElementById('twinWorldBtn')?.addEventListener('click', enterWorld);
     document.getElementById('twinWorldExitBtn')?.addEventListener('click', exitWorld);
     document.getElementById('twinWorldModeBtn')?.addEventListener('click', () => toggleWorldFly());
+    document.getElementById('twinWorldKickBtn')?.addEventListener('click', kickPhysics);
+    document.getElementById('twinWorldResetPropsBtn')?.addEventListener('click', resetPhysicsProps);
     document.getElementById('twinWorldResetBtn')?.addEventListener('click', () => {
       if (!world.active) return;
       world.pos.set(3.5, groundHeight(3.5, 10.5) + 1.75, 10.5);
@@ -4422,6 +4514,8 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       if (e.code === 'Escape' && world.active) { e.preventDefault(); exitWorld(); return; }
       if (e.code === 'KeyF' && world.active) { e.preventDefault(); toggleWorldFly(); return; }
       if (!world.active) return;
+      if (e.code === 'KeyG') { e.preventDefault(); kickPhysics(); return; }
+      if (e.code === 'KeyR') { e.preventDefault(); resetPhysicsProps(); return; }
       if (document.activeElement && document.activeElement.tagName === 'BUTTON' && document.activeElement.blur) document.activeElement.blur();
       if (['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space','KeyC','KeyQ','KeyE'].includes(e.code)) {
         world.keys.add(e.code); e.preventDefault();
@@ -4577,6 +4671,10 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
         truck.position.lerp(targets.truck, Math.min(1, dt * 3.8));
         truck.rotation.z += (0 - truck.rotation.z) * Math.min(1, dt * 6);
       }
+      // 车辆悬架：坡道行驶时轻微俯仰与颠簸（弹簧-阻尼衰减的简化视觉模型）
+      const suspAmp = scenario === 'ramp' ? 0.022 : 0.007;
+      truck.position.y += Math.sin(t * (scenario === 'ramp' ? 8.2 : 4.1)) * suspAmp;
+      truck.rotation.x = Math.sin(t * (scenario === 'ramp' ? 6.8 : 4.1) + 0.6) * (scenario === 'ramp' ? 0.012 : 0.004);
       wheelGroups.forEach((w, i) => { if (scenario !== 'ramp') w.rotation.y += dt * 4.2; else w.rotation.y += dt * 5.5; });
       if (gltfWheels.length) gltfWheels.forEach(w => { w.rotation.x -= dt * (scenario === 'ramp' ? 5.5 : 4.2); });
 
