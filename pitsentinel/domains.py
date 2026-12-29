@@ -2,7 +2,7 @@
 
 设计目标：不是把赛道限定死在深基坑，而是把“传感器阈值/速率 + 视频事件 + 施工阶段”
 抽象为可配置的场景包（configs/domains/*.json），新增工程类型只需增加配置，不改核心代码。
-深基坑继续使用专用 R1–R4 引擎以保证赛题 06 的可解释性。
+深基坑继续使用专用 R1–R8 引擎以保证赛题 06 的可解释性。
 """
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ class DomainRegistry:
         if "deep_pit" not in self.packs:
             self.packs["deep_pit"] = DomainPack(
                 id="deep_pit", name="深基坑工程", category="基坑 / 地下工程", engine="deep_pit",
-                description="深基坑 R1–R4 专用规则引擎",
+                description="深基坑 R1–R8 专用规则引擎",
             )
 
     def list(self) -> list[dict[str, Any]]:

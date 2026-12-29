@@ -7,8 +7,9 @@ import cv2
 import httpx
 
 from .calibration import HomographyCalibration
-from .engine import RiskEngine
+from .engine import RiskEngine, risk_summary
 from .schemas import EnvironmentState, FrameIn, SensorReading
+from .temporal import EventGate
 from .tracking import ByteTrackTracker
 
 
@@ -26,6 +27,10 @@ class EdgePipeline:
         tracker: ByteTrackTracker | None = None,
         calibrator: HomographyCalibration | None = None,
         camera_id: str = "CAM-01",
+        confirm_frames: int = 3,
+        event_cooldown_seconds: float = 10.0,
+        enable_temporal_gate: bool = True,
+        clock: Any = None,
     ) -> None:
         self.detector = detector
         self.engine = engine or RiskEngine()
@@ -33,6 +38,15 @@ class EdgePipeline:
         self.calibrator = calibrator
         self.camera_id = camera_id
         self.frame_index = 0
+        self.event_gate = (
+            EventGate(
+                confirm_frames=confirm_frames,
+                cooldown_seconds=event_cooldown_seconds,
+                clock=clock or time.time,
+            )
+            if enable_temporal_gate
+            else None
+        )
 
     def process_frame(
         self,
@@ -67,6 +81,18 @@ class EdgePipeline:
             sensors=reads,
         )
         result = self.engine.process(frame)
+        if self.event_gate is not None:
+            raw_events = result.get("events", [])
+            confirmed = self.event_gate.filter(raw_events, now=frame.timestamp)
+            result["events"] = confirmed
+            result["risk_score"], result["risk_level"] = risk_summary(confirmed)
+            result["temporal_gate"] = {
+                "enabled": True,
+                "confirm_frames": self.event_gate.confirm_frames,
+                "cooldown_seconds": self.event_gate.cooldown_seconds,
+                "raw_events": len(raw_events),
+                "confirmed_events": len(confirmed),
+            }
         result["detections"] = detections
         result["environment"] = env.model_dump()
         result["sensors"] = [s.model_dump() for s in reads]

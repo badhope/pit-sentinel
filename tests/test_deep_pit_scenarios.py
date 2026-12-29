@@ -78,6 +78,43 @@ class DeepPitScenarioApiTests(unittest.TestCase):
         for rule in ("edge", "ppe", "surcharge", "rain"):
             self.assertIn(f"rule:deep_pit:{rule}", rule_ids)
 
+    def test_thresholds_api_roundtrip_and_rollback(self):
+        before = self.client.get("/api/config/thresholds").json()["config"]
+        payload = {
+            "machine_distance_m": before["machine_distance_m"],
+            "swing_radius_m": before["swing_radius_m"],
+            "ramp_max_slope_ratio": before["ramp_max_slope_ratio"],
+            "ramp_speed_kmh": before["ramp_speed_kmh"],
+            "ramp_offset_m": before["ramp_offset_m"],
+            "axial_rate_1h_pct": before["axial_rate_1h_pct"],
+            "anchor_rate_1h_pct": before["anchor_rate_1h_pct"],
+            "settlement_warn_mm": before["settlement_warn_mm"],
+            "groundwater_rate_1h_m": before["groundwater_rate_1h_m"],
+            "surcharge_kpa": 26.5,
+            "surcharge_min_distance_m": 2.5,
+            "edge_person_distance_m": 3.5,
+        }
+        try:
+            saved = self.client.put("/api/config/thresholds", json=payload)
+            self.assertEqual(saved.status_code, 200, saved.text)
+            saved_cfg = saved.json()["config"]
+            self.assertEqual(saved_cfg["surcharge_kpa"], 26.5)
+            self.assertEqual(saved_cfg["surcharge_min_distance_m"], 2.5)
+            self.assertEqual(saved_cfg["edge_person_distance_m"], 3.5)
+            current_payload = self.client.get("/api/config/thresholds").json()
+            current = current_payload["config"]
+            self.assertEqual(current["surcharge_kpa"], 26.5)
+            # PUT 会先写入默认基线版本，再写入本次修改版本；回滚到最早的基线
+            baseline_id = min(v["id"] for v in current_payload["versions"])
+            rolled = self.client.post(f"/api/config/thresholds/rollback/{baseline_id}", json={})
+            self.assertEqual(rolled.status_code, 200, rolled.text)
+            restored = rolled.json()["config"]
+            self.assertEqual(restored["surcharge_kpa"], before["surcharge_kpa"])
+            self.assertEqual(restored["edge_person_distance_m"], before["edge_person_distance_m"])
+        finally:
+            for key in ("surcharge_kpa", "surcharge_min_distance_m", "edge_person_distance_m"):
+                setattr(app_module.engine.config, key, float(before[key]))
+
     def test_existing_scenarios_keep_working(self):
         for scenario, expected in [("cross", "cross"), ("intrusion", "intrusion"), ("ramp", "ramp"), ("sensor", "sensor")]:
             body = self._run(scenario)

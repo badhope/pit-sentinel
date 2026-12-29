@@ -45,7 +45,7 @@ except Exception:  # noqa: BLE001
     _mcp_app = None
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.6.0",
+    version="1.7.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_mcp_app.lifespan if _mcp_app is not None else None,
 )
@@ -151,7 +151,7 @@ def _default_assets() -> list[dict[str, Any]]:
             "id": f"GW-{pid}", "name": f"{pack.name} · 边缘网关", "kind": "gateway", "domain": pid,
             "location": "现场边缘机房" if pid != "tunnel" else "隧道口弱电箱",
             "last_heartbeat": now - gateway_offsets.get(pid, 120),
-            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.6.0", "domains": pack.name},
+            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.7.0", "domains": pack.name},
         })
     return assets
 
@@ -216,6 +216,9 @@ class ThresholdConfigPayload(BaseModel):
     anchor_rate_1h_pct: float = 5.0
     settlement_warn_mm: float = 20.0
     groundwater_rate_1h_m: float = 0.3
+    surcharge_kpa: float = 20.0
+    surcharge_min_distance_m: float = 2.0
+    edge_person_distance_m: float = 3.0
 
 
 class ConfigRollbackPayload(BaseModel):

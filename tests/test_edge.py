@@ -56,13 +56,38 @@ class EdgePipelineTests(unittest.TestCase):
             Detection(label="machinery", raw_class="excavator", confidence=0.95, bbox=(250, 200, 390, 360)),
             Detection(label="person", raw_class="person", confidence=0.91, bbox=(236, 260, 276, 360)),
         ])
-        pipe = EdgePipeline(detector=fake, engine=RiskEngine(EngineConfig()), calibrator=cal)
+        pipe = EdgePipeline(
+            detector=fake, engine=RiskEngine(EngineConfig()), calibrator=cal,
+            enable_temporal_gate=False,
+        )
         result = pipe.process_frame(image_bgr=None)
         self.assertEqual(len(result["detections"]), 2)
         self.assertTrue(all(d["track_id"] for d in result["detections"]))
         self.assertTrue(all(d["world_xy"] is not None for d in result["detections"]))
         self.assertTrue(any(e["rule"] == "intrusion" for e in result["events"]))
         self.assertEqual(result["risk_level"], "高风险")
+
+    def test_pipeline_requires_consecutive_frames_before_emit(self):
+        cal = HomographyCalibration.from_points(
+            [(0, 0), (640, 0), (640, 360), (0, 360)],
+            [(0, 0), (10, 0), (10, 5.625), (0, 5.625)],
+        )
+        fake = FakeDetector([
+            Detection(label="machinery", raw_class="excavator", confidence=0.95, bbox=(250, 200, 390, 360)),
+            Detection(label="person", raw_class="person", confidence=0.91, bbox=(236, 260, 276, 360)),
+        ])
+        pipe = EdgePipeline(detector=fake, engine=RiskEngine(EngineConfig()), calibrator=cal, confirm_frames=3)
+        first = pipe.process_frame(image_bgr=None, timestamp=100.0)
+        second = pipe.process_frame(image_bgr=None, timestamp=100.1)
+        third = pipe.process_frame(image_bgr=None, timestamp=100.2)
+        self.assertEqual(first["events"], [])
+        self.assertEqual(second["events"], [])
+        self.assertEqual(first["risk_level"], "低风险")
+        intrusion = next(e for e in third["events"] if e["rule"] == "intrusion")
+        self.assertEqual(intrusion["evidence"]["temporal"]["hits"], 3)
+        self.assertEqual(third["risk_level"], "高风险")
+        self.assertEqual(third["temporal_gate"]["raw_events"], 1)
+        self.assertEqual(third["temporal_gate"]["confirmed_events"], 1)
 
 
 if __name__ == "__main__":

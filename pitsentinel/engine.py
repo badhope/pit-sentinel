@@ -9,6 +9,18 @@ from .schemas import DetectionIn, FrameIn, SensorReading
 SEVERITY_WEIGHT = {"low": 10, "medium": 25, "high": 55}
 
 
+def risk_summary(events: list[dict[str, Any]]) -> tuple[int, str]:
+    """Compute the aggregate risk score/level for already-confirmed rule events."""
+    if not events:
+        return 18, "低风险"
+    total = RiskEngine._risk_score(events)  # type: ignore[arg-type]
+    if any(e.get("severity") == "high" for e in events):
+        return total, "高风险"
+    if any(e.get("severity") == "medium" for e in events):
+        return total, "中风险"
+    return total, "低风险"
+
+
 @dataclass
 class EngineConfig:
     machine_distance_m: float = 5.0
@@ -361,19 +373,15 @@ class RiskEngine:
                     },
                 ))
 
-        score = self._risk_score(events)
-        level = (
-            "高风险" if any(e.severity == "high" for e in events)
-            else "中风险" if any(e.severity == "medium" for e in events)
-            else "低风险"
-        )
+        serialized = [e.to_dict() for e in events]
+        score, level = risk_summary(serialized)
 
         return {
             "camera_id": frame.camera_id,
             "timestamp": frame.timestamp,
             "risk_score": score,
             "risk_level": level,
-            "events": [e.to_dict() for e in events],
+            "events": serialized,
             "metrics": self._metrics(machines, vehicles, people, frame),
         }
 
@@ -421,14 +429,20 @@ class RiskEngine:
         )
 
     @staticmethod
-    def _risk_score(events: list[Event]) -> int:
+    def _risk_score(events: list[Any]) -> int:
         if not events:
             return 18
         # Keep the maximum weight per rule to avoid score inflation from many boxes.
         by_rule: dict[str, int] = {}
         for e in events:
-            w = SEVERITY_WEIGHT[e.severity]
-            by_rule[e.rule] = max(by_rule.get(e.rule, 0), w)
+            if isinstance(e, dict):
+                rule = str(e.get("rule") or "")
+                severity = str(e.get("severity") or "low")
+            else:
+                rule = e.rule
+                severity = e.severity
+            w = SEVERITY_WEIGHT.get(severity, SEVERITY_WEIGHT["low"])
+            by_rule[rule] = max(by_rule.get(rule, 0), w)
         return min(100, 18 + sum(by_rule.values()))
 
     def _metrics(
