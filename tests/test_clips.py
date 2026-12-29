@@ -38,6 +38,21 @@ class ClipRecorderTests(unittest.TestCase):
             self.assertIsNone(rec.resolve_clip("../secret.txt"))
             self.assertIsNone(rec.resolve_clip("nope.mp4"))
 
+
+    def test_index_persists_across_recorder_restart_and_prunes_history(self):
+        with tempfile.TemporaryDirectory() as d:
+            rec = ClipRecorder("CAM-03", d, post_seconds=0.0, max_history=1)
+            rec.add_frame(_frame(1), timestamp=1.0)
+            c1 = rec.trigger("evt1", timestamp=1.0, frame=_frame(1))[0]
+            rec.add_frame(_frame(2), timestamp=2.0)
+            c2 = rec.trigger("evt2", timestamp=2.0, frame=_frame(2))[0]
+            self.assertEqual(len(rec.list_clips()), 1)
+            self.assertFalse((Path(d) / "CAM-03" / c1["clip"]).exists())  # 超出 max_history 的旧片段被清理
+            rec2 = ClipRecorder("CAM-03", d, post_seconds=0.0, max_history=1)
+            listed = rec2.list_clips()
+            self.assertEqual(len(listed), 1)
+            self.assertEqual(listed[0]["clip"], c2["clip"])
+
     def test_flush_finalizes_pending_and_dedupes_trigger(self):
         with tempfile.TemporaryDirectory() as d:
             rec = ClipRecorder("CAM-02", d, post_seconds=10.0)
@@ -71,6 +86,29 @@ class CameraClipIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNotNone(path)
             self.assertTrue(path.exists())
             await manager.stop_camera("cam-clip")
+
+    async def test_natural_eof_flushes_pending_clip_and_find_clips(self):
+        from tests.test_camera_manager import FakePipeline, FakeSource, _frames
+
+        with tempfile.TemporaryDirectory() as d:
+            manager = CameraManager(
+                pipeline_factory=lambda cid: FakePipeline(),
+                source_factory=lambda kind, uri: FakeSource(_frames(2)),
+                clip_dir=d, clip_fps=5, clip_post_seconds=30.0,
+            )
+            self.assertTrue(await manager.start_camera("cam-eof-clip", "file", "fake.mp4", max_frames=2))
+            for _ in range(80):
+                entry = manager.get("cam-eof-clip")
+                if entry and entry.task and entry.task.done() and manager.list_clips("cam-eof-clip"):
+                    break
+                await __import__("asyncio").sleep(0.02)
+            clips = manager.list_clips("cam-eof-clip")
+            self.assertEqual(len(clips), 1)  # 自然 EOF 时 finally 中 flush 待写片段
+            key = clips[0]["event_key"]
+            found = manager.find_clips(key)
+            self.assertEqual(len(found), 1)
+            self.assertTrue(found[0]["clip_url"].startswith("/api/cameras/cam-eof-clip/clips/"))
+            self.assertTrue(found[0]["snapshot_url"].endswith(".jpg"))
 
 
 if __name__ == "__main__":

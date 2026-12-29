@@ -99,7 +99,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.13.0",
+    version="1.14.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -219,7 +219,7 @@ def _default_assets() -> list[dict[str, Any]]:
             "id": f"GW-{pid}", "name": f"{pack.name} · 边缘网关", "kind": "gateway", "domain": pid,
             "location": "现场边缘机房" if pid != "tunnel" else "隧道口弱电箱",
             "last_heartbeat": now - gateway_offsets.get(pid, 120),
-            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.13.0", "domains": pack.name},
+            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.14.0", "domains": pack.name},
         })
     return assets
 
@@ -911,7 +911,8 @@ def latest_state() -> dict[str, Any]:
 @app.get("/api/alerts")
 def list_alerts(
     status: str | None = None, domain: str | None = None, camera_id: str | None = None,
-    severity: str | None = None, limit: int | None = None, offset: int = 0,
+    severity: str | None = None, since: float | None = None, until: float | None = None,
+    limit: int | None = None, offset: int = 0,
 ) -> dict[str, Any]:
     rows = store.list_alerts(status)
     if domain:
@@ -920,6 +921,10 @@ def list_alerts(
         rows = [a for a in rows if a.get("camera_id") == camera_id]
     if severity:
         rows = [a for a in rows if a.get("severity") == severity]
+    if since is not None:
+        rows = [a for a in rows if float(a.get("created_at") or 0) >= float(since)]
+    if until is not None:
+        rows = [a for a in rows if float(a.get("created_at") or 0) <= float(until)]
     total = len(rows)
     start = max(0, int(offset or 0))
     if limit is not None:
@@ -934,6 +939,7 @@ def list_alerts(
 def export_alerts_csv(
     status: str | None = None, domain: str | None = None,
     camera_id: str | None = None, severity: str | None = None,
+    since: float | None = None, until: float | None = None,
 ) -> StreamingResponse:
     """服务端导出告警台账 CSV（UTF-8 BOM，Excel 可直接打开；对应参考项目 violations/export）。"""
     rows = store.list_alerts(status)
@@ -943,6 +949,10 @@ def export_alerts_csv(
         rows = [a for a in rows if a.get("camera_id") == camera_id]
     if severity:
         rows = [a for a in rows if a.get("severity") == severity]
+    if since is not None:
+        rows = [a for a in rows if float(a.get("created_at") or 0) >= float(since)]
+    if until is not None:
+        rows = [a for a in rows if float(a.get("created_at") or 0) <= float(until)]
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow([
@@ -958,6 +968,15 @@ def export_alerts_csv(
         ])
     headers = {"Content-Disposition": 'attachment; filename="pitsentinel_alerts.csv"'}
     return StreamingResponse(iter(["\ufeff" + buf.getvalue()]), media_type="text/csv; charset=utf-8", headers=headers)
+
+
+@app.get("/api/alerts/{alert_id}/clips")
+def alert_clips(alert_id: str) -> dict[str, Any]:
+    alert = store.get_alert(alert_id)
+    if alert is None:
+        raise HTTPException(status_code=404, detail="告警不存在")
+    items = camera_manager.find_clips(str(alert.get("dedupe_key") or ""))
+    return {"alert_id": alert_id, "dedupe_key": alert.get("dedupe_key"), "items": items, "count": len(items)}
 
 
 @app.get("/api/alerts/{alert_id}/evidence")
@@ -1005,10 +1024,11 @@ def alert_evidence(alert_id: str) -> dict[str, Any]:
     sensor_series: list[dict[str, Any]] = []
     if sensor_id:
         sensor_series = store.sensor_series_around(str(sensor_id), float(alert.get("created_at") or time.time()), 21600.0)
+    clips = camera_manager.find_clips(str(alert.get("dedupe_key") or ""))
     return {
         "alert": alert, "snapshots": snapshots, "timeline": timeline,
         "sensor_id": sensor_id, "sensor_series": sensor_series,
-        "evidence": ev,
+        "evidence": ev, "clips": clips,
     }
 
 

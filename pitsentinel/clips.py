@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import json
 import re
 import time
 from collections import deque
@@ -42,6 +43,29 @@ class ClipRecorder:
         self._buffer: deque[tuple[float, np.ndarray]] = deque()
         self._pending: list[dict[str, Any]] = []
         self._history: list[dict[str, Any]] = []
+        self._index_path = self.output_dir / "index.json"
+        self._load_index()
+
+    def _load_index(self) -> None:
+        try:
+            if not self._index_path.exists():
+                return
+            data = json.loads(self._index_path.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                # 只恢复文件仍存在的记录（外部清理后不返回幽灵片段）
+                self._history = [
+                    item for item in data
+                    if isinstance(item, dict) and item.get("clip")
+                    and (self.output_dir / str(item["clip"])).exists()
+                ][-self.max_history:]
+        except Exception:  # noqa: BLE001
+            self._history = []
+
+    def _save_index(self) -> None:
+        try:
+            self._index_path.write_text(json.dumps(self._history, ensure_ascii=False, indent=1), encoding="utf-8")
+        except OSError:
+            pass
 
     def add_frame(self, frame: np.ndarray, timestamp: float | None = None) -> list[dict[str, Any]]:
         now = time.time() if timestamp is None else float(timestamp)
@@ -131,6 +155,7 @@ class ClipRecorder:
                         except OSError:
                             pass
             self._history = self._history[-self.max_history:]
+        self._save_index()
         return info
 
     def flush(self) -> list[dict[str, Any]]:

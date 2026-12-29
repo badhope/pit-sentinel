@@ -112,6 +112,9 @@ start.bat
 40. **告警查询与写入优化**：`GET /api/alerts` 增加 `domain/camera_id/severity/limit/offset` 过滤与分页（返回 `total`）；`AlertStore.upsert_events` 参考 Frigate `should_update_db` 做字段级 diff，内容完全一致时不再无意义 UPDATE、保留 `updated_at`。
 41. **告警证据片段录制**：新增 `pitsentinel/clips.py::ClipRecorder`：环形帧缓冲保留触发前 `PITSENTINEL_CLIP_PRE_SECONDS`（默认 3s），事件触发后继续录制 `PITSENTINEL_CLIP_POST_SECONDS`（默认 5s）自动写 MP4 片段与触发帧 JPEG 快照；文件名安全校验防路径穿越；同一 `dedupe_key` 防抖；停止摄像头/关闭服务时 flush 未完成片段；接口 `/api/cameras/{id}/clips` 与 `/api/cameras/{id}/clips/{name}`；前端摄像头面板展示最近证据片段链接。
 42. **逐类别检测评估与默认启动恢复**：`POST /api/evaluation/detections` 新增 `per_class`（AP50 / mAP50-95 / P / R / F1 @50/@75）；`PITSENTINEL_RESTORE_CAMERAS` 默认改为 `1`（设为 `0` 可关闭），启动时默认按台账恢复运行中的摄像头任务。
+43. **证据片段索引持久化与 EOF 收尾**：`ClipRecorder` 把片段历史写入 `index.json`，重启/重新打开摄像头后仍可查询已有片段；超出 `max_history` 的旧片段文件同步清理；摄像头自然 EOF/异常退出时 `finally` 也会 `flush()` 未完成片段，不再只依赖手动停止。
+44. **告警与片段关联**：`CameraManager.find_clips(dedupe_key)` 跨摄像头按事件查片段；新增 `GET /api/alerts/{alert_id}/clips`，`/api/alerts/{alert_id}/evidence` 证据包自动附带匹配片段及 `clip_url / snapshot_url`。
+45. **告警时间过滤与前端 WebSocket 计数**：`GET /api/alerts` 与 `/api/alerts/export.csv` 新增 `since/until` 时间戳过滤；前端真实摄像头面板在选中运行中摄像头时建立 `/api/cameras/{id}/counts/ws` WebSocket 实时刷新计数，断线/不支持时保留 3 秒轮询兜底。
 
 ## 深基坑 R1–R8 规则场景
 
@@ -169,7 +172,7 @@ start.bat
 │   ├── index.html          # 一体化前端（由 tools/build_web.py 生成）
 │   ├── assets/             # 8 类高清 PBR 贴图/法线/粗糙度、360° 环境全景、日/夜背景、监控底图、CC0 glTF 模型及授权文件
 │   └── vendor/             # three.module.js、addons/、cannon-es.js、echarts.min.js
-├── tests/                  # 126 项自动测试（含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
+├── tests/                  # 128 项自动测试（含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
 ├── tools/                  # 边缘视频入口、前端重建脚本、RF-DETR 训练/导出辅助
 ├── deploy/                 # PostGIS 初始化 SQL、OTel Collector 配置
 ├── docs/                   # 能力覆盖矩阵、现场旁路试点与评估方案、素材来源与许可清单
@@ -209,9 +212,10 @@ start.bat
 | GET | `/api/cameras/{id}/clips` | 最近证据片段列表（MP4/快照/事件/帧数/时间） |
 | GET | `/api/cameras/{id}/clips/{name}` | 下载证据片段 MP4 或触发帧 JPEG 快照 |
 | GET | `/api/state` | 最近一帧结果 + 告警 + 统计 |
-| GET | `/api/alerts` | 告警列表，支持 `status/domain/camera_id/severity/limit/offset` 过滤分页并返回 `total` |
+| GET | `/api/alerts` | 告警列表，支持 `status/domain/camera_id/severity/since/until/limit/offset` 过滤分页并返回 `total` |
 | GET | `/api/alerts/export.csv` | 告警台账 CSV 导出（支持 status/domain/camera_id/severity 过滤） |
-| GET | `/api/alerts/{alert_id}/evidence` | 告警证据包：结构化证据、帧快照、生命周期时间线、关联传感器时序 |
+| GET | `/api/alerts/{alert_id}/evidence` | 告警证据包：结构化证据、帧快照、生命周期时间线、关联传感器时序、匹配证据片段 |
+| GET | `/api/alerts/{alert_id}/clips` | 按告警 `dedupe_key` 查询关联的证据片段与快照 URL |
 | POST | `/api/alerts/{alert_id}/evidence/archive` | 归档告警证据包到对象存储（S3/本地），写审计 |
 | GET | `/api/evidence/archives` | 查询证据归档列表，可按 `?alert_id=` 过滤 |
 | POST | `/api/alerts/{alert_id}/transition` | 告警流转：`confirm` / `start` / `close` |
@@ -249,7 +253,7 @@ cd 基坑哨兵_后端
 python3 -m unittest discover -s tests -v
 ```
 
-当前 **126 项测试**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑/姿态关键点区域、YOLOv5/v8、RF-DETR 与 YOLO-pose ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、告警分页过滤与字段级 diff、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、Alembic 初始迁移升级、应用 lifespan 启停、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 126 项全部通过（无 ONNX 模型时检测器相关用例自动跳过）；
+当前 **128 项测试**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑/姿态关键点区域、YOLOv5/v8、RF-DETR 与 YOLO-pose ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、告警分页过滤与字段级 diff、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、Alembic 初始迁移升级、应用 lifespan 启停、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 128 项全部通过（无 ONNX 模型时检测器相关用例自动跳过）；
 
 ## 前端修改后的同步方式
 
@@ -294,7 +298,7 @@ PYTHONPATH=. python3 tools/run_edge_video.py /path/to/video.mp4 \
 | `PITSENTINEL_PPE_ARCH` | `PITSENTINEL_PPE_MODEL` 的模型架构：`yolo`（默认 YOLOv5/v8）或 `rfdetr`（RF-DETR 导出 ONNX） |
 | `PITSENTINEL_POSE_MODEL` / `PITSENTINEL_POSE_CONF` | YOLOv8-pose ONNX 路径与置信度（默认 0.5）；配置后 PPE 归属自动使用姿态关键点区域 |
 | `PITSENTINEL_RESTORE_CAMERAS` | 默认 `1`：FastAPI 启动阶段按摄像头台账恢复 `is_active=true` 任务；设为 `0` 关闭 |
-| `PITSENTINEL_CLIP_FPS` / `PITSENTINEL_CLIP_PRE_SECONDS` / `PITSENTINEL_CLIP_POST_SECONDS` | 证据片段录制帧率（默认 10）与触发前/后时长（默认 3s / 5s） |
+| `PITSENTINEL_CLIP_FPS` / `PITSENTINEL_CLIP_PRE_SECONDS` / `PITSENTINEL_CLIP_POST_SECONDS` | 证据片段录制帧率（默认 10）与触发前/后时长（默认 3s / 5s）；片段写 `data/clips/<camera_id>/` 并保存 `index.json` 历史索引 |
 | `PITSENTINEL_LINES_FILE` | 越线配置 JSON（数组或 `{"lines":[...]}`），字段 `name/start/end/labels/minimum_crossing_threshold` |
 | `PITSENTINEL_REVIEW` | 设为 `1` 启用静止目标过滤与事件复核分级（`result["review"]`） |
 | `PITSENTINEL_SMTP_HOST/PORT/USER/PASSWORD/TLS` | SMTP 邮件告警服务器配置（端口 465 自动 SSL，其余可用 STARTTLS） |

@@ -371,6 +371,12 @@ class CameraManager:
             entry.last_error = f"{type(exc).__name__}: {exc}"
         finally:
             await entry.source.release()
+            recorder = self._clip_recorders.get(entry.camera_id)
+            if recorder is not None:
+                try:
+                    recorder.flush()
+                except Exception:  # noqa: BLE001
+                    pass
             if self._on_stopped is not None:
                 try:
                     self._on_stopped(entry.camera_id, entry.last_error or "stopped")
@@ -380,6 +386,24 @@ class CameraManager:
     def list_clips(self, camera_id: str) -> list[dict[str, Any]]:
         recorder = self._clip_recorders.get(str(camera_id))
         return recorder.list_clips() if recorder is not None else []
+
+    def find_clips(self, event_key: str, limit: int = 20) -> list[dict[str, Any]]:
+        """按事件 dedupe_key 搜索各摄像头最近片段（供告警证据包关联）。"""
+        key = str(event_key or "")
+        if not key:
+            return []
+        out: list[dict[str, Any]] = []
+        for camera_id, recorder in self._clip_recorders.items():
+            for clip in recorder.list_clips():
+                if str(clip.get("event_key") or "") != key:
+                    continue
+                item = dict(clip)
+                item["clip_url"] = f"/api/cameras/{camera_id}/clips/{clip.get('clip', '')}"
+                if clip.get("snapshot"):
+                    item["snapshot_url"] = f"/api/cameras/{camera_id}/clips/{clip['snapshot']}"
+                out.append(item)
+        out.sort(key=lambda x: float(x.get("started_at") or 0), reverse=True)
+        return out[: max(1, int(limit))]
 
     def resolve_clip(self, camera_id: str, name: str) -> Path | None:
         recorder = self._clip_recorders.get(str(camera_id))

@@ -159,6 +159,9 @@ class CameraApiTests(unittest.TestCase):
             self.assertTrue(len(d["items"]) <= 1)
             for item in d["items"]:
                 self.assertEqual(item["severity"], "high")
+        # 时间过滤：since 设为未来时间应返回 0 条；until 设为 0 也应返回 0 条
+        self.assertEqual(self.client.get("/api/alerts", params={"since": 9999999999}).json()["total"], 0)
+        self.assertEqual(self.client.get("/api/alerts", params={"until": 0}).json()["total"], 0)
 
     def test_camera_registry_crud_and_csv_export(self):
         import app as app_module

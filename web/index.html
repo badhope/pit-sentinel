@@ -1742,6 +1742,8 @@ const LiveCamerasUI = {
   streamId: '',
   poll: null,
   loading: false,
+  ws: null,
+  wsCameraId: '',
   init(){
     const on = (id, fn) => { const el = $(id); if(el) el.addEventListener('click', fn); };
     on('#liveCamRefreshBtn', () => this.load());
@@ -1762,8 +1764,9 @@ const LiveCamerasUI = {
     });
     window.addEventListener('pit-view', e => {
       if(e.detail === 'cameras'){ this.load(true); this.startPolling(); }
-      else this.stopPolling();
+      else { this.stopPolling(); this.closeWS(); }
     });
+    window.addEventListener('beforeunload', () => { this.closeWS(); this.stopPolling(); });
     this.render();
   },
   startPolling(){
@@ -1836,17 +1839,45 @@ const LiveCamerasUI = {
           : (interactive ? '选择右侧运行中的摄像头查看实时画面，或先启动一路摄像头。' : '静态演示模式需启动完整程序后端并下载 ONNX 模型。');
       }
     }
+    this.syncWS(cur);
     this.loadClips(cur ? cur.camera_id : '');
+    this.renderCounters(cur);
+  },
+  renderCounters(cur){
     const counters = $('#liveCamCounters');
-    if(counters){
-      const counts = cur && cur.latest_counts ? cur.latest_counts : null;
-      counters.innerHTML = counts ? [
-        ['检测框', counts.detections || 0], ['人员', counts.persons || 0], ['机械', counts.machinery || 0],
-        ['车辆', counts.vehicles || 0], ['安全帽', counts.hardhats || 0], ['反光衣', counts.vests || 0],
-        ['未戴帽', counts.no_helmet || 0], ['未穿背心', counts.no_vest || 0],
-        ['事件', counts.events || 0], ['风险分', counts.risk_score || 0],
-      ].map(([k, v]) => `<span>${k} <b>${esc(String(v))}</b></span>`).join('') : '';
-    }
+    if(!counters) return;
+    const counts = cur && cur.latest_counts ? cur.latest_counts : null;
+    counters.innerHTML = counts ? [
+      ['检测框', counts.detections || 0], ['人员', counts.persons || 0], ['机械', counts.machinery || 0],
+      ['车辆', counts.vehicles || 0], ['安全帽', counts.hardhats || 0], ['反光衣', counts.vests || 0],
+      ['未戴帽', counts.no_helmet || 0], ['未穿背心', counts.no_vest || 0],
+      ['事件', counts.events || 0], ['风险分', counts.risk_score || 0],
+    ].map(([k, v]) => `<span>${k} <b>${esc(String(v))}</b></span>`).join('') : '';
+  },
+  closeWS(){
+    if(this.ws){ try { this.ws.close(); } catch(e){} this.ws = null; }
+    this.wsCameraId = '';
+  },
+  syncWS(cur){
+    const id = (state.apiEnabled && cur && cur.running) ? cur.camera_id : '';
+    if(this.wsCameraId === id) return;
+    this.closeWS();
+    if(!id || typeof WebSocket === 'undefined') return;
+    try {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${location.host}/api/cameras/${encodeURIComponent(id)}/counts/ws`);
+      this.ws = ws; this.wsCameraId = id;
+      ws.onmessage = ev => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if(!msg || !msg.counts || this.selected !== id) return;
+          const it = this.items.find(c => c.camera_id === id);
+          if(it){ it.latest_counts = msg.counts; this.renderCounters(it); }
+        } catch(e){}
+      };
+      ws.onclose = () => { if(this.ws === ws){ this.ws = null; this.wsCameraId = ''; } };
+      ws.onerror = () => {};
+    } catch(e){ /* 浏览器不支持 WS 时保留 3 秒轮询 */ }
   },
   async loadClips(cameraId){
     const box = $('#liveCamClips');
