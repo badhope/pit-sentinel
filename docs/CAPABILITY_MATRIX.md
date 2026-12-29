@@ -1,4 +1,4 @@
-# 基坑哨兵 · 开源参考能力覆盖矩阵与验收清单（v1.14.0）
+# 基坑哨兵 · 开源参考能力覆盖矩阵与验收清单（v1.15.0）
 
 > 目标：对照 5 个参考开源项目逐模块补齐能力、修复错误，确保可运行能力只比参考多、不比参考少；不整库照搬代码，不引入 AGPL/GPL 运行时依赖，不把参考仓库、模型权重或测试数据提交进公开仓。
 
@@ -23,14 +23,14 @@
 | PPE 归属 | `ppe_assigner.py` bbox 比例区域 | `pitsentinel/ppe.py` `head_region/torso_region/overlap_fraction/assign_ppe/PPEStatusSmoother` | 同逻辑按字典检测改写；`min_item_overlap=0.3`；保持 11 项归属/平滑测试 |
 | 姿态关键点 | `PoseEstimator`（YOLO pose） | `pitsentinel/pose.py` COCO-17 + `YoloV8PoseONNXDetector` + IoU 贪心 `match_poses` | ONNX 解码 + 姿态区域（面部 5 点/肩髋 4 点），无姿态自动回退 bbox；合成输出测试通过（真实权重未下载） |
 | 违规时序确认 | `ViolationChecker` persist/cooldown | `EventGate`（3 帧确认/10s 冷却/60s TTL） | 泛化为任意 `dedupe_key`；`risk_summary` 门控后重算风险分 |
-| 摄像头源与多路管理 | `CameraSource/RTSPSource/FileSource/WebcamSource`、`CameraManager` | `pitsentinel/camera_manager.py` 同等抽象 + 每路独立 `EdgePipeline`、异步任务、MJPEG/JPEG | 修复文件源 EOF 无限空转；`/stream` 首帧等待 6 秒；自然结束回写台账 `is_active=false` |
+| 摄像头源与多路管理 | `CameraSource/RTSPSource/FileSource/WebcamSource`、`CameraManager` | `pitsentinel/camera_manager.py` 同等抽象 + 每路独立 `EdgePipeline`、异步任务、MJPEG/JPEG | 修复文件源 EOF 无限空转；`/stream` 首帧等待 6 秒；自然结束回写台账 `is_active=false`；RTSP 断流按配置自动重连 |
 | 摄像头台账 CRUD/恢复 | SQLAlchemy Camera 表、启动恢复 | SQLite `cameras` 表 + CRUD API + `restore` + lifespan 默认自动恢复（`PITSENTINEL_RESTORE_CAMERAS=0` 可关） | 比参考多：`PUT/DELETE` 运行中保护、按配置启动、`on_stopped` 回写 |
 | 实时计数推送 | WebSocket 广播 | `CameraManager` 订阅队列 + `WS /api/cameras/{id}/counts/ws` | 15 秒心跳；前端轮询 + MJPEG 面板；HUD 增加安全帽/反光衣/未戴帽/未穿背心计数 |
 | 告警通知 | `AlertDispatcher` + DB/Email/Webhook Handler | SQLite 告警闭环 + `WebhookNotifier` + `EmailNotifier`（SMTP/TLS/冷却/后台线程） | 双通道并行，失败不影响主流程；新告警去重触发 |
 | 违规查询/导出 | `/violations` 分页 + CSV 导出 | `/api/alerts` 状态/域/摄像头/等级/limit/offset 过滤分页 + `/api/alerts/export.csv` | 字段更全（状态标签/证据/处置建议），UTF-8 BOM |
 | 画面标注 | `frame_annotator.py` 计数面板/告警 | `CameraManager._annotate` 检测框 + 告警横幅 + 三行 HUD（含 PPE 计数） | 无需额外依赖，JPEG 压缩质量可配 |
 | 视频文件处理 | `FileSource` | `FileSource` + `EdgePipeline.process_video` + 摄像头异步任务 | EOF 停止测试；`max_frames`/`sample_every` |
-| 违规帧/证据片段 | 保存违规帧 `frame_path` | `ClipRecorder` 环形缓冲：触发前/后 MP4 片段 + 触发帧 JPEG 快照 + `index.json` 历史持久化 + EOF/停止 flush + 告警按 dedupe_key 关联片段 + API/前端链接 | 对应 Frigate event clips 思路；`tests/test_clips.py`（索引重启/清理/EOF 关联）+ 摄像头事件集成测试 |
+| 违规帧/证据片段 | 保存违规帧 `frame_path` | `ClipRecorder` 环形缓冲：触发前/后 MP4 片段 + 触发帧 JPEG 快照 + `index.json` 历史持久化/重启懒加载 + EOF/停止 flush + 告警按 dedupe_key 关联片段 + API/前端链接 + 对象存储归档 | 对应 Frigate event clips 思路；`tests/test_clips.py`（索引重启/清理/EOF 关联/懒加载/重连）+ 摄像头事件集成测试 |
 
 ### 2.2 supervision
 
@@ -80,13 +80,14 @@
 - **工业级配套**：证据回放与对象存储归档、SQLite/PostgreSQL 镜像、Prometheus/OTel、RBAC/OIDC、资产心跳、知识图谱、误报漏报评估、配置版本回滚、审计日志。
 - **告警/台账**：告警状态闭环、CSV 导出、分页过滤、字段级 diff、SMTP+Webhook 双通道。
 
-## 4. 验收清单（v1.14.0）
+## 4. 验收清单（v1.15.0）
 
-- 自动测试：**128 项全部通过**（本地 ONNX 模型齐备；无模型环境检测器相关用例自动跳过）
+- 自动测试：**130 项全部通过**（本地 ONNX 模型齐备；无模型环境检测器相关用例自动跳过）
 - 静态检查：`ruff check .` 通过；`tools/build_web.py` 与 `web/index.html` 一致；`shot.py prototype/index.html` 0 控制台错误 / 0 裂图
 - 真实端到端：真实后端 + `yolox_s.onnx`/`excavator_rfdetr_nano.onnx` + 18 帧测试视频，API 启停摄像头、`/snapshot` 200 JPEG、`/result` 返回 machinery/risk、Playwright 点击启动并显示 MJPEG 画面与计数
 - 迁移：`alembic upgrade head` 可在空 SQLite 建全表，AlertStore 可继续使用
-- 版本：v1.14.0；三端同步 GitHub/Gitee/GitCode；完整包已打包；线上静态页已发布
+- 版本：v1.15.0；三端同步 GitHub/Gitee/GitCode；完整包已打包；线上静态页已发布
+- 界面截图：`docs/screenshots/live-cameras-clips.png`（桌面）、`live-cameras-clips-mobile.png`（移动端），由真实后端 + 真实 ONNX 模型 + 测试视频 + 历史片段索引生成
 - 清理：ONNX 权重（`models/*.onnx`）与临时测试 DB 不入公开仓/压缩包；参考仓库仅本地学习不提交
 
 ## 5. 已知边界（如实记录）

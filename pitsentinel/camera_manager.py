@@ -121,6 +121,8 @@ class CameraManager:
         clip_fps: float = 10.0,
         clip_pre_seconds: float = 3.0,
         clip_post_seconds: float = 5.0,
+        rtsp_reconnect_attempts: int = 3,
+        rtsp_reconnect_delay_s: float = 2.0,
     ) -> None:
         self._entries: dict[str, CameraEntry] = {}
         self._pipeline_factory = pipeline_factory or self._default_pipeline_factory
@@ -132,6 +134,8 @@ class CameraManager:
         self.clip_fps = clip_fps
         self.clip_pre_seconds = clip_pre_seconds
         self.clip_post_seconds = clip_post_seconds
+        self.rtsp_reconnect_attempts = max(0, int(rtsp_reconnect_attempts))
+        self.rtsp_reconnect_delay_s = max(0.0, float(rtsp_reconnect_delay_s))
         self._clip_recorders: dict[str, ClipRecorder] = {}
         self._subscribers: dict[str, set[asyncio.Queue[dict[str, Any]]]] = {}
 
@@ -308,14 +312,23 @@ class CameraManager:
     ) -> None:
         loop = asyncio.get_running_loop()
         frame_no = 0
+        reconnects = 0
         try:
             while True:
                 frame = await entry.source.read_frame()
                 if frame is None:
                     if not entry.source.is_open:
+                        # RTSP 断流重连：参考监控值守场景，按配置重试并保持同一 camera_id 台账
+                        if isinstance(entry.source, RTSPSource) and reconnects < self.rtsp_reconnect_attempts:
+                            reconnects += 1
+                            await entry.source.release()
+                            await asyncio.sleep(self.rtsp_reconnect_delay_s)
+                            if await entry.source.connect():
+                                continue
                         break
                     await asyncio.sleep(0.05)
                     continue
+                reconnects = 0
                 current_no = frame_no
                 frame_no += 1
                 if max_frames is not None and frame_no > max_frames:
@@ -383,8 +396,22 @@ class CameraManager:
                 except Exception:  # noqa: BLE001
                     pass
 
+    def _recorder_for(self, camera_id: str) -> ClipRecorder | None:
+        cid = str(camera_id)
+        recorder = self._clip_recorders.get(cid)
+        if recorder is not None or self.clip_dir is None:
+            return recorder
+        # 重启后按磁盘目录懒加载 index.json，避免未启动摄像头时看不到历史片段
+        if (self.clip_dir / cid).is_dir():
+            recorder = ClipRecorder(
+                cid, self.clip_dir, fps=self.clip_fps,
+                pre_seconds=self.clip_pre_seconds, post_seconds=self.clip_post_seconds,
+            )
+            self._clip_recorders[cid] = recorder
+        return recorder
+
     def list_clips(self, camera_id: str) -> list[dict[str, Any]]:
-        recorder = self._clip_recorders.get(str(camera_id))
+        recorder = self._recorder_for(camera_id)
         return recorder.list_clips() if recorder is not None else []
 
     def find_clips(self, event_key: str, limit: int = 20) -> list[dict[str, Any]]:
@@ -392,6 +419,10 @@ class CameraManager:
         key = str(event_key or "")
         if not key:
             return []
+        if self.clip_dir is not None and self.clip_dir.is_dir():
+            for child in self.clip_dir.iterdir():
+                if child.is_dir() and child.name not in self._clip_recorders:
+                    self._recorder_for(child.name)
         out: list[dict[str, Any]] = []
         for camera_id, recorder in self._clip_recorders.items():
             for clip in recorder.list_clips():
@@ -406,7 +437,7 @@ class CameraManager:
         return out[: max(1, int(limit))]
 
     def resolve_clip(self, camera_id: str, name: str) -> Path | None:
-        recorder = self._clip_recorders.get(str(camera_id))
+        recorder = self._recorder_for(camera_id)
         return recorder.resolve_clip(name) if recorder is not None else None
 
     def get_latest_frame(self, camera_id: str) -> bytes | None:

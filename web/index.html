@@ -653,7 +653,8 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
 /* ===== 真实摄像头接入面板 ===== */
 .live-cam-panel{margin-top:16px}
 .live-cam-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
-.live-cam-form input,.live-cam-form select{background:var(--panel-2,#0f1a22);color:var(--text,#e5edf5);border:1px solid var(--line,#243544);border-radius:8px;padding:8px 10px;font-size:12px;min-width:110px;outline:none}
+.live-cam-form input,.live-cam-form select{background:var(--panel-2,#f8f5ee);color:var(--ink,#172126);border:1px solid var(--line,#d9dfda);border-radius:8px;padding:8px 10px;font-size:12px;min-width:110px;outline:none}
+.live-cam-form input::placeholder{color:var(--muted,#5f6e70);opacity:.8}
 .live-cam-form input:focus,.live-cam-form select:focus{border-color:var(--blue,#3b82f6)}
 .live-cam-form input:disabled,.live-cam-form select:disabled,.live-cam-form button:disabled{opacity:.45;cursor:not-allowed}
 #liveCamId{width:130px}#liveCamName{width:140px}#liveCamUri{flex:1;min-width:220px}#liveCamEvery{width:64px;min-width:64px}
@@ -662,7 +663,7 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
 .live-cam-preview img{width:100%;height:100%;max-height:360px;object-fit:contain;display:block}
 .live-cam-empty{padding:18px;color:var(--muted,#8aa0b4);font-size:12px;line-height:1.7;text-align:center}
 .live-cam-list{display:flex;flex-direction:column;gap:8px;max-height:360px;overflow:auto}
-.live-cam-item{padding:10px 12px;border:1px solid var(--line,#243544);border-radius:10px;background:var(--panel-2,#0f1a22);cursor:pointer;transition:border-color .15s,transform .15s}
+.live-cam-item{padding:10px 12px;border:1px solid var(--line,#d9dfda);border-radius:10px;background:var(--panel-2,#f8f5ee);cursor:pointer;transition:border-color .15s,transform .15s}
 .live-cam-item:hover{border-color:var(--blue,#3b82f6)}
 .live-cam-item.on{border-color:var(--blue,#3b82f6);box-shadow:0 0 0 1px var(--blue,#3b82f6) inset}
 .live-cam-item-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px}

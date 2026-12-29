@@ -99,7 +99,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.14.0",
+    version="1.15.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -219,7 +219,7 @@ def _default_assets() -> list[dict[str, Any]]:
             "id": f"GW-{pid}", "name": f"{pack.name} · 边缘网关", "kind": "gateway", "domain": pid,
             "location": "现场边缘机房" if pid != "tunnel" else "隧道口弱电箱",
             "last_heartbeat": now - gateway_offsets.get(pid, 120),
-            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.14.0", "domains": pack.name},
+            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.15.0", "domains": pack.name},
         })
     return assets
 
@@ -618,6 +618,8 @@ camera_manager = CameraManager(
     clip_fps=CORE_SETTINGS.clip_fps,
     clip_pre_seconds=CORE_SETTINGS.clip_pre_seconds,
     clip_post_seconds=CORE_SETTINGS.clip_post_seconds,
+    rtsp_reconnect_attempts=CORE_SETTINGS.rtsp_reconnect_attempts,
+    rtsp_reconnect_delay_s=CORE_SETTINGS.rtsp_reconnect_delay_s,
 )
 
 
@@ -977,6 +979,39 @@ def alert_clips(alert_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="告警不存在")
     items = camera_manager.find_clips(str(alert.get("dedupe_key") or ""))
     return {"alert_id": alert_id, "dedupe_key": alert.get("dedupe_key"), "items": items, "count": len(items)}
+
+
+@app.post("/api/alerts/{alert_id}/clips/archive")
+def archive_alert_clips(
+    alert_id: str, request: Request, _perm: dict[str, Any] = Depends(require_permission("evidence.archive")),
+) -> dict[str, Any]:
+    """把告警关联的本地 MP4 片段与触发帧 JPEG 归档到对象存储（S3 / 本地 data/objects）。"""
+    alert = store.get_alert(alert_id)
+    if alert is None:
+        raise HTTPException(status_code=404, detail="告警不存在")
+    clips = camera_manager.find_clips(str(alert.get("dedupe_key") or ""))
+    archived: list[dict[str, Any]] = []
+    for clip in clips:
+        camera_id = clip.get("camera_id", "")
+        for field, media_type in (("clip", "video/mp4"), ("snapshot", "image/jpeg")):
+            name = clip.get(field)
+            if not name:
+                continue
+            path = camera_manager.resolve_clip(camera_id, name)
+            if path is None:
+                continue
+            key = f"evidence/clips/{alert_id}/{clip.get('clip_id', 'clip')}/{name}"
+            try:
+                data = path.read_bytes()
+                meta = object_store.put(key, data, media_type)
+            except Exception as exc:  # noqa: BLE001
+                archived.append({"clip_id": clip.get("clip_id"), "kind": field, "ok": False, "error": type(exc).__name__})
+                continue
+            archived.append({"clip_id": clip.get("clip_id"), "kind": field, "ok": True, **meta})
+    store.audit(str(_perm.get("subject") or "api"), "evidence.clips.archive", "alert", alert_id,
+                {"clips": len(clips), "archived": len([a for a in archived if a.get("ok")])},
+                trace_id=getattr(request.state, "trace_id", ""))
+    return {"alert_id": alert_id, "clips": len(clips), "archived": archived}
 
 
 @app.get("/api/alerts/{alert_id}/evidence")

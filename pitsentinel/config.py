@@ -20,6 +20,8 @@ class CoreSettings(BaseSettings):
     clip_fps: float = Field(default=10.0, gt=0.0, le=60.0)
     clip_pre_seconds: float = Field(default=3.0, ge=0.0, le=60.0)
     clip_post_seconds: float = Field(default=5.0, ge=0.0, le=120.0)
+    rtsp_reconnect_attempts: int = Field(default=3, ge=0, le=50)
+    rtsp_reconnect_delay_s: float = Field(default=2.0, ge=0.0, le=60.0)
 
     @field_validator("cors_origins")
     @classmethod

@@ -14,6 +14,19 @@ def _frame(val=0):
 
 
 class ClipRecorderTests(unittest.TestCase):
+
+    def test_lazy_load_history_after_restart_without_camera_start(self):
+        with tempfile.TemporaryDirectory() as d:
+            rec = ClipRecorder("CAM-LAZY", d, post_seconds=0.0)
+            rec.add_frame(_frame(1), timestamp=10.0)
+            info = rec.trigger("evt-lazy", timestamp=10.0, frame=_frame(1))[0]
+            manager = CameraManager(clip_dir=d)
+            self.assertEqual(len(manager.list_clips("CAM-LAZY")), 1)
+            self.assertEqual(manager.resolve_clip("CAM-LAZY", info["clip"]).name, info["clip"])
+            found = manager.find_clips("evt-lazy")
+            self.assertEqual(len(found), 1)
+            self.assertEqual(found[0]["camera_id"], "CAM-LAZY")
+
     def test_trigger_writes_pre_post_mp4_and_snapshot(self):
         with tempfile.TemporaryDirectory() as d:
             rec = ClipRecorder("CAM-01", d, fps=5, pre_seconds=2.0, post_seconds=1.0)
@@ -109,6 +122,49 @@ class CameraClipIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(found), 1)
             self.assertTrue(found[0]["clip_url"].startswith("/api/cameras/cam-eof-clip/clips/"))
             self.assertTrue(found[0]["snapshot_url"].endswith(".jpg"))
+
+    async def test_rtsp_source_reconnects_after_eof(self):
+        from pitsentinel.camera_manager import RTSPSource
+        from tests.test_camera_manager import FakePipeline, _frames
+
+        class FakeRTSP(RTSPSource):
+            def __init__(self):
+                super().__init__("rtsp://fake/stream")
+                self.connects = 0
+                self.frames = []
+                self.open = False
+            async def connect(self):
+                self.connects += 1
+                self.open = True
+                if self.connects >= 2:
+                    self.frames = _frames(2)
+                return True
+            async def read_frame(self):
+                if self.frames:
+                    return self.frames.pop(0)
+                self.open = False
+                return None
+            async def release(self):
+                self.open = False
+            @property
+            def is_open(self):
+                return self.open
+
+        manager = CameraManager(
+            pipeline_factory=lambda cid: FakePipeline(),
+            source_factory=lambda kind, uri: FakeRTSP(),
+            rtsp_reconnect_attempts=2, rtsp_reconnect_delay_s=0.01,
+        )
+        self.assertTrue(await manager.start_camera("cam-rtsp", "rtsp", "rtsp://fake/stream"))
+        for _ in range(100):
+            entry = manager.get("cam-rtsp")
+            if entry and entry.frames >= 2:
+                break
+            await __import__("asyncio").sleep(0.02)
+        entry = manager.get("cam-rtsp")
+        self.assertGreaterEqual(entry.frames, 2)
+        self.assertGreaterEqual(entry.source.connects, 2)
+        await manager.stop_camera("cam-rtsp")
 
 
 if __name__ == "__main__":
