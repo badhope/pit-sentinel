@@ -16,6 +16,10 @@
 |---|---|
 | ![三维现场](docs/screenshots/twin-view.png) | ![Agent 安全助手](docs/screenshots/agent-assistant.png) |
 
+| 告警证据回放 | 设备资产与心跳 |
+|---|---|
+| ![告警证据回放](docs/screenshots/evidence-replay.png) | ![设备资产与心跳](docs/screenshots/asset-ledger.png) |
+
 ## 一键启动（完整程序）
 
 环境：Python 3.10+。
@@ -54,6 +58,8 @@ start.bat
 12. **可选写入鉴权与安全响应头**：设置 `PITSENTINEL_API_KEY` 后写接口需 `X-API-Key` 或 Bearer；`/api/health` 等只读接口仍可访问；响应统一带 `X-Trace-Id`、`X-Process-Time-Ms`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`。
 13. **工业级主题与交互降噪**：昼间工地 / 夜间指挥 / 跟随系统三档主题与舒适 / 紧凑两档密度；导航按“态势感知 / 风险研判 / 系统治理”三组八视图分级；总览页低频操作收进「更多」菜单；告警页支持搜索、状态筛选、工程域筛选与一键复制摘要；`Ctrl / ⌘ + K` 打开命令面板，可直达页面、工程域演示和常用操作。
 14. **安全知识图谱与系统中心**：`pitsentinel/graph.py` 用 networkx 把工程场景域、风险规则、告警事件、监测点位、派单任务连成有向图并计算度中心性和 PageRank；前端用 ECharts 力导向图展示，点击告警节点跳转告警闭环并自动筛选，点击工程域节点切换图谱范围；系统中心汇总 `/api/ready`、`/api/metrics`、最近审计日志和阈值配置版本。
+15. **告警证据回放与可追溯证据链**：`GET /api/alerts/{alert_id}/evidence` 返回结构化证据、帧快照、生命周期时间线与关联传感器时序；前端证据回放弹窗支持快照切换、10 秒时间轴回放、Canvas 检测框/回转半径示意、生命周期时间线、关联监测曲线和证据 JSON 一键复制。
+16. **阈值在线治理与设备资产心跳**：系统中心支持 9 项阈值在线编辑、校验、版本回滚（`POST /api/config/thresholds/rollback/{version_id}`），首次修改前自动保存默认基线；设备台账 `GET /api/assets` 管理 3 台摄像头、4 个监测点、8 个边缘网关共 15 台资产，`POST /api/assets/{asset_id}/heartbeat` 按 300s / 900s TTL 判定在线 / 心跳延迟 / 离线并写入审计。
 
 ## 目录结构
 
@@ -84,7 +90,7 @@ start.bat
 │   ├── index.html          # 一体化前端（由 tools/build_web.py 生成）
 │   ├── assets/             # 本地高清贴图、日/夜背景、CC0 glTF 模型及授权文件
 │   └── vendor/             # three.module.js、addons/、echarts.min.js
-├── tests/                  # 41 项自动测试（含多工程域/时序/审计/配置/鉴权与 Agent）
+├── tests/                  # 44 项自动测试（含多工程域/时序/审计/配置/鉴权与 Agent）
 ├── tools/                  # 边缘视频入口、前端重建脚本
 ├── knowledge/              # 内置演示处置手册（非规范原文，可替换为正式规范/施工方案）
 ├── configs/                # 相机标定示例、Agent 环境变量示例、domains/*.json 工程场景包
@@ -109,6 +115,7 @@ start.bat
 | POST | `/api/frames` | 接收边缘端检测帧，运行规则引擎并写台账 |
 | GET | `/api/state` | 最近一帧结果 + 告警 + 统计 |
 | GET | `/api/alerts` | 告警列表，可按 `?status=pending` 过滤 |
+| GET | `/api/alerts/{alert_id}/evidence` | 告警证据包：结构化证据、帧快照、生命周期时间线、关联传感器时序 |
 | POST | `/api/alerts/{alert_id}/transition` | 告警流转：`confirm` / `start` / `close` |
 | GET | `/api/agent/status` | Agent 模型/工具/降级状态 |
 | POST | `/api/agent/tasks` | 创建 AgentTask（`prompt`, `mode`: plan/confirm/auto, `role`） |
@@ -123,6 +130,9 @@ start.bat
 | GET | `/api/sensors` / `/api/sensors/{id}/history` | 传感器通道与持久化时序查询 |
 | GET | `/api/audit` | 告警流转/Agent 审批/配置变更/场景演示审计日志 |
 | GET/PUT | `/api/config/thresholds` | 深基坑阈值配置与版本历史 |
+| POST | `/api/config/thresholds/rollback/{version_id}` | 回滚到指定阈值配置版本并生成新版本/审计 |
+| GET | `/api/assets` | 设备资产台账与在线/心跳延迟/离线汇总，可按 `kind` / `domain` / `status` 过滤 |
+| POST | `/api/assets/{asset_id}/heartbeat` | 上报设备心跳并更新台账状态、写入审计 |
 | GET | `/api/graph?domain=` | 工程安全知识图谱（nodes/links/categories/summary/top_nodes） |
 | GET | `/api/ready` / `/api/metrics` | 就绪探针与运行指标 |
 | POST | `/mcp/` | FastMCP Streamable HTTP 只读工具面（7 个只读工具，无写工具） |
@@ -136,7 +146,7 @@ cd 基坑哨兵_后端
 python3 -m unittest discover -s tests -v
 ```
 
-当前 **41 项测试**覆盖规则、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本、知识图谱、可选 API Key 鉴权与安全响应头、就绪探针与指标；未下载本地 ONNX 模型时，边缘检测用例自动跳过 1 项。
+当前 **44 项测试**覆盖规则、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包、设备资产心跳、可选 API Key 鉴权与安全响应头、就绪探针与指标；未下载本地 ONNX 模型时，边缘检测用例自动跳过 1 项（43 通过 / 1 跳过）。
 
 ## 前端修改后的同步方式
 

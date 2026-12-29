@@ -491,6 +491,105 @@ html[data-density="compact"] .topbar{height:54px}
   .filter-bar input{min-width:0;flex-basis:100%}
   .theme-panel{right:10px;left:10px;width:auto;top:58px}
 }
+
+/* ===== 批次 2：证据回放 / 阈值治理 / 设备台账 / 图谱联动 ===== */
+.focus-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;padding:9px 12px;border:1px solid #f0c9a4;border-radius:11px;background:#fff4e8;color:#6b3b17;font-size:11px;line-height:1.6}
+.focus-banner b{font-weight:700}
+.focus-banner button{margin-left:auto}
+html[data-theme="dark"] .focus-banner{background:#2a2018;border-color:#5a3d25;color:#f0c7a0}
+.threshold-panel{margin-bottom:16px}
+.panel-head-actions{display:flex;gap:6px;align-items:center}
+.threshold-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0 14px 14px}
+.threshold-chip{border:1px solid var(--line);background:var(--panel-2);border-radius:9px;padding:8px 10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.threshold-chip span{font-size:10px;color:var(--muted)}
+.threshold-chip b{font:600 12px/1.3 "IBM Plex Mono",monospace;white-space:nowrap}
+.threshold-form{padding:0 14px 14px;border-top:1px dashed var(--line);margin-top:0;padding-top:12px}
+.threshold-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tf-field{display:flex;flex-direction:column;gap:4px}
+.tf-field label{font-size:10px;color:var(--muted)}
+.tf-field label b{font-weight:600;color:var(--ink)}
+.tf-field input{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:7px 9px;font:600 12px "IBM Plex Mono",monospace}
+.tf-field input:focus{outline:2px solid rgba(232,89,12,.28);border-color:var(--orange)}
+.threshold-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.threshold-hint{font-size:10px;color:var(--muted)}
+.asset-list{padding:0 14px 14px;display:flex;flex-direction:column;gap:7px;max-height:620px;overflow:auto}
+.asset-row{display:grid;grid-template-columns:92px minmax(190px,1.3fr) minmax(150px,1fr) 104px 78px;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--panel-2);font-size:11px}
+.asset-main b{display:block;font-size:12px;line-height:1.35}
+.asset-main span{display:block;font-size:10px;color:var(--muted);margin-top:2px;font-family:"IBM Plex Mono",monospace}
+.asset-kind{display:inline-flex;align-items:center;justify-content:center;border-radius:6px;padding:4px 7px;font-size:10px;font-weight:600;border:1px solid var(--line);background:var(--panel);white-space:nowrap}
+.asset-kind.camera{color:#1c7ed6;border-color:#b9d8f2;background:#eef7ff}
+.asset-kind.sensor{color:#2b8a3e;border-color:#bfe4c6;background:#f0faf2}
+.asset-kind.gateway{color:#7048e8;border-color:#d4c6f7;background:#f5f1ff}
+html[data-theme="dark"] .asset-kind.camera{background:#152b3a;border-color:#2a4d68;color:#74c0fc}
+html[data-theme="dark"] .asset-kind.sensor{background:#173221;border-color:#2e5c3c;color:#8ce99a}
+html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3a7a;color:#b197fc}
+.asset-loc{color:var(--muted);line-height:1.5;word-break:break-word}
+.asset-hb{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--muted);white-space:nowrap}
+.asset-status{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:4px 8px;font-size:10px;font-weight:600;white-space:nowrap}
+.asset-status::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.asset-status.online{background:var(--green-soft);color:var(--green)}
+.asset-status.stale{background:var(--amber-soft);color:var(--amber)}
+.asset-status.offline{background:var(--red-soft);color:var(--red)}
+.asset-actions{display:flex;justify-content:flex-end}
+.asset-hb-btn{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:6px;padding:4px 7px;font-size:10px}
+.asset-hb-btn:hover{border-color:var(--orange);color:var(--orange)}
+.graph-selection{padding:10px 12px;font-size:11px;line-height:1.65;color:var(--muted);display:flex;flex-direction:column;gap:7px}
+.graph-selection b{color:var(--ink);font-size:12px}
+.graph-selection .gs-actions{display:flex;gap:6px;flex-wrap:wrap}
+/* 证据回放弹窗 */
+.modal{position:fixed;inset:0;z-index:130;background:rgba(5,12,15,.56);backdrop-filter:blur(4px);display:none;align-items:flex-start;justify-content:center;padding:4vh 16px;overflow:auto}
+.modal.open{display:flex}
+.modal-box{width:min(1180px,96vw);background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:0 28px 80px rgba(0,0,0,.4);overflow:hidden}
+.modal-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:15px 18px 12px;border-bottom:1px solid var(--line)}
+.modal-head h2{margin:2px 0 0;font-size:20px;letter-spacing:-.02em}
+.modal-close{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:8px;width:30px;height:30px;font-size:18px;line-height:1}
+.modal-close:hover{color:var(--red);border-color:var(--red)}
+.ev-meta{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.5}
+.evidence-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(310px,.75fr);gap:14px;padding:14px 16px 16px}
+.ev-main{min-width:0;display:flex;flex-direction:column;gap:12px}
+.ev-player{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#081417}
+.ev-canvas{display:block;width:100%;height:340px;background:#081417}
+.ev-hud{position:absolute;left:12px;top:10px;right:12px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;font:10px "IBM Plex Mono",monospace;color:#dcece8}
+.ev-badge{background:rgba(6,16,20,.68);border:1px solid rgba(255,255,255,.16);border-radius:6px;padding:4px 7px}
+.ev-controls{display:flex;align-items:center;gap:9px;padding:8px 10px;background:var(--panel-2);border-top:1px solid var(--line);flex-wrap:wrap}
+.ev-controls input[type=range]{flex:1;min-width:120px;accent-color:var(--orange)}
+.ev-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.ev-stat{border:1px solid var(--line);border-radius:9px;padding:8px 9px;background:var(--panel-2)}
+.ev-stat span{display:block;font-size:9px;color:var(--muted);letter-spacing:.03em}
+.ev-stat b{display:block;font-size:12px;margin-top:3px;line-height:1.35;word-break:break-word}
+.ev-section h3{margin:0 0 7px;font-size:12px}
+.ev-timeline{display:flex;flex-direction:column;gap:6px;max-height:230px;overflow:auto}
+.ev-tl-row{display:flex;gap:9px;align-items:flex-start;border-left:2px solid var(--line);padding:2px 0 2px 10px;position:relative}
+.ev-tl-row::before{content:"";position:absolute;left:-4px;top:7px;width:6px;height:6px;border-radius:50%;background:var(--orange)}
+.ev-tl-time{font:10px "IBM Plex Mono",monospace;color:var(--muted);white-space:nowrap;min-width:62px}
+.ev-tl-body{font-size:11px;line-height:1.5}
+.ev-tl-body b{font-weight:600}
+.ev-tl-body span{display:block;color:var(--muted);font-size:10px;word-break:break-word}
+.ev-side{display:flex;flex-direction:column;gap:12px;min-width:0}
+.ev-snapshots{padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px;max-height:180px;overflow:auto}
+.ev-snap-btn{display:flex;gap:8px;align-items:center;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);border-radius:8px;padding:7px 8px;text-align:left;font-size:10px}
+.ev-snap-btn.active{border-color:var(--orange);box-shadow:0 0 0 1px rgba(232,89,12,.18)}
+.ev-snap-btn b{font-weight:600}
+.ev-snap-btn span{margin-left:auto;color:var(--muted);font-family:"IBM Plex Mono",monospace;white-space:nowrap}
+.ev-sensor-chart{height:180px;padding:6px 8px 10px}
+.ev-json{margin:0;padding:10px 12px;font:10px/1.55 "IBM Plex Mono",monospace;color:var(--muted);max-height:190px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+@media (max-width:900px){
+  .evidence-grid{grid-template-columns:1fr}
+  .ev-canvas{height:260px}
+  .asset-row{grid-template-columns:84px minmax(0,1fr) 92px 78px;gap:8px}
+  .asset-loc{display:none}
+  .threshold-values{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .threshold-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:600px){
+  .ev-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .threshold-fields{grid-template-columns:1fr}
+  .threshold-values{grid-template-columns:1fr}
+  .asset-row{grid-template-columns:76px minmax(0,1fr) 76px;gap:7px}
+  .asset-hb{display:none}
+  .modal{padding:10px 8px}
+  .ev-canvas{height:220px}
+}
 </style>
 <script defer src="./vendor/echarts.min.js" onload="window.dispatchEvent(new Event('echarts-ready'))"></script>
 <script type="importmap">
@@ -525,7 +624,8 @@ html[data-density="compact"] .topbar{height:54px}
       <div class="nav-group">
         <div class="nav-label">系统治理</div>
         <button data-view-btn="system"><span class="ico">07</span>系统中心</button>
-        <button data-view-btn="about"><span class="ico">08</span>原型说明</button>
+        <button data-view-btn="assets"><span class="ico">08</span>设备台账</button>
+        <button data-view-btn="about"><span class="ico">09</span>原型说明</button>
       </div>
     </nav>
     <div class="side-note">
@@ -778,6 +878,7 @@ html[data-density="compact"] .topbar{height:54px}
           <div><div class="eyebrow">MONITORING / SENSOR FUSION</div><h1>监测数据与异常趋势</h1><p>把基坑监测时序异常与视频违章事件放在同一时间轴判断：单点数值异常不一定报警，只有与施工阶段、现场行为共同满足规则时才升级。</p></div>
           <div class="head-actions"><button class="btn ghost" id="sensorTriggerBtn">模拟一次监测异常</button><button class="btn ghost" data-view-btn="overview">← 返回总览</button></div>
         </div>
+        <div id="sensorFocusBanner" class="focus-banner" hidden></div>
         <div class="sensor-grid">
           <div class="sensor-card"><div class="s-label">支撑轴力 ZL-03</div><div class="s-value" id="sensorCardVal-axial">3420 <small>kN</small></div><div class="s-meta"><span>+8.2% / 1h</span><span class="badge warn" id="sensorCardBadge-axial">关注</span></div><div class="spark-chart" data-sensor="axial"></div></div>
           <div class="sensor-card"><div class="s-label">地下水位 SW-02</div><div class="s-value">-5.42 <small>m</small></div><div class="s-meta"><span>+0.12 m / 1h</span><span class="badge ok">正常</span></div><div class="spark-chart" data-sensor="water"></div></div>
@@ -836,7 +937,8 @@ html[data-density="compact"] .topbar{height:54px}
           <aside class="graph-side">
             <div class="panel"><div class="panel-head"><h2>图谱摘要</h2></div><div id="graphSummary" class="graph-summary"></div></div>
             <div class="panel"><div class="panel-head"><h2>关键节点 Top 6</h2><span class="sub">度中心性 + PageRank</span></div><div id="graphTopNodes" class="graph-top"></div></div>
-            <div class="panel"><div class="panel-head"><h2>怎么用</h2></div><div class="graph-hint">拖拽节点、滚轮缩放；点击<strong>告警节点</strong>跳到告警闭环并自动筛选该告警；点击<strong>工程域节点</strong>切换图谱范围；节点越大表示连接越关键。</div></div>
+            <div class="panel"><div class="panel-head"><h2>当前选中节点</h2></div><div id="graphSelection" class="graph-selection"><div class="empty">点击图中节点查看联动动作</div></div></div>
+            <div class="panel"><div class="panel-head"><h2>怎么用</h2></div><div class="graph-hint">拖拽节点、滚轮缩放；点击<strong>告警节点</strong>自动打开证据回放并定位告警；点击<strong>监测点节点</strong>联动监测数据页并聚焦该测点；点击<strong>工程域节点</strong>切换图谱范围；节点越大表示连接越关键。</div></div>
           </aside>
         </div>
       </section>
@@ -844,19 +946,50 @@ html[data-density="compact"] .topbar{height:54px}
       <!-- ===== 系统中心 ===== -->
       <section class="view" id="view-system">
         <div class="view-head">
-          <div><div class="eyebrow">SYSTEM CENTER / OBSERVABILITY & GOVERNANCE</div><h1>系统中心</h1><p>工业级运行面板：健康/就绪探针、运行指标、审计日志和阈值配置版本。只读展示，修改阈值请走配置接口并留审计。</p></div>
+          <div><div class="eyebrow">SYSTEM CENTER / OBSERVABILITY & GOVERNANCE</div><h1>系统中心</h1><p>工业级运行面板：健康/就绪探针、运行指标、审计日志和阈值配置版本。阈值可在线编辑与回滚，每次修改都会生成版本记录并写入审计。</p></div>
           <div class="head-actions"><button class="btn ghost" id="systemRefreshBtn" type="button">↻ 刷新状态</button></div>
         </div>
         <div class="sys-grid" id="sysOverview"></div>
+        <div class="panel threshold-panel">
+          <div class="panel-head"><h2>阈值配置 <span class="sub" id="thresholdSummary">加载中…</span></h2><div class="panel-head-actions"><button class="btn ghost sm" id="thresholdEditBtn" type="button">✎ 编辑阈值</button></div></div>
+          <div class="threshold-values" id="thresholdValues"></div>
+          <div class="threshold-form" id="thresholdForm" hidden>
+            <div class="threshold-fields" id="thresholdFields"></div>
+            <div class="threshold-actions"><button class="btn primary sm" id="thresholdSaveBtn" type="button">保存并生成新版本</button><button class="btn ghost sm" id="thresholdCancelBtn" type="button">取消</button><span class="threshold-hint">所有阈值必须大于 0；保存与回滚都会写入审计和版本历史。</span></div>
+          </div>
+        </div>
         <div class="grid-2">
           <div class="panel">
             <div class="panel-head"><h2>最近审计日志 <span class="sub">告警流转 / 审批 / 配置 / 演示</span></h2><span class="tag" id="auditCountTag">0 条</span></div>
             <div id="auditList" class="audit-list"><div class="empty">加载中…</div></div>
           </div>
           <div class="panel">
-            <div class="panel-head"><h2>阈值配置版本</h2><span class="tag orange">只读展示</span></div>
+            <div class="panel-head"><h2>阈值配置版本</h2><span class="tag orange">可回滚</span></div>
             <div id="configVersions" class="audit-list"><div class="empty">加载中…</div></div>
           </div>
+        </div>
+      </section>
+
+      <!-- ===== 设备台账 ===== -->
+      <section class="view" id="view-assets">
+        <div class="view-head">
+          <div><div class="eyebrow">ASSET LEDGER / HEARTBEAT & OBSERVABILITY</div><h1>设备资产与心跳</h1><p>统一管理摄像头、监测点和边缘网关的台账与心跳：在线 / 心跳延迟 / 离线三态自动判定，心跳可回写并进入审计日志，离线设备优先排查。</p></div>
+          <div class="head-actions"><button class="btn ghost" id="assetRefreshBtn" type="button">↻ 刷新心跳</button></div>
+        </div>
+        <div class="sys-grid" id="assetSummary"></div>
+        <div class="filter-bar" aria-label="设备筛选">
+          <input id="assetSearch" type="search" placeholder="搜索设备编号 / 名称 / 位置 / 型号…" aria-label="搜索设备">
+          <select id="assetKindFilter" aria-label="按类型筛选">
+            <option value="">全部类型</option><option value="camera">摄像头</option><option value="sensor">监测点</option><option value="gateway">边缘网关</option>
+          </select>
+          <select id="assetStatusFilter" aria-label="按状态筛选">
+            <option value="">全部状态</option><option value="online">在线</option><option value="stale">心跳延迟</option><option value="offline">离线</option>
+          </select>
+          <button class="btn ghost sm" id="assetFilterReset" type="button">重置</button>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>设备台账 <span class="sub" id="assetCountTag"></span></h2><span class="tag">心跳 TTL 300s / 900s</span></div>
+          <div id="assetList" class="asset-list"><div class="empty">加载中…</div></div>
         </div>
       </section>
 
@@ -909,6 +1042,38 @@ html[data-density="compact"] .topbar{height:54px}
   <div class="cmdk-box">
     <div class="cmdk-input-row"><span>⌘</span><input id="cmdkInput" type="text" placeholder="搜索页面、工程域、快捷操作…" autocomplete="off"><kbd>Esc</kbd></div>
     <div class="cmdk-list" id="cmdkList"></div>
+  </div>
+</div>
+
+<div class="modal" id="evidenceModal" aria-hidden="true">
+  <div class="modal-box evidence-modal-box" role="dialog" aria-modal="true" aria-label="告警证据回放">
+    <div class="modal-head">
+      <div><div class="eyebrow">EVIDENCE REPLAY / TRACEABLE CHAIN</div><h2 id="evTitle">告警证据回放</h2><div class="ev-meta" id="evMeta"></div></div>
+      <button type="button" class="modal-close" id="evClose" aria-label="关闭证据回放">×</button>
+    </div>
+    <div class="evidence-grid">
+      <div class="ev-main">
+        <div class="ev-player">
+          <canvas id="evCanvas" class="ev-canvas"></canvas>
+          <div class="ev-hud"><span class="ev-badge" id="evBadge">证据片段</span><span id="evTime">00:00 / 00:10</span></div>
+          <div class="ev-controls">
+            <button type="button" class="btn primary sm" id="evPlayBtn">▶ 播放回放</button>
+            <input type="range" id="evScrub" min="0" max="100" value="0" aria-label="证据回放进度">
+            <button type="button" class="btn ghost sm" id="evCopyJson">复制证据 JSON</button>
+          </div>
+        </div>
+        <div class="ev-stats" id="evStats"></div>
+        <div class="ev-section">
+          <h3>生命周期时间线</h3>
+          <div id="evTimeline" class="ev-timeline"></div>
+        </div>
+      </div>
+      <aside class="ev-side">
+        <div class="panel"><div class="panel-head"><h3>证据快照</h3><span class="tag" id="evSnapshotCount">0 帧</span></div><div id="evSnapshots" class="ev-snapshots"></div></div>
+        <div class="panel"><div class="panel-head"><h3>关联监测曲线</h3><span class="tag" id="evSensorLabel"></span></div><div id="evSensorChart" class="ev-sensor-chart"><div class="empty">加载中…</div></div></div>
+        <div class="panel"><div class="panel-head"><h3>结构化证据 JSON</h3></div><pre id="evJson" class="ev-json"></pre></div>
+      </aside>
+    </div>
   </div>
 </div>
 
@@ -969,6 +1134,7 @@ const state = {
   alertSearch: '',
   alertStatus: '',
   alertDomain: '',
+  sensorFocus: '',
   domains: [
     { id:'deep_pit', name:'深基坑工程' }, { id:'slope', name:'边坡工程' },
     { id:'high_formwork', name:'高支模/模板支架' }, { id:'scaffold', name:'脚手架工程' },
@@ -1114,7 +1280,7 @@ function alertCardHtml(a, compact=false){
     <div class="alert-top"><span class="level ${a.level}">${levelText[a.level]}</span><strong>${esc(a.title)}</strong><span class="alert-time">${a.time}</span></div>
     <div class="alert-meta">${esc(a.domainName || '深基坑工程')} · ${esc(a.cam)} · ${a.id}</div>
     ${compact ? '' : `<p class="alert-detail">${esc(a.detail)}</p><p class="alert-detail suggestion-line">处置建议：${esc(a.suggestion)}</p>`}
-    <div class="alert-actions"><span class="status ${stCls}">${a.status}</span><div class="alert-act-right">${actions}<button type="button" class="alert-copy" data-alert-copy="${a.id}">复制摘要</button></div></div>
+    <div class="alert-actions"><span class="status ${stCls}">${a.status}</span><div class="alert-act-right">${actions}<button type="button" class="alert-copy" data-alert-evidence="${a.id}">证据回放</button><button type="button" class="alert-copy" data-alert-copy="${a.id}">复制摘要</button></div></div>
   </div>`;
 }
 
@@ -1154,8 +1320,22 @@ function renderSensors(){
     ['地表沉降 DB-04', s.settle.value + ' mm', s.settle.delta, '25 mm', '周边道路', s.settle.status, s.settle.tone],
     ['锚索拉力 MS-01', s.anchor.value + ' kN', s.anchor.delta, '600 kN', '支护结构', s.anchor.status, s.anchor.tone]
   ];
+  const focus = String(state.sensorFocus || '').trim().toUpperCase();
+  let shown = rows;
+  let matched = false;
+  if(focus){
+    const hits = rows.filter(r => String(r[0]).toUpperCase().includes(focus));
+    if(hits.length){ shown = hits; matched = true; }
+  }
+  const fb = $('#sensorFocusBanner');
+  if(fb){
+    if(state.sensorFocus){
+      fb.hidden = false;
+      fb.innerHTML = `<span>来自安全图谱联动：聚焦测点 <b>${esc(state.sensorFocus)}</b>${matched ? '，已筛选对应监测点。' : '（当前演示列表未包含该测点，已保留全部监测点）。'}</span><button type="button" class="btn ghost sm" data-sensor-focus-clear>清除聚焦</button>`;
+    } else { fb.hidden = true; fb.innerHTML = ''; }
+  }
   const el = $('#sensorRows');
-  if(el) el.innerHTML = rows.map(r => `<tr><td><b>${r[0]}</b></td><td class="num">${r[1]}</td><td class="mono">${r[2]}</td><td class="mono">${r[3]}</td><td>${r[4]}</td><td><span class="badge ${r[5]==='超限'||r[6]==='danger'?'danger':(r[6]==='warn'?'warn':'ok')}">${r[5]}</span></td></tr>`).join('');
+  if(el) el.innerHTML = shown.map(r => `<tr${focus && String(r[0]).toUpperCase().includes(focus) ? ' style="background:rgba(232,89,12,.08)"' : ''}><td><b>${r[0]}</b></td><td class="num">${r[1]}</td><td class="mono">${r[2]}</td><td class="mono">${r[3]}</td><td>${r[4]}</td><td><span class="badge ${r[5]==='超限'||r[6]==='danger'?'danger':(r[6]==='warn'?'warn':'ok')}">${r[5]}</span></td></tr>`).join('');
   renderSparkCharts();
 }
 
@@ -1336,6 +1516,7 @@ function mapBackendAlert(a){
     id: a.id, sim: ruleToSim[a.rule] || 'cross', time, domain, domainName,
     level: a.severity || 'medium', cam: camMap[a.camera_id] || a.camera_id || '现场',
     title: a.title, status: a.status_label || statusMap[a.status] || '待确认',
+    rule: a.rule, cameraId: a.camera_id, evidence: a.evidence || {}, createdAt: a.created_at,
     detail: a.detail, suggestion: a.suggestion, confidence: typeof a.confidence === 'number' ? a.confidence : undefined
   };
 }
@@ -1893,15 +2074,24 @@ const GraphUI = {
     };
     this.chart.setOption(option, true);
     this.chart.off('click');
+    this.chart.off('click');
     this.chart.on('click', params => {
       if(params.dataType !== 'node') return;
-      const n = params.data;
+      const n = params.data; this.renderSelection(n);
       if(n.kind === 'alert' && n.alert_id){
         state.alertSearch = n.alert_id; state.alertStatus = ''; state.alertDomain = '';
         const se = $('#alertSearch'); if(se) se.value = n.alert_id;
         const st = $('#alertStatusFilter'); if(st) st.value = '';
         const de = $('#alertDomainFilter'); if(de) de.value = '';
         switchView('alerts'); toast('已定位到告警 ' + n.alert_id);
+        setTimeout(() => EvidenceUI.open(n.alert_id), 180);
+      } else if(n.kind === 'sensor'){
+        state.sensorFocus = n.sensor_id || n.name || '';
+        switchView('sensors'); toast('已联动监测数据：' + state.sensorFocus);
+      } else if(n.kind === 'task' && n.alert_id){
+        state.alertSearch = n.alert_id; state.alertStatus = ''; state.alertDomain = '';
+        const se = $('#alertSearch'); if(se) se.value = n.alert_id;
+        switchView('alerts'); toast('已定位到派单关联告警 ' + n.alert_id);
       } else if(n.kind === 'domain'){
         const id = String(n.id).replace('domain:', '');
         this.domain = id;
@@ -1910,6 +2100,17 @@ const GraphUI = {
       }
     });
     setTimeout(() => this.chart && this.chart.resize(), 60);
+  },
+  renderSelection(n){
+    const host = $('#graphSelection'); if(!host) return;
+    if(!n){ host.innerHTML = '<div class="empty">点击图中节点查看联动动作</div>'; return; }
+    const kind = ({domain:'工程场景域', rule:'风险规则', alert:'告警事件', sensor:'监测点位', task:'派单任务'})[n.kind] || n.kind;
+    let actions = '';
+    if(n.kind === 'alert' && n.alert_id) actions = `<button type="button" class="btn primary sm" data-graph-action="evidence" data-id="${esc(n.alert_id)}">打开证据回放</button>`;
+    else if(n.kind === 'sensor') actions = `<button type="button" class="btn primary sm" data-graph-action="sensor" data-id="${esc(n.sensor_id || n.name || '')}">查看监测曲线</button>`;
+    else if(n.kind === 'task' && n.alert_id) actions = `<button type="button" class="btn primary sm" data-graph-action="alert" data-id="${esc(n.alert_id)}">定位关联告警</button>`;
+    else if(n.kind === 'domain') actions = `<button type="button" class="btn ghost sm" data-view-btn="twin">进入三维现场</button>`;
+    host.innerHTML = `<div><b>${esc(n.name || n.id)}</b> · ${esc(kind)}</div><div>度中心性 ${n.centrality ?? '-'} · 关联告警 ${n.alert_id ? esc(n.alert_id) : '—'}${n.sensor_id ? ' · 测点 ' + esc(n.sensor_id) : ''}</div><div class="gs-actions">${actions}</div>`;
   },
   renderSide(d){
     const sum = d.summary || {};
@@ -1935,13 +2136,77 @@ window.addEventListener('resize', () => { if(GraphUI.chart) GraphUI.chart.resize
 
 /* ================= 系统中心 ================= */
 const SystemUI = {
-  loaded: false,
+  loaded: false, config: null,
+  fieldMeta: [
+    {key:'machine_distance_m', label:'机械安全间距', unit:'m'},
+    {key:'swing_radius_m', label:'回转警戒半径', unit:'m'},
+    {key:'ramp_max_slope_ratio', label:'坡道最大坡比', unit:''},
+    {key:'ramp_speed_kmh', label:'坡道限速', unit:'km/h'},
+    {key:'ramp_offset_m', label:'坡道横向偏移', unit:'m'},
+    {key:'axial_rate_1h_pct', label:'轴力 1h 速率', unit:'%'},
+    {key:'anchor_rate_1h_pct', label:'锚索 1h 速率', unit:'%'},
+    {key:'settlement_warn_mm', label:'地表沉降预警', unit:'mm'},
+    {key:'groundwater_rate_1h_m', label:'水位变化速率', unit:'m/h'}
+  ],
+  init(){
+    const host = $('#thresholdFields');
+    if(host) host.innerHTML = this.fieldMeta.map(f => `<div class="tf-field"><label for="tf-${f.key}">${f.label}${f.unit ? ` <b>(${f.unit})</b>` : ''}</label><input id="tf-${f.key}" data-threshold-key="${f.key}" type="number" step="any" min="0" inputmode="decimal"></div>`).join('');
+    $('#thresholdEditBtn')?.addEventListener('click', () => {
+      const form = $('#thresholdForm'); if(!form) return;
+      if(form.hidden){ this.fillForm(this.config); form.hidden = false; }
+      else form.hidden = true;
+    });
+    $('#thresholdCancelBtn')?.addEventListener('click', () => { const f = $('#thresholdForm'); if(f) f.hidden = true; });
+    $('#thresholdSaveBtn')?.addEventListener('click', () => this.saveThresholds());
+  },
+  fillForm(cfg){
+    if(!cfg) return;
+    $$('#thresholdFields [data-threshold-key]').forEach(inp => { inp.value = cfg[inp.dataset.thresholdKey] ?? ''; });
+  },
+  renderThresholds(cfg){
+    this.config = cfg?.config || null;
+    const summary = $('#thresholdSummary'), host = $('#thresholdValues'), edit = $('#thresholdEditBtn');
+    if(!this.config){
+      if(summary) summary.textContent = '静态演示模式';
+      if(host) host.innerHTML = '<div class="empty">连接 FastAPI 后端后可查看与编辑阈值</div>';
+      if(edit) edit.disabled = true;
+      return;
+    }
+    if(edit) edit.disabled = false;
+    if(summary) summary.textContent = `当前生效 · ${this.fieldMeta.length} 项阈值 · 版本历史 ${cfg?.versions?.length ?? 0} 条`;
+    if(host) host.innerHTML = this.fieldMeta.map(f => `<div class="threshold-chip"><span>${f.label}</span><b>${this.config[f.key] ?? '-'} ${f.unit}</b></div>`).join('');
+  },
+  async saveThresholds(){
+    const values = {}; let error = '';
+    for(const f of this.fieldMeta){
+      const inp = document.querySelector(`#thresholdFields [data-threshold-key="${f.key}"]`);
+      const val = Number(inp?.value);
+      if(!Number.isFinite(val) || val <= 0){ error = `${f.label} 必须为大于 0 的数字`; break; }
+      values[f.key] = val;
+    }
+    if(error){ toast(error); return; }
+    try {
+      await API.request('/api/config/thresholds', {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(values)});
+      const form = $('#thresholdForm'); if(form) form.hidden = true;
+      toast('阈值已保存并生成新版本');
+      this.load();
+    } catch(e){ toast('阈值保存失败：' + (e.message || '请重试')); }
+  },
+  async rollbackThreshold(id){
+    if(!window.confirm(`确认回滚到阈值配置版本 v${id}？将生成新的版本记录并写入审计日志。`)) return;
+    try {
+      await API.request('/api/config/thresholds/rollback/' + encodeURIComponent(id), {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({actor:'web-operator'})});
+      toast('已回滚到阈值版本 v' + id);
+      this.load();
+    } catch(e){ toast('回滚失败：' + (e.message || '请重试')); }
+  },
   async load(){
     if(!state.apiEnabled){
       const ov = $('#sysOverview');
       if(ov) ov.innerHTML = '<div class="sys-card"><div class="sc-label">当前状态</div><div class="sc-value" style="font-size:14px">静态演示模式</div><div class="sc-sub">连接 FastAPI 后端后显示健康、审计、配置与运行指标</div></div>';
       const a = $('#auditList'); if(a) a.innerHTML = '<div class="empty">静态演示模式无审计数据</div>';
       const c = $('#configVersions'); if(c) c.innerHTML = '<div class="empty">静态演示模式无配置版本</div>';
+      this.renderThresholds(null);
       return;
     }
     try {
@@ -1952,6 +2217,7 @@ const SystemUI = {
       const metrics = metricsR.status === 'fulfilled' ? metricsR.value : null;
       const audit = auditR.status === 'fulfilled' ? auditR.value : null;
       const cfg = cfgR.status === 'fulfilled' ? cfgR.value : null;
+      this.renderThresholds(cfg);
       const ov = $('#sysOverview');
       if(ov){
         const dbOk = ready?.checks?.database?.ok; const agentOk = ready?.checks?.agent?.ok;
@@ -1979,7 +2245,7 @@ const SystemUI = {
         cv.innerHTML = versions.length ? versions.map(v => {
           const t = v.ts ? new Date(v.ts * 1000).toLocaleString('zh-CN', {hour12:false}) : '';
           const p = v.payload || {};
-          return `<div class="audit-row"><div class="ar-top"><span class="ar-action">v${v.id}</span><span>${esc(v.actor || 'admin')}</span><span class="ar-actor">${esc(t)}</span></div><div class="ar-detail">回转半径 ${p.swing_radius_m ?? '-'} m · 机械安全间距 ${p.machine_distance_m ?? '-'} m · 坡道限速 ${p.ramp_speed_kmh ?? '-'} km/h</div></div>`;
+          return `<div class="audit-row"><div class="ar-top"><span class="ar-action">v${v.id}</span><span>${esc(v.actor || 'admin')}</span><span class="ar-actor">${esc(t)}</span><button type="button" class="alert-copy" data-config-rollback="${v.id}" style="margin-left:6px">回滚</button></div><div class="ar-detail">轴力速率 ${p.axial_rate_1h_pct ?? '-'}% · 回转半径 ${p.swing_radius_m ?? '-'} m · 机械安全间距 ${p.machine_distance_m ?? '-'} m · 坡道限速 ${p.ramp_speed_kmh ?? '-'} km/h</div></div>`;
         }).join('') : '<div class="empty">暂无阈值变更记录（当前为默认配置）</div>';
       }
     } catch(e){ toast('系统状态加载失败：' + (e.message || '请重试')); }
@@ -1994,7 +2260,8 @@ const CommandUI = {
       ['态势总览','页面',()=>switchView('overview')], ['三维现场','页面',()=>switchView('twin')],
       ['视频巡检','页面',()=>switchView('cameras')], ['告警闭环','页面',()=>switchView('alerts')],
       ['监测数据','页面',()=>switchView('sensors')], ['安全图谱','页面',()=>switchView('graph')],
-      ['系统中心','页面',()=>switchView('system')], ['原型说明','页面',()=>switchView('about')]
+      ['系统中心','页面',()=>switchView('system')], ['设备台账','页面',()=>switchView('assets')],
+      ['原型说明','页面',()=>switchView('about')]
     ];
     const actions = [
       ['打开安全助手','快捷',()=>{ AgentUI.toggle(true); }],
@@ -2002,6 +2269,7 @@ const CommandUI = {
       ['导出当前告警台账','快捷',()=>{ switchView('alerts'); $('#exportAlertsBtn')?.click(); }],
       ['刷新安全图谱','快捷',()=>{ switchView('graph'); GraphUI.load(); }],
       ['刷新系统状态','快捷',()=>{ switchView('system'); SystemUI.load(); }],
+      ['刷新设备心跳','快捷',()=>{ switchView('assets'); AssetsUI.load(); }],
       ['切换主题（昼间/夜间）','快捷',()=>{ ThemeUI.setTheme(ThemeUI.effective() === 'dark' ? 'light' : 'dark'); }]
     ];
     const domains = (state.domains || []).map(d => [`触发工程域：${d.name}`,'工程域',()=>{ switchView('overview'); triggerDomainDemo(d.id); }]);
@@ -2197,10 +2465,353 @@ const AgentUI = {
   }
 };
 
+
+/* ================= 批次 2：设备台账 / 证据回放 / 联动 ================= */
+function fmtHeartbeatAge(sec){
+  const s = Math.max(0, Number(sec) || 0);
+  if(s < 60) return `${Math.round(s)} 秒前`;
+  if(s < 3600) return `${Math.round(s / 60)} 分钟前`;
+  if(s < 86400) return `${(s / 3600).toFixed(1)} 小时前`;
+  return `${(s / 86400).toFixed(1)} 天前`;
+}
+function domainLabel(id){ return (state.domains.find(d => d.id === id) || {}).name || (id === 'deep_pit' ? '深基坑工程' : id || '—'); }
+
+const AssetsUI = {
+  items: [], summary: {}, filters: { search: '', kind: '', status: '' },
+  init(){
+    const search = $('#assetSearch'), kind = $('#assetKindFilter'), status = $('#assetStatusFilter');
+    search?.addEventListener('input', () => { this.filters.search = search.value; this.renderList(); });
+    kind?.addEventListener('change', () => { this.filters.kind = kind.value; this.renderList(); });
+    status?.addEventListener('change', () => { this.filters.status = status.value; this.renderList(); });
+    $('#assetFilterReset')?.addEventListener('click', () => {
+      this.filters = { search: '', kind: '', status: '' };
+      if(search) search.value = ''; if(kind) kind.value = ''; if(status) status.value = '';
+      this.renderList();
+    });
+    $('#assetRefreshBtn')?.addEventListener('click', () => this.load());
+  },
+  kindLabel(k){ return ({ camera: '摄像头', sensor: '监测点', gateway: '边缘网关' })[k] || k; },
+  async load(){
+    if(!state.apiEnabled){
+      const sum = $('#assetSummary');
+      if(sum) sum.innerHTML = '<div class="sys-card"><div class="sc-label">当前状态</div><div class="sc-value" style="font-size:14px">静态演示模式</div><div class="sc-sub">连接 FastAPI 后端后显示设备台账与心跳状态</div></div>';
+      const list = $('#assetList'); if(list) list.innerHTML = '<div class="empty">静态演示模式无设备台账</div>';
+      return;
+    }
+    try {
+      const d = await API.request('/api/assets');
+      this.items = d.items || []; this.summary = d.summary || {};
+      this.renderSummary(); this.renderList();
+    } catch(e){
+      const list = $('#assetList'); if(list) list.innerHTML = '<div class="empty">设备台账加载失败：' + esc(e.message || '请重试') + '</div>';
+    }
+  },
+  renderSummary(){
+    const s = this.summary || {}; const k = s.by_kind || {};
+    const host = $('#assetSummary'); if(!host) return;
+    host.innerHTML = `
+      <div class="sys-card"><div class="sc-label">资产总数</div><div class="sc-value">${s.total ?? 0}</div><div class="sc-sub">摄像头 ${k.camera ?? 0} · 监测点 ${k.sensor ?? 0} · 网关 ${k.gateway ?? 0}</div></div>
+      <div class="sys-card ok"><div class="sc-label">在线设备</div><div class="sc-value">${s.online ?? 0}</div><div class="sc-sub">心跳间隔 ≤ 300 秒</div></div>
+      <div class="sys-card warn"><div class="sc-label">心跳延迟</div><div class="sc-value">${s.stale ?? 0}</div><div class="sc-sub">300–900 秒未上报 · 建议巡检</div></div>
+      <div class="sys-card bad"><div class="sc-label">离线设备</div><div class="sc-value">${s.offline ?? 0}</div><div class="sc-sub">&gt; 900 秒未上报 · 优先排查</div></div>`;
+  },
+  filtered(){
+    const q = (this.filters.search || '').trim().toLowerCase();
+    return this.items.filter(a => {
+      if(this.filters.kind && a.kind !== this.filters.kind) return false;
+      if(this.filters.status && a.status !== this.filters.status) return false;
+      if(q){
+        const hay = [a.id, a.name, a.kind, a.location, a.domain, domainLabel(a.domain), JSON.stringify(a.meta || {})].join(' ').toLowerCase();
+        if(!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  },
+  renderList(){
+    const host = $('#assetList'); if(!host) return;
+    const list = this.filtered(); const tag = $('#assetCountTag');
+    if(tag) tag.textContent = `显示 ${list.length} / ${this.items.length} 台`;
+    host.innerHTML = list.length ? list.map(a => {
+      const meta = a.meta || {};
+      const metaBits = [];
+      if(meta.protocol) metaBits.push(meta.protocol);
+      if(meta.resolution) metaBits.push(meta.resolution);
+      if(meta.sensor_kind) metaBits.push(meta.sensor_kind);
+      if(meta.firmware) metaBits.push('fw ' + meta.firmware);
+      return `<div class="asset-row">
+        <span class="asset-kind ${esc(a.kind)}">${esc(this.kindLabel(a.kind))}</span>
+        <div class="asset-main"><b>${esc(a.name)}</b><span>${esc(a.id)} · ${esc(domainLabel(a.domain))}${metaBits.length ? ' · ' + esc(metaBits.join(' · ')) : ''}</span></div>
+        <div class="asset-loc">${esc(a.location || '—')}</div>
+        <div><div class="asset-hb">${esc(fmtHeartbeatAge(a.heartbeat_age_s))}</div><span class="asset-status ${esc(a.status)}">${esc(a.status_label || a.status)}</span></div>
+        <div class="asset-actions"><button type="button" class="asset-hb-btn" data-asset-hb="${esc(a.id)}">发送心跳</button></div>
+      </div>`;
+    }).join('') : '<div class="empty">没有匹配的设备，试试重置筛选</div>';
+  },
+  async heartbeat(id){
+    try {
+      await API.request('/api/assets/' + encodeURIComponent(id) + '/heartbeat', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({actor:'web-operator'})
+      });
+      toast('已收到 ' + id + ' 心跳并写入审计');
+      await this.load();
+    } catch(e){ toast('心跳上报失败：' + (e.message || '请重试')); }
+  }
+};
+
+const EvidenceUI = {
+  data: null, chart: null, playing: false, raf: null, progress: 0, snapIndex: 0, alertId: null,
+  init(){
+    $('#evClose')?.addEventListener('click', () => this.close());
+    $('#evPlayBtn')?.addEventListener('click', () => this.togglePlay());
+    $('#evScrub')?.addEventListener('input', e => { this.stop(); this.setProgress(Number(e.target.value) / 100); });
+    $('#evCopyJson')?.addEventListener('click', () => this.copyJson());
+    $('#evidenceModal')?.addEventListener('click', e => { if(e.target.id === 'evidenceModal') this.close(); });
+    $('#evSnapshots')?.addEventListener('click', e => {
+      const b = e.target.closest('[data-ev-snap]'); if(!b) return;
+      this.snapIndex = Number(b.dataset.evSnap) || 0;
+      $$('#evSnapshots [data-ev-snap]').forEach(x => x.classList.toggle('active', Number(x.dataset.evSnap) === this.snapIndex));
+      this.setProgress(0);
+    });
+    document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('#evidenceModal')?.classList.contains('open')) this.close(); });
+    window.addEventListener('resize', () => {
+      if(this.chart) this.chart.resize();
+      if($('#evidenceModal')?.classList.contains('open')) this.draw(this.progress);
+    });
+  },
+  async open(alertId){
+    if(!alertId) return;
+    if(!state.apiEnabled){ toast('连接 FastAPI 后端后可查看证据回放'); return; }
+    this.alertId = alertId; this.stop(); this.progress = 0; this.snapIndex = 0; this.data = null;
+    const modal = $('#evidenceModal'); if(!modal) return;
+    modal.classList.add('open'); modal.setAttribute('aria-hidden', 'false');
+    $('#evTitle').textContent = '告警证据回放'; $('#evMeta').textContent = '加载证据包…';
+    $('#evTimeline').innerHTML = '<div class="empty">加载中…</div>';
+    $('#evSnapshots').innerHTML = '<div class="empty">加载中…</div>';
+    $('#evStats').innerHTML = ''; $('#evJson').textContent = '{}';
+    $('#evSensorChart').innerHTML = '<div class="empty">加载中…</div>';
+    try {
+      const d = await API.request('/api/alerts/' + encodeURIComponent(alertId) + '/evidence');
+      if(this.alertId !== alertId) return;
+      this.data = d;
+      this.snapIndex = Math.max(0, (d.snapshots || []).length - 1);
+      this.render();
+    } catch(e){
+      $('#evMeta').textContent = '证据加载失败：' + (e.message || '请重试');
+      $('#evTimeline').innerHTML = '<div class="empty">无法加载证据包</div>';
+      toast('证据加载失败：' + (e.message || '请重试'));
+    }
+  },
+  close(){
+    this.stop();
+    if(this.chart){ try { this.chart.dispose(); } catch(e){} this.chart = null; }
+    const m = $('#evidenceModal'); if(m){ m.classList.remove('open'); m.setAttribute('aria-hidden', 'true'); }
+  },
+  togglePlay(){
+    if(!this.data) return;
+    if(this.playing){ this.stop(); return; }
+    if(this.progress >= 1) this.setProgress(0);
+    this.playing = true;
+    const btn = $('#evPlayBtn'); if(btn) btn.textContent = '⏸ 暂停';
+    const duration = 8000; const started = performance.now() - this.progress * duration;
+    const tick = now => {
+      if(!this.playing) return;
+      const p = Math.min(1, (now - started) / duration);
+      this.setProgress(p);
+      if(p >= 1){ this.stop(); return; }
+      this.raf = requestAnimationFrame(tick);
+    };
+    this.raf = requestAnimationFrame(tick);
+  },
+  stop(){
+    this.playing = false;
+    if(this.raf){ cancelAnimationFrame(this.raf); this.raf = null; }
+    const b = $('#evPlayBtn'); if(b) b.textContent = '▶ 播放回放';
+  },
+  setProgress(p){
+    this.progress = Math.max(0, Math.min(1, p));
+    const sc = $('#evScrub'); if(sc) sc.value = String(Math.round(this.progress * 100));
+    const tm = $('#evTime'); if(tm) tm.textContent = `00:${String(Math.floor(this.progress * 10)).padStart(2, '0')} / 00:10`;
+    this.draw(this.progress);
+  },
+  actionLabel(action){
+    return ({
+      'alert.created':'告警触发', 'alert.confirm':'确认告警', 'alert.start':'开始处置', 'alert.close':'确认销项',
+      'agent.dispatch':'Agent 派单', 'config.thresholds.update':'修改阈值', 'config.thresholds.rollback':'回滚阈值'
+    })[action] || action;
+  },
+  render(){
+    const d = this.data, a = d.alert || {}, ev = d.evidence || {};
+    $('#evTitle').textContent = a.title || '告警证据回放';
+    $('#evMeta').textContent = `${a.id || ''} · ${domainLabel(a.domain)} · ${a.camera_id || '—'} · ${a.status_label || a.status || ''} · 置信度 ${typeof a.confidence === 'number' ? a.confidence.toFixed(2) : '—'}`;
+    $('#evBadge').textContent = `${a.rule || 'rule'} · 证据片段`;
+    const evValue = ev.distance_m != null ? `距离 ${ev.distance_m} m` : (ev.value != null ? `${ev.value} ${ev.unit || ''}` : '—');
+    const stats = [
+      ['触发规则', a.rule || '—'],
+      ['置信度', typeof a.confidence === 'number' ? a.confidence.toFixed(2) : '—'],
+      ['关键证据', evValue],
+      ['证据快照', `${(d.snapshots || []).length} 帧`]
+    ];
+    $('#evStats').innerHTML = stats.map(x => `<div class="ev-stat"><span>${esc(x[0])}</span><b>${esc(String(x[1]))}</b></div>`).join('');
+    const tl = d.timeline || [];
+    $('#evTimeline').innerHTML = tl.length ? tl.map(t => {
+      const ts = t.ts ? new Date(Number(t.ts) * 1000).toLocaleTimeString('zh-CN', {hour12:false}) : '--:--:--';
+      let detail = '';
+      if(t.detail && typeof t.detail === 'object'){
+        detail = Object.entries(t.detail).filter(([,v]) => v !== null && v !== undefined && v !== '').map(([k,v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
+      } else detail = String(t.detail || '');
+      return `<div class="ev-tl-row"><span class="ev-tl-time">${esc(ts)}</span><div class="ev-tl-body"><b>${esc(this.actionLabel(t.action) || t.action || '')}</b> <span>${esc(t.actor || 'system')}${detail ? ' · ' + esc(detail.slice(0, 140)) : ''}</span></div></div>`;
+    }).join('') : '<div class="empty">暂无时间线记录</div>';
+    const snaps = d.snapshots || [];
+    const scount = $('#evSnapshotCount'); if(scount) scount.textContent = `${snaps.length} 帧`;
+    $('#evSnapshots').innerHTML = snaps.length ? snaps.map((sn, i) => {
+      const ts = sn.ts ? new Date(Number(sn.ts) * 1000).toLocaleTimeString('zh-CN', {hour12:false}) : '--:--:--';
+      const p = sn.payload || {};
+      return `<button type="button" class="ev-snap-btn ${i === this.snapIndex ? 'active' : ''}" data-ev-snap="${i}"><b>${esc(p.camera_id || a.camera_id || 'CAM')} · ${esc(sn.kind || 'frame')}</b><span>${esc(ts)}</span></button>`;
+    }).join('') : '<div class="empty">该告警没有帧快照，仅显示结构化证据</div>';
+    $('#evJson').textContent = JSON.stringify({ alert: {id:a.id, title:a.title, rule:a.rule, severity:a.severity, status:a.status, camera_id:a.camera_id, created_at:a.created_at}, evidence: ev, snapshots: snaps.map(x => ({ts:x.ts, kind:x.kind, payload:x.payload})) }, null, 2);
+    this.renderSensorChart(d);
+    this.setProgress(0);
+  },
+  renderSensorChart(d){
+    const host = $('#evSensorChart'); if(!host) return;
+    if(this.chart){ try { this.chart.dispose(); } catch(e){} this.chart = null; }
+    host.innerHTML = '';
+    const sid = d.sensor_id;
+    const label = $('#evSensorLabel'); if(label) label.textContent = sid ? `测点 ${sid} · ±1h` : '无关联测点';
+    const series = d.sensor_series || [];
+    if(!series.length){ host.innerHTML = '<div class="empty">该告警没有关联传感器时序（视频/规则类告警）</div>'; return; }
+    if(!window.echarts){ host.innerHTML = '<div class="empty">ECharts 未加载</div>'; return; }
+    this.chart = echarts.init(host);
+    const isDark = document.documentElement.dataset.theme === 'dark';
+    const labels = series.map(x => new Date(Number(x.timestamp) * 1000).toLocaleTimeString('zh-CN', {hour12:false}));
+    const vals = series.map(x => Number(x.value));
+    const unit = series[0].unit || '';
+    this.chart.setOption({
+      backgroundColor: 'transparent',
+      grid: {left: 44, right: 12, top: 18, bottom: 26},
+      tooltip: {trigger:'axis', formatter: p => `${p[0].axisValue}<br/>${p[0].data} ${unit}`},
+      xAxis: {type:'category', data: labels, axisLabel:{color: isDark ? '#9bb1af' : '#5f6e70', fontSize:9}, axisLine:{lineStyle:{color: isDark ? '#274047' : '#d9dfda'}}},
+      yAxis: {type:'value', scale:true, axisLabel:{color: isDark ? '#9bb1af' : '#5f6e70', fontSize:9}, splitLine:{lineStyle:{color: isDark ? '#1f363d' : '#e9ece7'}}},
+      series: [{type:'line', data: vals, smooth:true, symbol:'circle', symbolSize:4, lineStyle:{color:'#e8590c', width:2}, itemStyle:{color:'#e8590c'}, areaStyle:{color:'rgba(232,89,12,.12)'}}]
+    });
+    setTimeout(() => this.chart && this.chart.resize(), 60);
+  },
+  draw(progress){
+    const cv = $('#evCanvas'); if(!cv) return;
+    const rect = cv.getBoundingClientRect(); if(rect.width < 10 || rect.height < 10) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if(cv.width !== Math.round(rect.width * dpr) || cv.height !== Math.round(rect.height * dpr)){
+      cv.width = Math.round(rect.width * dpr); cv.height = Math.round(rect.height * dpr);
+    }
+    const ctx = cv.getContext('2d'); const W = rect.width, H = rect.height;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#09171b'); g.addColorStop(1, '#102a31');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(160,190,190,.07)'; ctx.lineWidth = 1;
+    for(let x = 0; x < W; x += 40){ ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for(let y = 0; y < H; y += 40){ ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    const d = this.data || {}; const a = d.alert || {};
+    const snaps = d.snapshots || []; const snap = snaps[this.snapIndex]; const payload = snap?.payload || {};
+    const cam = payload.camera_id || a.camera_id || 'CAM';
+    const tsText = snap?.ts ? new Date(Number(snap.ts) * 1000).toLocaleTimeString('zh-CN', {hour12:false}) : '';
+    ctx.fillStyle = '#e8f2ef'; ctx.font = '600 12px "IBM Plex Mono",monospace';
+    ctx.fillText(`${cam} · ${tsText}`, 16, 78);
+    ctx.fillStyle = '#9bb1af'; ctx.font = '10px "IBM Plex Mono",monospace';
+    ctx.fillText(`EVIDENCE SNAPSHOT · ${String(Math.round(progress * 100)).padStart(2,'0')}%`, 16, 94);
+    const areaX = 20, areaY = 108, areaW = W - 40, areaH = H - 162;
+    const dets = Array.isArray(payload.detections) ? payload.detections : [];
+    const ev = payload.evidence || d.evidence || a.evidence || {};
+    if(dets.length){
+      const scale = Math.min(areaW / 960, areaH / 540);
+      const ox = areaX + (areaW - 960 * scale) / 2, oy = areaY + (areaH - 540 * scale) / 2;
+      ctx.strokeStyle = 'rgba(160,190,190,.18)'; ctx.strokeRect(ox, oy, 960 * scale, 540 * scale);
+      dets.forEach(det => {
+        const b = det.bbox; if(!Array.isArray(b) || b.length < 4) return;
+        const x = ox + Number(b[0]) * scale, y = oy + Number(b[1]) * scale;
+        const w = (Number(b[2]) - Number(b[0])) * scale, h = (Number(b[3]) - Number(b[1])) * scale;
+        const isPerson = ['person', 'worker', 'no_helmet'].includes(det.label);
+        ctx.strokeStyle = isPerson ? '#ffd43b' : '#ff6b6b'; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h);
+        const label = `${det.track_id || ''} ${det.label || ''} ${typeof det.confidence === 'number' ? det.confidence.toFixed(2) : ''}`.trim();
+        ctx.font = '10px "IBM Plex Mono",monospace'; const tw = ctx.measureText(label).width + 8;
+        const ly = Math.max(areaY, y - 18); ctx.fillStyle = 'rgba(6,16,20,.82)'; ctx.fillRect(x, ly, tw, 16);
+        ctx.fillStyle = '#f4fbf8'; ctx.fillText(label, x + 4, ly + 12);
+      });
+    } else if(Number.isFinite(Number(ev.distance_m))){
+      const cx = W * 0.5 - 30, cy = areaY + areaH * 0.52;
+      const radius = Math.min(areaH * 0.36, Math.max(42, Number(ev.swing_radius_m || 6.5) * 10));
+      ctx.strokeStyle = 'rgba(255,107,107,.75)'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#c92a2a'; ctx.beginPath(); ctx.arc(cx, cy, 12, 0, Math.PI * 2); ctx.fill();
+      const ratio = Math.min(1, Number(ev.distance_m) / Math.max(0.1, Number(ev.swing_radius_m || 6.5)));
+      const px = cx + Math.cos(-0.35) * radius * ratio, py = cy + Math.sin(-0.35) * radius * ratio;
+      ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, py); ctx.stroke();
+      ctx.fillStyle = '#ffd43b'; ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#dcece8'; ctx.font = '11px "IBM Plex Mono",monospace';
+      ctx.fillText(`distance ${ev.distance_m} m / radius ${ev.swing_radius_m || '-'} m`, areaX, H - 56);
+    } else {
+      ctx.fillStyle = '#dcece8'; ctx.font = '600 14px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(a.title || '告警摘要', W / 2, H * 0.46);
+      ctx.fillStyle = '#9bb1af'; ctx.font = '11px sans-serif';
+      const detail = String(a.detail || '').slice(0, 46);
+      ctx.fillText(detail, W / 2, H * 0.46 + 24);
+      ctx.textAlign = 'left';
+    }
+    const chips = [];
+    if(ev.distance_m != null) chips.push(`distance ${ev.distance_m} m`);
+    if(ev.threshold_m != null) chips.push(`limit ${ev.threshold_m} m`);
+    if(ev.swing_radius_m != null) chips.push(`radius ${ev.swing_radius_m} m`);
+    if(ev.value != null) chips.push(`value ${ev.value} ${ev.unit || ''}`);
+    if(ev.kind) chips.push(String(ev.kind));
+    if(chips.length){
+      ctx.font = '10px "IBM Plex Mono",monospace'; ctx.fillStyle = '#c7dbd7';
+      ctx.fillText(chips.join('  ·  '), 16, H - 56);
+    }
+    const sx = 14 + progress * (W - 28);
+    ctx.strokeStyle = 'rgba(255,146,43,.86)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(sx, 102); ctx.lineTo(sx, H - 42); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,146,43,.95)'; ctx.fillRect(sx - 2, 102, 4, 2);
+    ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(14, H - 28, W - 28, 4);
+    ctx.fillStyle = '#ff922b'; ctx.fillRect(14, H - 28, (W - 28) * progress, 4);
+  },
+  async copyJson(){
+    const text = $('#evJson')?.textContent || '{}';
+    const done = () => toast('证据 JSON 已复制到剪贴板');
+    try {
+      if(navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(text); done(); }
+      else fallbackCopy(text, done);
+    } catch(e){ fallbackCopy(text, done); }
+  }
+};
+
+function initBatch2(){
+  SystemUI.init();
+  AssetsUI.init();
+  EvidenceUI.init();
+  document.addEventListener('click', e => {
+    const evBtn = e.target.closest('[data-alert-evidence]');
+    if(evBtn){ e.preventDefault(); EvidenceUI.open(evBtn.dataset.alertEvidence); return; }
+    const hb = e.target.closest('[data-asset-hb]');
+    if(hb){ e.preventDefault(); AssetsUI.heartbeat(hb.dataset.assetHb); return; }
+    const rb = e.target.closest('[data-config-rollback]');
+    if(rb){ e.preventDefault(); SystemUI.rollbackThreshold(Number(rb.dataset.configRollback)); return; }
+    const ga = e.target.closest('[data-graph-action]');
+    if(ga){
+      const id = ga.dataset.id || '';
+      if(ga.dataset.graphAction === 'evidence') EvidenceUI.open(id);
+      else if(ga.dataset.graphAction === 'sensor'){ state.sensorFocus = id; switchView('sensors'); toast('已联动监测数据：' + id); }
+      else if(ga.dataset.graphAction === 'alert'){ state.alertSearch = id; const se = $('#alertSearch'); if(se) se.value = id; switchView('alerts'); }
+      return;
+    }
+    const sfc = e.target.closest('[data-sensor-focus-clear]');
+    if(sfc){ state.sensorFocus = ''; renderSensors(); }
+  });
+}
+
 /* ================= 启动 ================= */
 ThemeUI.init();
 initFiltersMenus();
 CommandUI.init();
+initBatch2();
 renderAll();
 renderDomainBar();
 switchView('overview');
@@ -2209,6 +2820,7 @@ API.init();
 window.addEventListener('pit-view', e => {
   if(e.detail === 'graph') GraphUI.load();
   if(e.detail === 'system') SystemUI.load();
+  if(e.detail === 'assets') AssetsUI.load();
 });
 $('#graphRefreshBtn')?.addEventListener('click', () => GraphUI.load());
 $('#graphDomainSelect')?.addEventListener('change', e => { GraphUI.domain = e.target.value; GraphUI.load(); });

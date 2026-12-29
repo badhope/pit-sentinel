@@ -41,8 +41,8 @@ except Exception:  # noqa: BLE001
     _mcp_app = None
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="0.7.0",
-    description="可解释规则引擎 + 多模态感知 + Agent 任务闭环 + SQLite 告警台账 + 4D 数字孪生前端。",
+    version="0.8.0",
+    description="可解释规则引擎 + 多模态感知 + Agent 任务闭环 + SQLite 告警台账 + 证据回放 + 设备资产心跳 + 4D 数字孪生前端。",
     lifespan=_mcp_app.lifespan if _mcp_app is not None else None,
 )
 # Prototype/demo API: allow the published static page or local demo to call it.
@@ -101,6 +101,60 @@ def get_agent_service() -> AgentService:
     return _agent_service
 
 
+def _default_assets() -> list[dict[str, Any]]:
+    """默认设备资产台账：摄像头、深基坑监测点与各工程场景边缘网关。"""
+    now = time.time()
+    assets: list[dict[str, Any]] = [
+        {"id": "CAM-01", "name": "CAM-01 · 南侧基坑", "kind": "camera", "domain": "deep_pit",
+         "location": "南侧基坑东段 · 塔架立杆", "last_heartbeat": now - 24,
+         "meta": {"protocol": "RTSP/ONVIF", "resolution": "1920×1080", "fps": 25, "role": "机械交叉作业识别"}},
+        {"id": "CAM-02", "name": "CAM-02 · 东侧坡道", "kind": "camera", "domain": "deep_pit",
+         "location": "东侧施工坡道口", "last_heartbeat": now - 68,
+         "meta": {"protocol": "RTSP/ONVIF", "resolution": "1920×1080", "fps": 25, "role": "坡道车辆状态识别"}},
+        {"id": "CAM-03", "name": "CAM-03 · 西侧作业面", "kind": "camera", "domain": "deep_pit",
+         "location": "西侧作业面 · 夜间低照度", "last_heartbeat": now - 145,
+         "meta": {"protocol": "RTSP/ONVIF", "resolution": "1920×1080", "fps": 25, "role": "人员进入回转半径识别"}},
+        {"id": "ZL-03", "name": "ZL-03 · 支撑轴力监测点", "kind": "sensor", "domain": "deep_pit",
+         "location": "支护墙 D3 段", "last_heartbeat": now - 16,
+         "meta": {"sensor_kind": "axial_force", "unit": "kN", "sample_interval_s": 60, "protocol": "Modbus/4G DTU"}},
+        {"id": "SW-02", "name": "SW-02 · 地下水位监测点", "kind": "sensor", "domain": "deep_pit",
+         "location": "基坑外侧水位观测井", "last_heartbeat": now - 640,
+         "meta": {"sensor_kind": "groundwater_level", "unit": "m", "sample_interval_s": 300, "protocol": "4G DTU"}},
+        {"id": "DB-04", "name": "DB-04 · 地表沉降监测点", "kind": "sensor", "domain": "deep_pit",
+         "location": "北侧周边道路", "last_heartbeat": now - 48,
+         "meta": {"sensor_kind": "settlement", "unit": "mm", "sample_interval_s": 300, "protocol": "静力水准仪"}},
+        {"id": "MS-01", "name": "MS-01 · 锚索拉力监测点", "kind": "sensor", "domain": "deep_pit",
+         "location": "支护结构北侧锚索", "last_heartbeat": now - 112,
+         "meta": {"sensor_kind": "anchor_force", "unit": "kN", "sample_interval_s": 300, "protocol": "振弦式采集仪"}},
+    ]
+    gateway_offsets = {
+        "deep_pit": 35, "slope": 52, "high_formwork": 88, "scaffold": 190,
+        "lifting": 260, "tunnel": 1200, "bridge": 96, "general_site": 64,
+    }
+    for pid, pack in sorted(domain_registry.packs.items()):
+        assets.append({
+            "id": f"GW-{pid}", "name": f"{pack.name} · 边缘网关", "kind": "gateway", "domain": pid,
+            "location": "现场边缘机房" if pid != "tunnel" else "隧道口弱电箱",
+            "last_heartbeat": now - gateway_offsets.get(pid, 120),
+            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.4.0", "domains": pack.name},
+        })
+    return assets
+
+
+def ensure_assets_seeded() -> None:
+    if store.asset_stats()["total"] == 0:
+        store.ensure_assets(_default_assets())
+
+
+def _ensure_default_config_version() -> None:
+    """首次修改阈值前保存当前默认配置作为可回滚基线（仅当版本历史为空）。"""
+    if not store.list_config_versions(1):
+        store.record_config_version("system:default", asdict(engine.config))
+
+
+_ensure_default_config_version()
+
+
 def _bump_state() -> None:
     global STATE_VERSION
     STATE_VERSION += 1
@@ -147,6 +201,15 @@ class ThresholdConfigPayload(BaseModel):
     anchor_rate_1h_pct: float = 5.0
     settlement_warn_mm: float = 20.0
     groundwater_rate_1h_m: float = 0.3
+
+
+class ConfigRollbackPayload(BaseModel):
+    actor: str = "api"
+
+
+class AssetHeartbeatPayload(BaseModel):
+    actor: str = "edge"
+    meta: dict[str, Any] | None = None
 
 
 API_KEY = os.environ.get("PITSENTINEL_API_KEY", "").strip()
@@ -208,6 +271,18 @@ def ingest_frame(frame: FrameIn, _auth: None = Depends(require_write_auth)) -> d
     except KeyError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     alerts = store.upsert_events(frame.camera_id, frame.timestamp, result["events"], domain=frame.domain)
+    frame_snapshot = {
+        "camera_id": frame.camera_id, "timestamp": frame.timestamp, "domain": frame.domain,
+        "site_id": frame.site_id,
+        "detections": [d.model_dump() for d in frame.detections],
+        "environment": frame.environment.model_dump(),
+        "sensors": [x.model_dump() for x in frame.sensors],
+        "risk_score": result.get("risk_score"), "risk_level": result.get("risk_level"),
+    }
+    for alert in alerts:
+        snap = dict(frame_snapshot)
+        snap["evidence"] = alert.get("evidence", {})
+        store.add_evidence(alert["id"], "frame", snap, ts=time.time())
     readings = store.record_sensor_readings(
         frame.camera_id, frame.timestamp, frame.sensors, domain=frame.domain, site_id=frame.site_id
     )
@@ -232,6 +307,58 @@ def latest_state() -> dict[str, Any]:
 @app.get("/api/alerts")
 def list_alerts(status: str | None = None) -> dict[str, Any]:
     return {"items": store.list_alerts(status), "stats": store.stats()}
+
+
+@app.get("/api/alerts/{alert_id}/evidence")
+def alert_evidence(alert_id: str) -> dict[str, Any]:
+    """告警证据包：结构化证据、帧快照、生命周期时间线与关联监测时序。"""
+    alert = store.get_alert(alert_id)
+    if alert is None:
+        raise HTTPException(status_code=404, detail="告警不存在")
+    snapshots = store.list_evidence(alert_id, 20)
+    audits = store.resource_audit(alert_id, 100)
+    timeline: list[dict[str, Any]] = [{
+        "ts": alert.get("created_at"), "seq": 0, "kind": "created", "action": "alert.created",
+        "actor": "edge", "detail": {
+            "title": alert.get("title"), "severity": alert.get("severity"),
+            "rule": alert.get("rule"), "confidence": alert.get("confidence"),
+        },
+    }]
+    for i, item in enumerate(audits, start=1):
+        timeline.append({
+            "ts": item.get("ts"), "seq": i, "kind": "audit", "action": item.get("action"),
+            "actor": item.get("actor"), "detail": item.get("detail") or {},
+        })
+    try:
+        tasks = get_agent_service().store.list_dispatch_tasks(200)
+    except Exception:  # noqa: BLE001
+        tasks = []
+    for t in tasks:
+        if t.get("alert_id") == alert_id:
+            timeline.append({
+                "ts": t.get("created_at"), "seq": 500 + len(timeline), "kind": "task", "action": "agent.dispatch",
+                "actor": t.get("assignee") or "agent", "detail": {
+                    "task_id": t.get("id"), "status": t.get("status"),
+                    "due_minutes": t.get("due_minutes"), "note": t.get("note", ""),
+                },
+            })
+    timeline.sort(key=lambda x: (float(x.get("ts") or 0), int(x.get("seq") or 0)))
+    ev = alert.get("evidence") or {}
+    sensor_id = ev.get("sensor_id")
+    if not sensor_id:
+        for snap in snapshots:
+            sev = ((snap.get("payload") or {}).get("evidence") or {})
+            if sev.get("sensor_id"):
+                sensor_id = sev["sensor_id"]
+                break
+    sensor_series: list[dict[str, Any]] = []
+    if sensor_id:
+        sensor_series = store.sensor_series_around(str(sensor_id), float(alert.get("created_at") or time.time()), 3600.0)
+    return {
+        "alert": alert, "snapshots": snapshots, "timeline": timeline,
+        "sensor_id": sensor_id, "sensor_series": sensor_series,
+        "evidence": ev,
+    }
 
 
 @app.post("/api/alerts/{alert_id}/transition")
@@ -442,6 +569,28 @@ def knowledge_graph(domain: str | None = None) -> dict[str, Any]:
     return build_graph(domain_registry, store, domain, dispatch_tasks=tasks)
 
 
+@app.get("/api/assets")
+def list_assets(kind: str | None = None, domain: str | None = None, status: str | None = None) -> dict[str, Any]:
+    ensure_assets_seeded()
+    items = store.list_assets(kind=kind, domain=domain, status=status)
+    return {"items": items, "summary": store.asset_stats()}
+
+
+@app.post("/api/assets/{asset_id}/heartbeat")
+def heartbeat_asset(asset_id: str, request: Request, body: AssetHeartbeatPayload | None = None,
+                    _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    ensure_assets_seeded()
+    try:
+        asset = store.heartbeat(asset_id, meta=body.meta if body else None)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="设备资产不存在")
+    actor = (body.actor if body else "edge") or "edge"
+    store.audit(actor, "asset.heartbeat", "asset", asset_id,
+                {"kind": asset.get("kind"), "domain": asset.get("domain"), "status": asset.get("status")},
+                trace_id=getattr(request.state, "trace_id", ""))
+    return {"asset": asset, "summary": store.asset_stats()}
+
+
 @app.get("/api/audit")
 def list_audit(limit: int = 100) -> dict[str, Any]:
     return {"items": store.list_audit(limit)}
@@ -459,6 +608,7 @@ def service_metrics() -> dict[str, Any]:
         "sensor_channels": len(store.list_sensors()),
         "audit_records": store.conn.execute("SELECT COUNT(*) AS n FROM audit_log").fetchone()["n"],
         "domains": len(domain_registry.packs),
+        "assets": store.asset_stats(),
         "agent": svc.metrics(),
     }
 
@@ -473,6 +623,7 @@ def put_thresholds(body: ThresholdConfigPayload, request: Request, _auth: None =
     for key, value in body.model_dump().items():
         if value <= 0:
             raise HTTPException(status_code=400, detail=f"{key} 必须大于 0")
+    _ensure_default_config_version()
     for key, value in body.model_dump().items():
         setattr(engine.config, key, float(value))
     payload = asdict(engine.config)
@@ -480,6 +631,30 @@ def put_thresholds(body: ThresholdConfigPayload, request: Request, _auth: None =
     store.audit("api", "config.thresholds.update", "config", "engine", payload,
                 trace_id=getattr(request.state, "trace_id", ""))
     return {"config": payload, "versions": store.list_config_versions(10)}
+
+
+@app.post("/api/config/thresholds/rollback/{version_id}")
+def rollback_thresholds(version_id: int, request: Request, body: ConfigRollbackPayload | None = None,
+                        _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    version = store.get_config_version(version_id)
+    if version is None:
+        raise HTTPException(status_code=404, detail="配置版本不存在")
+    raw = version.get("payload") or {}
+    try:
+        validated = ThresholdConfigPayload(**{k: float(raw[k]) for k in ThresholdConfigPayload.model_fields if k in raw})
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="历史配置版本数据不合法，无法回滚")
+    values = validated.model_dump()
+    if any(v <= 0 for v in values.values()):
+        raise HTTPException(status_code=400, detail="历史配置版本包含非正数阈值，拒绝回滚")
+    for key, value in values.items():
+        setattr(engine.config, key, float(value))
+    actor = (body.actor if body else "api") or "api"
+    payload = asdict(engine.config)
+    store.record_config_version(f"rollback:v{version_id} ({actor})", payload)
+    store.audit(actor, "config.thresholds.rollback", "config", "engine",
+                {"from_version": version_id, "payload": payload}, trace_id=getattr(request.state, "trace_id", ""))
+    return {"config": payload, "versions": store.list_config_versions(10), "rolled_back_to": version_id}
 
 
 # ---------- Agent 任务接口（Badseed 蓝本：任务 / 事件 / 审批 / SSE 快照 / 本地降级） ----------

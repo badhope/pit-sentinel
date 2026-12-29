@@ -87,6 +87,24 @@ class AlertStore:
                 actor TEXT NOT NULL DEFAULT 'admin',
                 payload TEXT NOT NULL DEFAULT '{}'
             );
+            CREATE TABLE IF NOT EXISTS alert_evidence (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                alert_id TEXT NOT NULL,
+                ts REAL NOT NULL,
+                kind TEXT NOT NULL DEFAULT 'frame',
+                payload TEXT NOT NULL DEFAULT '{}'
+            );
+            CREATE INDEX IF NOT EXISTS idx_evidence_alert ON alert_evidence(alert_id, id);
+            CREATE TABLE IF NOT EXISTS assets (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                domain TEXT NOT NULL DEFAULT 'deep_pit',
+                location TEXT NOT NULL DEFAULT '',
+                last_heartbeat REAL NOT NULL,
+                meta TEXT NOT NULL DEFAULT '{}',
+                created_at REAL NOT NULL
+            );
             """
         )
         self.conn.commit()
@@ -308,8 +326,179 @@ class AlertStore:
                 out.append(d)
             return out
 
+    # ---------- 告警证据快照 / 生命周期证据链 ----------
+    def add_evidence(self, alert_id: str, kind: str, payload: Any, ts: float | None = None, keep: int = 12) -> int:
+        with self._lock:
+            cur = self.conn.execute(
+                "INSERT INTO alert_evidence(alert_id, ts, kind, payload) VALUES (?,?,?,?)",
+                (str(alert_id), float(ts if ts is not None else time.time()), str(kind or "frame"),
+                 json.dumps(payload or {}, ensure_ascii=False, default=str)),
+            )
+            self.conn.execute(
+                """DELETE FROM alert_evidence WHERE alert_id=? AND id NOT IN (
+                       SELECT id FROM alert_evidence WHERE alert_id=? ORDER BY id DESC LIMIT ?
+                   )""",
+                (str(alert_id), str(alert_id), max(1, int(keep))),
+            )
+            self.conn.commit()
+            return int(cur.lastrowid)
+
+    def list_evidence(self, alert_id: str, limit: int = 20) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM alert_evidence WHERE alert_id=? ORDER BY id ASC", (str(alert_id),)
+            ).fetchall()
+        rows = rows[-max(1, min(100, int(limit or 20))):]
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            d = dict(r)
+            try:
+                d["payload"] = json.loads(d.get("payload") or "{}")
+            except (TypeError, ValueError):
+                pass
+            out.append(d)
+        return out
+
+    def resource_audit(self, resource_id: str, limit: int = 100) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM audit_log WHERE resource_id=? ORDER BY id ASC LIMIT ?",
+                (str(resource_id), max(1, min(500, int(limit or 100)))),
+            ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            try:
+                d["detail"] = json.loads(d.get("detail") or "{}")
+            except (TypeError, ValueError):
+                pass
+            out.append(d)
+        return out
+
+    def sensor_series_around(self, sensor_id: str, center_ts: float, window_s: float = 3600.0, limit: int = 1000) -> list[dict[str, Any]]:
+        lo, hi = float(center_ts) - float(window_s), float(center_ts) + float(window_s)
+        with self._lock:
+            rows = self.conn.execute(
+                """SELECT * FROM sensor_readings WHERE sensor_id=? AND timestamp BETWEEN ? AND ?
+                   ORDER BY timestamp ASC LIMIT ?""",
+                (str(sensor_id), lo, hi, max(1, min(5000, int(limit or 1000)))),
+            ).fetchall()
+        out = []
+        for r in rows:
+            try:
+                payload = json.loads(r["payload"] or "{}")
+            except (TypeError, ValueError):
+                payload = {}
+            payload.update({
+                "id": r["id"], "domain": r["domain"], "site_id": r["site_id"],
+                "camera_id": r["camera_id"], "sensor_id": r["sensor_id"],
+                "kind": r["kind"], "value": r["value"], "unit": r["unit"],
+                "quality": r["quality"], "timestamp": r["timestamp"],
+            })
+            out.append(payload)
+        return out
+
+    # ---------- 设备 / 摄像头 / 网关资产台账与心跳 ----------
+    def ensure_assets(self, defaults: list[dict[str, Any]]) -> int:
+        inserted = 0
+        now = time.time()
+        with self._lock:
+            for a in defaults or []:
+                cur = self.conn.execute(
+                    """INSERT OR IGNORE INTO assets(id, name, kind, domain, location, last_heartbeat, meta, created_at)
+                       VALUES (?,?,?,?,?,?,?,?)""",
+                    (str(a["id"]), str(a.get("name") or a["id"]), str(a.get("kind") or "sensor"),
+                     str(a.get("domain") or "deep_pit"), str(a.get("location") or ""),
+                     float(a.get("last_heartbeat", now)), json.dumps(a.get("meta") or {}, ensure_ascii=False, default=str), now),
+                )
+                inserted += cur.rowcount
+            self.conn.commit()
+        return inserted
+
+    @staticmethod
+    def _asset_row(row: sqlite3.Row, now: float | None = None) -> dict[str, Any]:
+        now = time.time() if now is None else now
+        d = dict(row)
+        try:
+            d["meta"] = json.loads(d.get("meta") or "{}")
+        except (TypeError, ValueError):
+            d["meta"] = {}
+        age = max(0.0, now - float(d.get("last_heartbeat") or 0))
+        d["heartbeat_age_s"] = round(age, 1)
+        if age <= 300:
+            d["status"], d["status_label"] = "online", "在线"
+        elif age <= 900:
+            d["status"], d["status_label"] = "stale", "心跳延迟"
+        else:
+            d["status"], d["status_label"] = "offline", "离线"
+        return d
+
+    def list_assets(self, kind: str | None = None, domain: str | None = None, status: str | None = None) -> list[dict[str, Any]]:
+        now = time.time()
+        with self._lock:
+            rows = self.conn.execute("SELECT * FROM assets ORDER BY kind, domain, id").fetchall()
+        items = [self._asset_row(r, now) for r in rows]
+        if kind:
+            items = [a for a in items if a["kind"] == kind]
+        if domain:
+            items = [a for a in items if a["domain"] == domain]
+        if status:
+            items = [a for a in items if a["status"] == status]
+        return items
+
+    def get_asset(self, asset_id: str) -> dict[str, Any] | None:
+        row = self.conn.execute("SELECT * FROM assets WHERE id=?", (str(asset_id),)).fetchone()
+        return None if row is None else self._asset_row(row)
+
+    def heartbeat(self, asset_id: str, meta: dict[str, Any] | None = None) -> dict[str, Any]:
+        now = time.time()
+        with self._lock:
+            row = self.conn.execute("SELECT * FROM assets WHERE id=?", (str(asset_id),)).fetchone()
+            if row is None:
+                raise KeyError(f"asset not found: {asset_id}")
+            if meta:
+                old = {}
+                try:
+                    old = json.loads(row["meta"] or "{}")
+                except (TypeError, ValueError):
+                    old = {}
+                old.update(meta)
+                self.conn.execute(
+                    "UPDATE assets SET last_heartbeat=?, meta=? WHERE id=?",
+                    (now, json.dumps(old, ensure_ascii=False, default=str), str(asset_id)),
+                )
+            else:
+                self.conn.execute("UPDATE assets SET last_heartbeat=? WHERE id=?", (now, str(asset_id)))
+            self.conn.commit()
+        return self.get_asset(asset_id)  # type: ignore[return-value]
+
+    def asset_stats(self) -> dict[str, Any]:
+        items = self.list_assets()
+        by_kind: dict[str, int] = {}
+        for a in items:
+            by_kind[a["kind"]] = by_kind.get(a["kind"], 0) + 1
+        return {
+            "total": len(items), "online": sum(1 for a in items if a["status"] == "online"),
+            "stale": sum(1 for a in items if a["status"] == "stale"),
+            "offline": sum(1 for a in items if a["status"] == "offline"),
+            "by_kind": by_kind,
+        }
+
+    def get_config_version(self, version_id: int) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.conn.execute("SELECT * FROM config_versions WHERE id=?", (int(version_id),)).fetchone()
+        if row is None:
+            return None
+        d = dict(row)
+        try:
+            d["payload"] = json.loads(d.get("payload") or "{}")
+        except (TypeError, ValueError):
+            pass
+        return d
+
     def clear(self) -> None:
         with self._lock:
             self.conn.execute("DELETE FROM alerts")
             self.conn.execute("DELETE FROM sensor_readings")
+            self.conn.execute("DELETE FROM alert_evidence")
             self.conn.commit()
