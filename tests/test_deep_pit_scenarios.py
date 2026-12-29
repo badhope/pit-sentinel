@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 import app as app_module
-from pitsentinel.engine import RiskEngine
+from pitsentinel.engine import EngineConfig, RiskEngine
 from pitsentinel.schemas import DetectionIn, EnvironmentState, FrameIn
 from pitsentinel.store import AlertStore
 
@@ -64,6 +64,20 @@ class DeepPitScenarioApiTests(unittest.TestCase):
         self.assertAlmostEqual(rain["evidence"]["groundwater_rate_m_1h"], 0.62)
         self.assertIn("防汛", rain["suggestion"])
 
+    def test_surcharge_persists_sensor_overview(self):
+        self._run("surcharge")
+        overview = self.client.get("/api/sensors/overview").json()
+        db04 = next(it for it in overview["items"] if it["sensor_id"] == "DB-04")
+        self.assertAlmostEqual(db04["value"], 24.0, places=1)
+        self.assertAlmostEqual(db04["threshold"], 20.0, places=1)
+        self.assertEqual(db04["status"], "超限")
+
+    def test_graph_exposes_r5_to_r8_rules(self):
+        graph = self.client.get("/api/graph?domain=deep_pit").json()
+        rule_ids = {n["id"] for n in graph["nodes"] if n.get("kind") == "rule"}
+        for rule in ("edge", "ppe", "surcharge", "rain"):
+            self.assertIn(f"rule:deep_pit:{rule}", rule_ids)
+
     def test_existing_scenarios_keep_working(self):
         for scenario, expected in [("cross", "cross"), ("intrusion", "intrusion"), ("ramp", "ramp"), ("sensor", "sensor")]:
             body = self._run(scenario)
@@ -80,6 +94,29 @@ class DeepPitRuleUnitTests(unittest.TestCase):
         edge = next(e for e in result["events"] if e["rule"] == "edge")
         self.assertEqual(edge["severity"], "medium")
         self.assertFalse(edge["evidence"]["near_person"])
+
+    def test_low_light_missing_vest_upgrades_without_machine(self):
+        frame = FrameIn(
+            camera_id="CAM-03", timestamp=1.0, environment=EnvironmentState(stage="earthwork", low_light=True),
+            detections=[DetectionIn(track_id="P-20", label="no_vest", confidence=0.92, bbox=(10, 10, 80, 160), world_xy=(20.0, 0.0))],
+        )
+        result = RiskEngine().process(frame)
+        event = next(e for e in result["events"] if e["rule"] == "ppe")
+        self.assertEqual(event["severity"], "high")
+        self.assertTrue(event["evidence"]["low_light"])
+        self.assertIsNone(event["evidence"]["nearest_machine_distance_m"])
+
+    def test_surcharge_threshold_is_configurable(self):
+        frame = FrameIn(
+            camera_id="CAM-01", timestamp=1.0,
+            environment=EnvironmentState(stage="earthwork", surcharge_kpa=28.0, surcharge_distance_m=3.0),
+        )
+        self.assertTrue(self._surcharge_events(RiskEngine(), frame))
+        self.assertFalse(self._surcharge_events(RiskEngine(EngineConfig(surcharge_kpa=30.0)), frame))
+
+    @staticmethod
+    def _surcharge_events(engine, frame):
+        return [e for e in engine.process(frame)["events"] if e["rule"] == "surcharge"]
 
     def test_surcharge_without_settlement_is_medium(self):
         frame = FrameIn(
