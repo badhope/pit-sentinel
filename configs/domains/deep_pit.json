@@ -3,7 +3,7 @@
   "name": "深基坑工程",
   "category": "基坑 / 地下工程",
   "engine": "deep_pit",
-  "description": "赛题 06 主场景：人员进入回转半径、机械交叉间距、坡道异常、监测异常融合（沿用专用 R1–R4 引擎）。",
+  "description": "赛题 06 主场景：机械交叉、人员进入回转半径、坡道异常、监测异常融合 + 临边防护缺失、个人防护违章、坑边堆载超限、暴雨地下水位骤升（R1–R8 专用引擎）。",
   "sensors": [
     {
       "kind": "axial_force",
@@ -43,6 +43,10 @@
     "excavator",
     "machinery",
     "truck",
-    "vehicle"
+    "vehicle",
+    "guardrail_missing",
+    "edge_open",
+    "no_helmet",
+    "no_vest"
   ]
 }

@@ -44,6 +44,9 @@ class EnvironmentState(BaseModel):
     stage: Literal["earthwork", "support", "underground", "other"] = "earthwork"
     low_light: bool = False
     rain_fog: bool = False
+    # 坑边堆载：面荷载（kPa）与堆载边缘距坑边距离（m），用于坑边超载与沉降融合规则。
+    surcharge_kpa: float | None = Field(default=None, ge=0.0)
+    surcharge_distance_m: float | None = Field(default=None, ge=0.0)
     ramp: RampState | None = None
 
 

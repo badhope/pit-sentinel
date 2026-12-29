@@ -45,7 +45,7 @@ except Exception:  # noqa: BLE001
     _mcp_app = None
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.4.0",
+    version="1.5.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_mcp_app.lifespan if _mcp_app is not None else None,
 )
@@ -92,7 +92,7 @@ pg_mirror = PgMirror()
 store.mirror = pg_mirror if pg_mirror.configured else None
 LATEST: dict[str, Any] | None = None
 APP_STARTED_AT = time.time()
-DEMO_SCENARIOS = ("cross", "intrusion", "ramp", "sensor")
+DEMO_SCENARIOS = ("cross", "intrusion", "ramp", "sensor", "edge", "ppe", "surcharge", "rain")
 STATE_VERSION = 0
 _agent_service: AgentService | None = None
 
@@ -151,7 +151,7 @@ def _default_assets() -> list[dict[str, Any]]:
             "id": f"GW-{pid}", "name": f"{pack.name} · 边缘网关", "kind": "gateway", "domain": pid,
             "location": "现场边缘机房" if pid != "tunnel" else "隧道口弱电箱",
             "last_heartbeat": now - gateway_offsets.get(pid, 120),
-            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.4.0", "domains": pack.name},
+            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.5.0", "domains": pack.name},
         })
     return assets
 
@@ -543,7 +543,7 @@ def transition_alert(alert_id: str, body: AlertAction, _perm: dict[str, Any] = D
 
 
 @app.get("/api/demo/{scenario}")
-def demo_frame(scenario: Literal["cross", "intrusion", "ramp", "sensor"]) -> dict[str, Any]:
+def demo_frame(scenario: Literal["cross", "intrusion", "ramp", "sensor", "edge", "ppe", "surcharge", "rain"]) -> dict[str, Any]:
     """Return a sample edge frame for each赛题06 scenario (demo data)."""
     ts = time.time()
     if scenario == "intrusion":
@@ -576,6 +576,49 @@ def demo_frame(scenario: Literal["cross", "intrusion", "ramp", "sensor"]) -> dic
             ),
             detections=[
                 DetectionIn(track_id="TR-05", label="truck", confidence=0.93, bbox=(408, 198, 632, 390), world_xy=(0.0, 0.0)),
+            ],
+        ).model_dump()
+    if scenario == "edge":
+        return FrameIn(
+            camera_id="CAM-01",
+            timestamp=ts,
+            environment=EnvironmentState(stage="earthwork"),
+            detections=[
+                DetectionIn(track_id="EDGE-01", label="guardrail_missing", confidence=0.93, bbox=(300, 250, 640, 330), world_xy=(4.0, 2.0)),
+                DetectionIn(track_id="P-11", label="person", confidence=0.91, bbox=(690, 330, 760, 470), world_xy=(5.4, 2.0)),
+            ],
+        ).model_dump()
+    if scenario == "ppe":
+        return FrameIn(
+            camera_id="CAM-03",
+            timestamp=ts,
+            environment=EnvironmentState(stage="earthwork", low_light=True),
+            detections=[
+                DetectionIn(track_id="EX-01", label="excavator", confidence=0.95, bbox=(142, 222, 442, 457), world_xy=(0.0, 0.0)),
+                DetectionIn(track_id="P-12", label="no_helmet", confidence=0.94, bbox=(455, 305, 560, 490), world_xy=(4.2, 0.0)),
+                DetectionIn(track_id="P-12", label="no_vest", confidence=0.93, bbox=(455, 305, 560, 490), world_xy=(4.2, 0.0)),
+            ],
+        ).model_dump()
+    if scenario == "surcharge":
+        return FrameIn(
+            camera_id="CAM-01",
+            timestamp=ts,
+            environment=EnvironmentState(stage="earthwork", surcharge_kpa=28.0, surcharge_distance_m=1.2),
+            detections=[
+                DetectionIn(track_id="TR-06", label="truck", confidence=0.92, bbox=(186, 312, 366, 478), world_xy=(3.0, 0.0)),
+            ],
+            sensors=[
+                SensorReading(sensor_id="DB-04", kind="settlement", value=24.0, unit="mm", threshold=20.0, rate_1h_abs=2.6),
+            ],
+        ).model_dump()
+    if scenario == "rain":
+        return FrameIn(
+            camera_id="CAM-01",
+            timestamp=ts,
+            environment=EnvironmentState(stage="earthwork", rain_fog=True),
+            sensors=[
+                SensorReading(sensor_id="SW-02", kind="groundwater", value=-4.82, unit="m", threshold=-4.5, rate_1h_abs=0.62),
+                SensorReading(sensor_id="DB-04", kind="settlement", value=21.5, unit="mm", threshold=20.0, rate_1h_abs=2.2),
             ],
         ).model_dump()
     # sensor: sensor anomaly + site violation in the same time window
@@ -611,7 +654,7 @@ def dashboard_payload() -> dict[str, Any]:
         latest = {**LATEST}
         if "scenario" not in latest:
             rules = {e.get("rule") for e in latest.get("events", [])}
-            for name, rule in (("sensor", "sensor"), ("intrusion", "intrusion"), ("ramp", "ramp"), ("cross", "cross")):
+            for name, rule in (("edge", "edge"), ("ppe", "ppe"), ("surcharge", "surcharge"), ("rain", "rain"), ("sensor", "sensor"), ("intrusion", "intrusion"), ("ramp", "ramp"), ("cross", "cross")):
                 if rule in rules:
                     latest["scenario"] = name
                     break
@@ -651,7 +694,7 @@ async def events(request: Request) -> EventSourceResponse:
 
 
 @app.post("/api/demo/run/{scenario}")
-def run_demo(scenario: Literal["cross", "intrusion", "ramp", "sensor"], _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+def run_demo(scenario: Literal["cross", "intrusion", "ramp", "sensor", "edge", "ppe", "surcharge", "rain"], _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     """执行演示场景（POST 版本），用于前端点击场景后走真实规则引擎与数据库。"""
     return _run_demo_scenario(scenario)
 

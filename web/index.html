@@ -765,6 +765,10 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
               <button class="trigger" data-scenario="intrusion">人员进入半径</button>
               <button class="trigger" data-scenario="ramp">坡道异常</button>
               <button class="trigger" data-scenario="sensor">监测异常</button>
+              <button class="trigger" data-scenario="edge">临边防护</button>
+              <button class="trigger" data-scenario="ppe">个人防护</button>
+              <button class="trigger" data-scenario="surcharge">坑边堆载</button>
+              <button class="trigger" data-scenario="rain">暴雨水位</button>
             </div>
           </div>
 
@@ -799,19 +803,19 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
               <div class="spark-card">
                 <div class="sc-top"><b>支撑轴力 ZL-03</b><span class="badge warn" id="sparkBadge-axial">关注</span></div>
                 <div class="sc-val" id="sparkVal-axial">3420 <small>kN</small></div>
-                <div class="sc-delta">+8.2% / 1h</div>
+                <div class="sc-delta" id="sparkDelta-axial">+8.2% / 1h</div>
                 <div class="spark-chart" data-sensor="axial"></div>
               </div>
               <div class="spark-card">
-                <div class="sc-top"><b>地下水位 SW-02</b><span class="badge ok">正常</span></div>
-                <div class="sc-val">-5.42 <small>m</small></div>
-                <div class="sc-delta">+0.12 m / 1h</div>
+                <div class="sc-top"><b>地下水位 SW-02</b><span class="badge ok" id="sparkBadge-water">正常</span></div>
+                <div class="sc-val" id="sparkVal-water">-5.42 <small>m</small></div>
+                <div class="sc-delta" id="sparkDelta-water">+0.12 m / 1h</div>
                 <div class="spark-chart" data-sensor="water"></div>
               </div>
               <div class="spark-card">
-                <div class="sc-top"><b>地表沉降 DB-04</b><span class="badge warn">关注</span></div>
-                <div class="sc-val">18.6 <small>mm</small></div>
-                <div class="sc-delta">+1.4 mm / 24h</div>
+                <div class="sc-top"><b>地表沉降 DB-04</b><span class="badge warn" id="sparkBadge-settle">关注</span></div>
+                <div class="sc-val" id="sparkVal-settle">18.6 <small>mm</small></div>
+                <div class="sc-delta" id="sparkDelta-settle">+1.4 mm / 24h</div>
                 <div class="spark-chart" data-sensor="settle"></div>
               </div>
             </div>
@@ -899,7 +903,11 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
               <button class="trigger" data-scenario="intrusion">人员进入半径</button>
               <button class="trigger" data-scenario="ramp">坡道异常</button>
               <button class="trigger" data-scenario="sensor">监测异常</button>
-              <span class="twin-note">3D 世界：WASD 步行 / F 飞行 / 鼠标锁定转向 / 左键交互 · 机械臂摆动 · 渣土车坡道行驶 · 扬尘 · 警戒圈脉冲持续运行</span>
+              <button class="trigger" data-scenario="edge">临边防护</button>
+              <button class="trigger" data-scenario="ppe">个人防护</button>
+              <button class="trigger" data-scenario="surcharge">坑边堆载</button>
+              <button class="trigger" data-scenario="rain">暴雨水位</button>
+              <span class="twin-note">3D 世界：WASD 步行 / F 飞行 / 鼠标锁定转向 / 左键交互 · 机械臂摆动 · 渣土车坡道行驶 · 扬尘 · 雨效 · 警戒圈脉冲持续运行</span>
             </div>
             <div class="twin-presets" role="group" aria-label="三维视角预设">
               <span class="trigger-label">视角</span>
@@ -1124,10 +1132,10 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
       <!-- ===== 原型说明 ===== -->
       <section class="view" id="view-about">
         <div class="view-head">
-          <div><div class="eyebrow">PROTOTYPE NOTES / TASK 06</div><h1>原型说明</h1><p>这不是单纯的大屏：它对应赛题 06 的四个核心动作——看见机械与人员、算清风险半径与坡道状态、把监测异常和现场违章关联、把预警真正推到责任人。</p></div>
+          <div><div class="eyebrow">PROTOTYPE NOTES / TASK 06</div><h1>原型说明</h1><p>这不是单纯的大屏：它在赛题 06 机械交叉、人员侵入、坡道异常、监测融合四项核心动作之上，补齐临边防护、个人防护、坑边堆载—沉降融合、暴雨地下水位骤升四类深基坑高频场景，把预警真正推到责任人。</p></div>
           <div class="head-actions"><button class="btn ghost" data-view-btn="overview">返回总览</button></div>
         </div>
-        <div class="note-box"><b>建议演示路径：</b>① 态势总览点“自动演示”或四个场景触发按钮；② 看主视频检测框、风险指数与处置建议变化；③ 进入“三维现场”点“自动巡检”，看四个场景联动、视角切换和对象详情；也可以直接点击场景里的挖掘机、渣土车、作业人员或测点；④ 在“三维现场”点击“进入 3D 世界”，用 WASD 走到坑边或沿坡道下到坑底，边走边观察塔吊回转、机械臂与渣土车动画，左键点击设备查看处置建议；⑤ 进入“告警闭环”依次确认 → 开始处置 → 确认销项；⑥ 到“监测数据”模拟一次监测异常，观察监测异常与视频违章的融合升级。</div>
+        <div class="note-box"><b>建议演示路径：</b>① 态势总览点“自动演示”或八个场景触发按钮（机械交叉 / 人员进入半径 / 坡道异常 / 监测异常 / 临边防护 / 个人防护 / 坑边堆载 / 暴雨水位）；② 看主视频检测框、风险指数与处置建议变化；③ 进入“三维现场”点“自动巡检”，看八个场景联动、视角切换和对象详情；也可以直接点击场景里的挖掘机、渣土车、作业人员或测点；④ 在“三维现场”点击“进入 3D 世界”，用 WASD 走到坑边或沿坡道下到坑底，边走边观察塔吊回转、机械臂、渣土车与暴雨场景动画，左键点击设备查看处置建议；⑤ 进入“告警闭环”依次确认 → 开始处置 → 确认销项；⑥ 到“监测数据”模拟一次监测异常，观察监测异常与视频违章的融合升级。</div>
         <div class="panel" style="margin-bottom:16px">
           <div class="panel-head"><h2>系统链路</h2><span class="tag orange">端—边—云</span></div>
           <div class="architecture">
@@ -1145,9 +1153,13 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
             <div class="rule"><div class="rn">R2</div><div><b>人员进入机械旋转半径</b><p>人员检测框中心进入挖掘机动态回转半径（默认 6.5 m，可按设备型号配置）→ 红色预警，推送司机与安全员。</p></div></div>
             <div class="rule"><div class="rn">R3</div><div><b>坡道车辆状态</b><p>坡比 1:1.25 条件下，下行速度超过 15 km/h 或车身横向偏移超过 0.35 m → 黄色预警并联动坡道口声光提示。</p></div></div>
             <div class="rule"><div class="rn">R4</div><div><b>监测异常 + 违章作业</b><p>支撑轴力 1h 变化 &gt; 5% 或水位/沉降超阈值，且现场处于开挖工况并检测到交叉作业 → 风险升级并关联监测点。</p></div></div>
+            <div class="rule"><div class="rn">R5</div><div><b>临边防护缺失 / 人员临边作业</b><p>识别护栏缺失或临边洞口敞开：无人员靠近判中风险；人员距临边危险点 ≤ 3 m 判高风险并立即告警。</p></div></div>
+            <div class="rule"><div class="rn">R6</div><div><b>个人防护违章</b><p>识别未佩戴安全帽、未穿反光背心：基础中风险；位于机械回转半径内或夜间低照度缺反光衣升级为高风险。</p></div></div>
+            <div class="rule"><div class="rn">R7</div><div><b>坑边堆载超限 + 地表沉降融合</b><p>坑边堆载 &gt; 20 kPa 或距坑边 &lt; 2 m 触发中风险；同帧地表沉降超阈值或速率异常升级为高风险。</p></div></div>
+            <div class="rule"><div class="rn">R8</div><div><b>暴雨工况地下水位骤升</b><p>暴雨/雨雾环境下地下水位 1h 变化 ≥ 0.45 m（1.5 倍预警速率）→ 红色预警，联动防汛处置建议。</p></div></div>
           </div>
         </div>
-        <div class="note-box"><b>当前原型边界：</b>同源完整程序已接入 FastAPI + SQLite、监测时序 API、告警闭环、知识图谱与 Agent 审批流；当前监控画面和三维现场为可离线演示的 AI 生成素材/实时渲染场景，真实试点时替换为现场 RTSP 视频与监测设备数据，模型精度与现场部署仍需赛题包数据验证。</div>
+        <div class="note-box"><b>当前原型边界：</b>同源完整程序已接入 FastAPI + SQLite、监测时序 API、告警闭环、知识图谱、R1–R8 规则引擎与 Agent 审批流；当前监控画面和三维现场为可离线演示的 AI 生成素材/实时渲染场景，真实试点时替换为现场 RTSP 视频与监测设备数据，模型精度与现场部署仍需赛题包数据验证。</div>
       </section>
     </div>
   </main>
@@ -1304,7 +1316,11 @@ const riskMap = {
   cross:{score:78,label:'高风险',headline:'机械交叉间距不足',narrative:'挖掘机与渣土车接近，视频轨迹预测连续 3 帧确认，距离低于 5 m 安全阈值。'},
   intrusion:{score:91,label:'高风险',headline:'人员进入旋转半径',narrative:'人员检测框进入挖掘机动态回转半径，属于最高优先级红色预警。'},
   ramp:{score:76,label:'高风险',headline:'坡道车辆状态异常',narrative:'坡比、速度与车身偏移组合满足坡道倾覆风险规则。'},
-  sensor:{score:82,label:'高风险',headline:'监测数据与现场违章关联',narrative:'支撑轴力变化速率超阈值，同时现场存在机械交叉作业，风险等级升级。'}
+  sensor:{score:82,label:'高风险',headline:'监测数据与现场违章关联',narrative:'支撑轴力变化速率超阈值，同时现场存在机械交叉作业，风险等级升级。'},
+  edge:{score:89,label:'高风险',headline:'人员临边作业 + 防护缺失',narrative:'坑边护栏缺失/临边敞开，人员距危险点 1.4 m（＜3 m），按 R5 规则升级为红色预警。'},
+  ppe:{score:84,label:'高风险',headline:'个人防护违章叠加机械作业',narrative:'人员未佩戴安全帽、未穿反光背心，且距挖掘机回转中心 4.2 m（＜6.5 m），按 R6 规则升级。'},
+  surcharge:{score:86,label:'高风险',headline:'坑边堆载超限 + 地表沉降异常',narrative:'坑边堆载 28 kPa、距边 1.2 m，叠加 DB-04 沉降 24.0 mm / +2.6 mm·h⁻¹，按 R7 融合规则升级。'},
+  rain:{score:87,label:'高风险',headline:'暴雨工况地下水位骤升',narrative:'暴雨工况下 SW-02 水位 1h 变化 +0.62 m（≥0.45 m/h），按 R8 规则触发防汛红色预警。'}
 };
 function currentRiskInfo(){
   const base = riskMap[state.scenario] || riskMap.mixed;
@@ -1450,9 +1466,13 @@ const SENSOR_KEYS = ['axial','water','settle','anchor'];
 function sensorToneClass(tone){ return tone === 'danger' ? 'danger' : tone === 'warn' ? 'warn' : 'ok'; }
 function renderSensors(){
   const s = state.sensors;
-  // overview cards (top strip)
-  const av = $('#sparkVal-axial'); if(av) av.innerHTML = `${s.axial.value} <small>${s.axial.unit || 'kN'}</small>`;
-  const ab = $('#sparkBadge-axial'); if(ab){ ab.textContent = s.axial.status; ab.className = 'badge ' + sensorToneClass(s.axial.tone); }
+  // overview cards (top strip)：三张迷你卡全部与当前场景/后端时序同步
+  ['axial','water','settle'].forEach(k => {
+    const x = s[k];
+    const v = $('#sparkVal-' + k); if(v) v.innerHTML = `${esc(String(x.value))} <small>${esc(x.unit || '')}</small>`;
+    const b = $('#sparkBadge-' + k); if(b){ b.textContent = x.status; b.className = 'badge ' + sensorToneClass(x.tone); }
+    const d = $('#sparkDelta-' + k); if(d) d.textContent = x.delta || '—';
+  });
   // sensor view cards
   const cards = $('#sensorCards');
   if(cards) cards.innerHTML = SENSOR_KEYS.map(k => {
@@ -1514,16 +1534,49 @@ function advanceAlert(id, action){
   if(action === 'close' && a.status === '处置中'){ a.status = '已销项'; toast('已销项 · 闭环记录已归档'); }
   renderAll();
 }
-const scenarioToastLabels = { cross:'已触发：机械交叉作业间距不足', intrusion:'已触发：人员进入机械旋转半径', ramp:'已触发：坡道车辆状态异常', sensor:'已触发：支撑轴力异常 + 现场违章' };
+const scenarioToastLabels = {
+  cross:'已触发：机械交叉作业间距不足', intrusion:'已触发：人员进入机械旋转半径',
+  ramp:'已触发：坡道车辆状态异常', sensor:'已触发：支撑轴力异常 + 现场违章',
+  edge:'已触发：临边防护缺失 + 人员临边作业', ppe:'已触发：个人防护违章 + 机械作业区',
+  surcharge:'已触发：坑边堆载超限 + 地表沉降异常', rain:'已触发：暴雨工况地下水位骤升'
+};
+const localScenarioAlerts = {
+  edge: { id:'A-05', sim:'edge', level:'high', cam:'CAM-01 · 南侧基坑', title:'人员临边作业风险',
+    detail:'基坑临边护栏缺失，作业人员距临边危险点 1.4 m，小于 3 m 安全距离，存在高处坠落风险。',
+    suggestion:'立即设置临时硬隔离与警戒线，人员撤离至安全区域，安全员复核护栏固定后再恢复作业。' },
+  ppe: { id:'A-06', sim:'ppe', level:'high', cam:'CAM-03 · 西侧作业面', title:'未佩戴安全帽 / 未穿反光背心',
+    detail:'人员未佩戴安全帽且未穿反光背心，距挖掘机回转中心 4.2 m，进入 6.5 m 回转半径，夜间工况风险升级。',
+    suggestion:'立即制止作业并补戴安全帽、穿反光背心；机械先停机，人员撤至警戒线外后复工。' },
+  surcharge: { id:'A-07', sim:'surcharge', level:'high', cam:'CAM-01 · 南侧基坑', title:'坑边堆载超限 + 地表沉降异常',
+    detail:'坑边堆载 28 kPa、距坑边 1.2 m，同时 DB-04 地表沉降 24.0 mm、速率 +2.6 mm/h 异常，触发融合高风险预警。',
+    suggestion:'立即停止坑边堆载并转运材料，加密沉降/位移/轴力监测，必要时卸载或支护加固。' },
+  rain: { id:'A-08', sim:'rain', level:'high', cam:'CAM-01 · 南侧基坑', title:'暴雨工况地下水位骤升',
+    detail:'暴雨工况下 SW-02 地下水位 1 小时变化 +0.62 m，达到 0.45 m/h 防汛预警线，易诱发渗漏与流砂风险。',
+    suggestion:'启动防汛应急预案，撤离坑底人员，检查排水沟、集水井与备用水泵，加密渗漏与水位巡查。' }
+};
 function prepareScenarioBase(sc){
   state.scenario = sc;
-  if(sc === 'cross') state.camera = 0;
+  if(sc === 'cross' || sc === 'edge' || sc === 'surcharge' || sc === 'rain') state.camera = 0;
   if(sc === 'ramp') state.camera = 1;
-  if(sc === 'intrusion' || sc === 'sensor') state.camera = 2;
+  if(sc === 'intrusion' || sc === 'sensor' || sc === 'ppe') state.camera = 2;
+  // 先把四个测点恢复基线，再按场景写入对应异常
+  const ss = state.sensors;
+  ss.axial.value = 3420; ss.axial.delta = '+8.2% / 1h'; ss.axial.status = '关注'; ss.axial.tone = 'warn';
+  ss.water.value = -5.42; ss.water.delta = '+0.12 m / 1h'; ss.water.status = '正常'; ss.water.tone = 'ok';
+  ss.settle.value = 18.6; ss.settle.delta = '+1.4 mm / 24h'; ss.settle.limit = 25; ss.settle.status = '关注'; ss.settle.tone = 'warn';
+  ss.anchor.value = 512; ss.anchor.delta = '+2.1% / 24h'; ss.anchor.status = '正常'; ss.anchor.tone = 'ok';
   if(sc === 'sensor'){
-    state.sensors.axial.value = 3920; state.sensors.axial.delta = '+11.8% / 1h'; state.sensors.axial.status = '超限'; state.sensors.axial.tone = 'danger';
-  } else {
-    state.sensors.axial.value = 3420; state.sensors.axial.delta = '+8.2% / 1h'; state.sensors.axial.status = '关注'; state.sensors.axial.tone = 'warn';
+    ss.axial.value = 3920; ss.axial.delta = '+11.8% / 1h'; ss.axial.status = '超限'; ss.axial.tone = 'danger';
+  }
+  if(sc === 'surcharge'){
+    ss.settle.value = 24.0; ss.settle.delta = '+2.6 mm / 1h'; ss.settle.limit = 20; ss.settle.status = '超限'; ss.settle.tone = 'danger';
+  }
+  if(sc === 'rain'){
+    ss.water.value = -4.82; ss.water.delta = '+0.62 m / 1h'; ss.water.status = '超限'; ss.water.tone = 'danger';
+    ss.settle.value = 21.5; ss.settle.delta = '+2.2 mm / 1h'; ss.settle.limit = 20; ss.settle.status = '超限'; ss.settle.tone = 'danger';
+  }
+  if(localScenarioAlerts[sc] && !state.alerts.some(x => x.sim === sc)){
+    state.alerts.unshift({ ...localScenarioAlerts[sc], time: currentTimeStr(), status:'待确认' });
   }
   state.remoteRisk = null;
 }
@@ -1710,7 +1763,7 @@ function setApiBadge(on, label){
   if(typeof AgentUI !== 'undefined') AgentUI.refreshStatus();
 }
 function mapBackendAlert(a){
-  const ruleToSim = { intrusion:'intrusion', cross:'cross', ramp:'ramp', sensor:'sensor' };
+  const ruleToSim = { intrusion:'intrusion', cross:'cross', ramp:'ramp', sensor:'sensor', edge:'edge', ppe:'ppe', surcharge:'surcharge', rain:'rain' };
   const camMap = { 'CAM-01':'CAM-01 · 南侧基坑', 'CAM-02':'CAM-02 · 东侧坡道', 'CAM-03':'CAM-03 · 西侧作业面' };
   const statusMap = { pending:'待确认', confirmed:'已确认', in_progress:'处置中', closed:'已销项' };
   const ts = Number(a.created_at || a.updated_at || 0);
@@ -1729,6 +1782,10 @@ function mapBackendAlert(a){
 function deriveScenarioFromLatest(latest){
   if(latest && latest.scenario && riskMap[latest.scenario]) return latest.scenario;
   const rules = new Set(((latest && latest.events) || []).map(e => e.rule));
+  if(rules.has('edge')) return 'edge';
+  if(rules.has('ppe')) return 'ppe';
+  if(rules.has('surcharge')) return 'surcharge';
+  if(rules.has('rain')) return 'rain';
   if(rules.has('sensor')) return 'sensor';
   if(rules.has('intrusion')) return 'intrusion';
   if(rules.has('ramp')) return 'ramp';
@@ -1743,18 +1800,28 @@ function applyRemoteDashboard(d){
     const sc = deriveScenarioFromLatest(latest);
     if(sc){
       state.scenario = sc;
-      state.camera = sc === 'cross' ? 0 : sc === 'ramp' ? 1 : (sc === 'intrusion' || sc === 'sensor') ? 2 : state.camera;
+      state.camera = (sc === 'cross' || sc === 'edge' || sc === 'surcharge' || sc === 'rain') ? 0
+        : sc === 'ramp' ? 1 : (sc === 'intrusion' || sc === 'sensor' || sc === 'ppe') ? 2 : state.camera;
     }
-    const topEvent = (latest.events || [])[0];
+    const latestEvents = latest.events || [];
+    const topEvent = latestEvents.find(e => e.rule === sc) || latestEvents[0];
     state.remoteRisk = {
       score: Number(latest.risk_score ?? 0),
       label: latest.risk_level || '低风险',
       headline: topEvent && topEvent.title ? topEvent.title : undefined
     };
+    const ss = state.sensors;
     if(sc === 'sensor'){
-      state.sensors.axial.value = 3920; state.sensors.axial.delta = '+11.8% / 1h'; state.sensors.axial.status = '超限'; state.sensors.axial.tone = 'danger';
+      ss.axial.value = 3920; ss.axial.delta = '+11.8% / 1h'; ss.axial.status = '超限'; ss.axial.tone = 'danger';
     } else {
-      state.sensors.axial.value = 3420; state.sensors.axial.delta = '+8.2% / 1h'; state.sensors.axial.status = '关注'; state.sensors.axial.tone = 'warn';
+      ss.axial.value = 3420; ss.axial.delta = '+8.2% / 1h'; ss.axial.status = '关注'; ss.axial.tone = 'warn';
+    }
+    if(sc === 'surcharge'){
+      ss.settle.value = 24.0; ss.settle.delta = '+2.6 mm / 1h'; ss.settle.limit = 20; ss.settle.status = '超限'; ss.settle.tone = 'danger';
+    }
+    if(sc === 'rain'){
+      ss.water.value = -4.82; ss.water.delta = '+0.62 m / 1h'; ss.water.status = '超限'; ss.water.tone = 'danger';
+      ss.settle.value = 21.5; ss.settle.delta = '+2.2 mm / 1h'; ss.settle.limit = 20; ss.settle.status = '超限'; ss.settle.tone = 'danger';
     }
   } else {
     state.remoteRisk = null;
@@ -1794,7 +1861,7 @@ $('#autoBtn').addEventListener('click', () => {
   if(state.auto){
     stopTwinTour();
     btn.textContent = '■ 停止自动演示'; btn.classList.add('primary');
-    const seq = ['cross','intrusion','ramp','sensor']; let idx = 0;
+    const seq = ['cross','intrusion','ramp','sensor','edge','ppe','surcharge','rain']; let idx = 0;
     triggerScenario(seq[idx]);
     state.autoTimer = setInterval(() => { idx = (idx + 1) % seq.length; triggerScenario(seq[idx]); }, 5600);
   } else {
@@ -1808,7 +1875,11 @@ const twinTourSeq = [
   { scenario: 'cross', preset: 'overview', pick: 'truck', step: '机械交叉' },
   { scenario: 'intrusion', preset: 'excavator', pick: 'worker', step: '人员进入半径' },
   { scenario: 'ramp', preset: 'ramp', pick: 'truck', step: '坡道异常' },
-  { scenario: 'sensor', preset: 'wall', pick: 'sensor', step: '监测异常' }
+  { scenario: 'sensor', preset: 'wall', pick: 'sensor', step: '监测异常' },
+  { scenario: 'edge', preset: 'overview', pick: 'worker', step: '临边防护' },
+  { scenario: 'ppe', preset: 'excavator', pick: 'worker', step: '个人防护' },
+  { scenario: 'surcharge', preset: 'overview', pick: 'truck', step: '坑边堆载' },
+  { scenario: 'rain', preset: 'wall', pick: 'sensor', step: '暴雨水位' }
 ];
 let twinTourIdx = 0;
 function stopTwinTour(){
@@ -1824,7 +1895,7 @@ function twinTourStep(){
   if(preset) preset.click();
   window.dispatchEvent(new CustomEvent('pit-twin-select', { detail: { key: step.pick } }));
   const btn = $('#twinTourBtn');
-  if(btn) btn.textContent = `■ 停止巡检 · ${twinTourIdx % twinTourSeq.length + 1}/4`;
+  if(btn) btn.textContent = `■ 停止巡检 · ${twinTourIdx % twinTourSeq.length + 1}/${twinTourSeq.length}`;
   twinTourIdx = (twinTourIdx + 1) % twinTourSeq.length;
 }
 $('#twinTourBtn').addEventListener('click', () => {
@@ -2046,6 +2117,31 @@ function drawImageCover(ctx, img, x, y, w, h){
   ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
   return true;
 }
+function drawRainOverlay(ctx, t, heavy = true){
+  ctx.save();
+  const g = ctx.createLinearGradient(0, 0, 0, 540);
+  g.addColorStop(0, 'rgba(16,38,50,.34)'); g.addColorStop(.55, 'rgba(26,52,64,.16)'); g.addColorStop(1, 'rgba(14,30,40,.40)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 960, 540);
+  ctx.strokeStyle = 'rgba(190,224,240,.48)'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+  const n = heavy ? 120 : 60;
+  for(let i = 0; i < n; i++){
+    const seed = i * 12.9898;
+    const x = ((i * 83.7 + t * 150) % 1040) - 40;
+    const y = ((i * 47.3 + t * 640) % 620) - 30;
+    const len = 14 + (i % 5) * 4;
+    ctx.globalAlpha = 0.28 + (i % 4) * 0.12;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - len * 0.34, y + len); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  // 地面径流高光
+  ctx.strokeStyle = 'rgba(170,215,235,.35)'; ctx.lineWidth = 2;
+  for(let i = 0; i < 9; i++){
+    const y = 430 + i * 11; const off = Math.sin(t * 2.2 + i) * 22;
+    ctx.beginPath(); ctx.moveTo(40 + off, y); ctx.lineTo(210 + off, y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(660 - off, y - 6); ctx.lineTo(910 - off, y - 6); ctx.stroke();
+  }
+  ctx.restore();
+}
 function drawCamPhoto(ctx, cam, t, night){
   const ids = ['asset-cam01','asset-cam02','asset-cam03'];
   const img = document.getElementById(ids[cam]);
@@ -2059,16 +2155,41 @@ function drawCamPhoto(ctx, cam, t, night){
   ctx.fillStyle = g; ctx.fillRect(0, 0, 960, 540);
   ctx.restore();
   if(cam === 0){
-    const cross = state.scenario === 'cross';
-    ctx.save(); ctx.strokeStyle = cross ? 'rgba(255,90,90,.85)' : 'rgba(255,180,70,.55)'; ctx.lineWidth = 2.4; ctx.setLineDash([11, 9]); ctx.beginPath(); ctx.ellipse(520, 420, 150, 72, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
-    drawDetection(ctx, 398, 190, 255, 195, '挖掘机 EX-01', 0.96, '#ff922b');
-    drawDetection(ctx, 186, 312, 180, 166, '渣土车 TR-03', 0.94, cross ? '#ff6b6b' : '#4dabf7');
-    if(cross){
-      ctx.save(); ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 2.2; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(405, 372); ctx.lineTo(365, 392); ctx.stroke(); ctx.restore();
-      drawLabel(ctx, '间距 3.2m · 低于 5m 安全阈值', 425, 268, '#c92a2a', '#fff', 15);
-      drawLabel(ctx, '! 机械交叉碰撞风险', 42, 92, '#c92a2a', '#fff', 18);
+    const sc0 = state.scenario;
+    if(sc0 === 'edge'){
+      ctx.save(); ctx.strokeStyle = 'rgba(255,90,90,.9)'; ctx.lineWidth = 2.6; ctx.setLineDash([12, 8]);
+      ctx.beginPath(); ctx.moveTo(300, 330); ctx.lineTo(640, 330); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(690, 382); ctx.lineTo(640, 338); ctx.stroke(); ctx.restore();
+      drawDetection(ctx, 300, 250, 340, 80, '临边防护缺失 EDGE-01', 0.93, '#ff6b6b');
+      drawDetection(ctx, 690, 330, 70, 140, '人员 P-11', 0.91, '#ff6b6b');
+      drawLabel(ctx, '临边缺口 · 人员距危险点 1.4m（＜3m）', 352, 248, '#c92a2a', '#fff', 15);
+      drawLabel(ctx, '! 人员临边作业风险', 42, 92, '#c92a2a', '#fff', 19);
+    } else if(sc0 === 'surcharge'){
+      ctx.save(); ctx.strokeStyle = 'rgba(255,90,90,.9)'; ctx.lineWidth = 2.4; ctx.setLineDash([10, 7]);
+      ctx.fillStyle = 'rgba(201,42,42,.16)'; ctx.fillRect(40, 372, 264, 118); ctx.strokeRect(40, 372, 264, 118); ctx.restore();
+      drawDetection(ctx, 186, 312, 180, 166, '渣土车 TR-06', 0.92, '#ff922b');
+      drawLabel(ctx, '坑边堆载 28kPa · 距坑边 1.2m', 48, 396, '#c92a2a', '#fff', 15);
+      drawLabel(ctx, 'DB-04 沉降 24.0mm · +2.6mm/h 超限', 48, 430, '#9a3412', '#fff', 13);
+      drawLabel(ctx, '! 堆载超限 + 地表沉降融合预警', 42, 92, '#c92a2a', '#fff', 19);
+    } else if(sc0 === 'rain'){
+      ctx.save(); ctx.strokeStyle = 'rgba(120,190,220,.8)'; ctx.lineWidth = 2; ctx.setLineDash([8, 8]);
+      ctx.beginPath(); ctx.moveTo(60, 370); ctx.lineTo(900, 356); ctx.stroke(); ctx.restore();
+      drawLabel(ctx, '暴雨工况 · 坑底积水上涨', 360, 348, 'rgba(18,72,99,.92)', '#fff', 16);
+      drawLabel(ctx, 'SW-02 水位 +0.62m/h（≥0.45）', 60, 396, '#0b4f6c', '#fff', 15);
+      drawLabel(ctx, 'DB-04 沉降 21.5mm · +2.2mm/h', 60, 430, '#9a3412', '#fff', 14);
+      drawLabel(ctx, '! 暴雨地下水位骤升 · 防汛红色预警', 42, 92, '#c92a2a', '#fff', 19);
     } else {
-      drawLabel(ctx, '机械间距 7.8m · 作业正常', 405, 262, 'rgba(20,33,38,.88)', '#fff', 14);
+      const cross = sc0 === 'cross';
+      ctx.save(); ctx.strokeStyle = cross ? 'rgba(255,90,90,.85)' : 'rgba(255,180,70,.55)'; ctx.lineWidth = 2.4; ctx.setLineDash([11, 9]); ctx.beginPath(); ctx.ellipse(520, 420, 150, 72, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      drawDetection(ctx, 398, 190, 255, 195, '挖掘机 EX-01', 0.96, '#ff922b');
+      drawDetection(ctx, 186, 312, 180, 166, '渣土车 TR-03', 0.94, cross ? '#ff6b6b' : '#4dabf7');
+      if(cross){
+        ctx.save(); ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 2.2; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(405, 372); ctx.lineTo(365, 392); ctx.stroke(); ctx.restore();
+        drawLabel(ctx, '间距 3.2m · 低于 5m 安全阈值', 425, 268, '#c92a2a', '#fff', 15);
+        drawLabel(ctx, '! 机械交叉碰撞风险', 42, 92, '#c92a2a', '#fff', 18);
+      } else {
+        drawLabel(ctx, '机械间距 7.8m · 作业正常', 405, 262, 'rgba(20,33,38,.88)', '#fff', 14);
+      }
     }
   } else if(cam === 1){
     const ramp = state.scenario === 'ramp';
@@ -2078,13 +2199,22 @@ function drawCamPhoto(ctx, cam, t, night){
     if(ramp) drawLabel(ctx, '! 坡道车辆倾覆风险', 64, 82, '#c92a2a', '#fff', 18);
   } else {
     const intrude = state.scenario === 'intrusion';
-    ctx.save(); ctx.strokeStyle = intrude ? 'rgba(255,90,90,.9)' : 'rgba(255,196,77,.6)'; ctx.lineWidth = 2.6; ctx.setLineDash([13, 9]); ctx.beginPath(); ctx.ellipse(340, 430, 190, 68, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    const ppe = state.scenario === 'ppe';
+    ctx.save(); ctx.strokeStyle = (intrude || ppe) ? 'rgba(255,90,90,.9)' : 'rgba(255,196,77,.6)'; ctx.lineWidth = 2.6; ctx.setLineDash([13, 9]); ctx.beginPath(); ctx.ellipse(340, 430, 190, 68, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     drawDetection(ctx, 142, 222, 300, 235, '挖掘机 EX-01', 0.95, '#ffb04a');
-    drawDetection(ctx, 455, 305, 105, 185, '人员 P-07', 0.92, intrude ? '#ff6b6b' : '#4dabf7');
-    drawLabel(ctx, '回转警戒半径 6.5m', 520, 442, 'rgba(180,83,9,.9)', '#fff', 15);
-    if(intrude) drawLabel(ctx, '! 人员进入机械旋转半径', 120, 86, '#c92a2a', '#fff', 19);
+    if(ppe){
+      drawDetection(ctx, 455, 305, 105, 185, '人员 P-12 未戴安全帽', 0.94, '#ff6b6b');
+      drawLabel(ctx, '未穿反光背心 0.93', 566, 332, '#c92a2a', '#fff', 13);
+      drawLabel(ctx, '距回转中心 4.2m · ＜6.5m 半径', 520, 442, 'rgba(180,83,9,.92)', '#fff', 14);
+      drawLabel(ctx, '! 个人防护违章 + 机械作业区', 120, 86, '#c92a2a', '#fff', 19);
+    } else {
+      drawDetection(ctx, 455, 305, 105, 185, '人员 P-07', 0.92, intrude ? '#ff6b6b' : '#4dabf7');
+      drawLabel(ctx, '回转警戒半径 6.5m', 520, 442, 'rgba(180,83,9,.9)', '#fff', 15);
+      if(intrude) drawLabel(ctx, '! 人员进入机械旋转半径', 120, 86, '#c92a2a', '#fff', 19);
+    }
     drawLabel(ctx, '低照度增强 ON', 746, 62, 'rgba(43,138,62,.92)', '#fff', 12);
   }
+  if(state.scenario === 'rain' && cam === 0) drawRainOverlay(ctx, t, true);
   // 监控 HUD：角标、时间码、扫描线
   ctx.save();
   const ts = new Date().toLocaleTimeString('zh-CN', {hour12:false});
@@ -2433,7 +2563,9 @@ const SystemUI = {
     {key:'axial_rate_1h_pct', label:'轴力 1h 速率', unit:'%'},
     {key:'anchor_rate_1h_pct', label:'锚索 1h 速率', unit:'%'},
     {key:'settlement_warn_mm', label:'地表沉降预警', unit:'mm'},
-    {key:'groundwater_rate_1h_m', label:'水位变化速率', unit:'m/h'}
+    {key:'groundwater_rate_1h_m', label:'水位变化速率', unit:'m/h'},
+    {key:'surcharge_kpa', label:'坑边堆载限值', unit:'kPa'},
+    {key:'surcharge_min_distance_m', label:'堆载最小安全距离', unit:'m'}
   ],
   init(){
     const host = $('#thresholdFields');
@@ -3929,13 +4061,18 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     dangerHalo.position.y = 0.03;
     dangerHalo.visible = false;
     worker.add(dangerHalo);
+    const ppeBeacon = new THREE.Group();
+    const ppeDiamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), new THREE.MeshBasicMaterial({ color: 0xff4d4f }));
+    const ppeRing = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.045, 8, 28), new THREE.MeshBasicMaterial({ color: 0xffd43b }));
+    ppeRing.rotation.x = Math.PI / 2; ppeBeacon.add(ppeDiamond, ppeRing);
+    ppeBeacon.position.set(0, 2.65, 0); ppeBeacon.visible = false; worker.add(ppeBeacon);
     if (gltfLoader) {
       gltfLoader.load(GLB_URLS.worker, gltf => {
         const base = gltf.scene;
         base.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
         useEnv(base);
-        // 保留 dangerHalo，仅替换程序化身体几何
-        [...worker.children].forEach(c => { if (c !== dangerHalo) worker.remove(c); });
+        // 保留 dangerHalo 与 ppeBeacon，仅替换程序化身体几何
+        [...worker.children].forEach(c => { if (c !== dangerHalo && c !== ppeBeacon) worker.remove(c); });
         worker.add(base);
         const clone = base.clone(true);
         while (worker2.children.length) worker2.remove(worker2.children[0]);
@@ -3965,6 +4102,45 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     sensorBeacon.position.set(8.2, -2.2, -6.15);
     sensorBeacon.userData.pick = 'sensor'; pickables.push(sensorBeacon);
     sensorBeacon.visible = false; scene.add(sensorBeacon);
+
+    /* ===== 深基坑专项场景可视化：临边缺口 / 坑边堆载 / 暴雨 ===== */
+    const edgeMarker = new THREE.Group();
+    const edgeRingMat = new THREE.MeshBasicMaterial({ color: 0xff4d4f, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false });
+    const edgeRing = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.16, 40), edgeRingMat);
+    edgeRing.rotation.x = -Math.PI / 2; edgeRing.position.y = 0.05; edgeMarker.add(edgeRing);
+    const gapPlaneMat = new THREE.MeshBasicMaterial({ color: 0xff4d4f, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+    const gapPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.0), gapPlaneMat);
+    gapPlane.position.set(0, 0.62, 0); edgeMarker.add(gapPlane);
+    const gapCone = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.55, 4), new THREE.MeshBasicMaterial({ color: 0xff3b3b }));
+    gapCone.position.set(0, 1.75, 0); gapCone.rotation.y = Math.PI / 4; edgeMarker.add(gapCone);
+    edgeMarker.position.set(0.0, 0.02, -8.15); edgeMarker.visible = false; scene.add(edgeMarker);
+
+    const surchargeMarker = new THREE.Group();
+    const surchargeRingMat = new THREE.MeshBasicMaterial({ color: 0xff4d4f, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
+    const surchargeRing = new THREE.Mesh(new THREE.RingGeometry(1.72, 1.9, 48), surchargeRingMat);
+    surchargeRing.rotation.x = -Math.PI / 2; surchargeRing.position.set(5.4, 0.08, 9.9); surchargeMarker.add(surchargeRing);
+    const surchargeZoneMat = new THREE.MeshBasicMaterial({ color: 0xff6b3d, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false });
+    const surchargeZone = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 1.55), surchargeZoneMat);
+    surchargeZone.rotation.x = -Math.PI / 2; surchargeZone.position.set(5.4, 0.06, 9.9); surchargeMarker.add(surchargeZone);
+    const surchargeArrow = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.0, 4), new THREE.MeshBasicMaterial({ color: 0xff4d4f }));
+    surchargeArrow.rotation.x = Math.PI; surchargeArrow.position.set(5.4, 2.35, 9.9); surchargeMarker.add(surchargeArrow);
+    surchargeMarker.visible = false; scene.add(surchargeMarker);
+
+    const rainCount = 900;
+    const rainPositions = new Float32Array(rainCount * 6);
+    const rainDrops = [];
+    for (let i = 0; i < rainCount; i++) {
+      const d = { x: -16 + Math.random() * 32, y: Math.random() * 16, z: -12 + Math.random() * 24, len: 0.55 + Math.random() * 0.9, speed: 11 + Math.random() * 8 };
+      rainDrops.push(d);
+      const o = i * 6;
+      rainPositions[o] = d.x; rainPositions[o + 1] = d.y; rainPositions[o + 2] = d.z;
+      rainPositions[o + 3] = d.x + 0.08; rainPositions[o + 4] = d.y - d.len; rainPositions[o + 5] = d.z;
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+    const rainSystem = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xbfe3f2, transparent: true, opacity: 0.46 }));
+    rainSystem.frustumCulled = false; rainSystem.visible = false; scene.add(rainSystem);
+    let puddleWetScale = 1;
 
     const selBox = new THREE.BoxHelper(new THREE.Object3D(), 0x35d6c4);
     selBox.material.depthTest = false; selBox.material.transparent = true; selBox.material.opacity = 0.95;
@@ -4198,7 +4374,9 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
     /* ===== 状态同步 ===== */
     const labels = {
       mixed: '机械交叉 + 人员侵入', cross: '机械交叉作业', intrusion: '人员进入旋转半径',
-      ramp: '坡道车辆异常', sensor: '监测异常 + 违章作业'
+      ramp: '坡道车辆异常', sensor: '监测异常 + 违章作业',
+      edge: '临边防护缺失 + 人员临边', ppe: '个人防护违章 + 机械区',
+      surcharge: '坑边堆载超限 + 沉降异常', rain: '暴雨工况 + 水位骤升'
     };
     let scenario = 'mixed', night = false;
     let lastState = { risk: 64, label: '中风险', alerts: 3 };
@@ -4247,30 +4425,32 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
         rows: () => [
           ['设备状态', '回转作业中 · 警戒半径 6.5 m'],
           ['当前场景', labelNow()],
-          ['关联规则', 'R1 人员进入半径 / R2 机械间距 < 5 m'],
+          ['关联规则', 'R1 人员进入半径 / R2 机械间距 < 5 m / R6 机械区 PPE'],
           ['风险指数', `${lastState.risk} / 100 · ${lastState.label}`]
         ],
         tip: '旋转半径内清场；与渣土车保持 5 m 以上安全距离，落实专人指挥。'
       },
       truck: {
-        name: '渣土车 TR-01', short: '渣土车', tone: () => scenario === 'ramp' ? 'red' : scenario === 'cross' ? 'orange' : 'green', tag: () => scenario === 'ramp' ? '坡道异常' : scenario === 'cross' ? '间距过近' : '待命中',
+        name: '渣土车 TR-01', short: '渣土车', tone: () => scenario === 'ramp' ? 'red' : scenario === 'cross' ? 'orange' : scenario === 'surcharge' ? 'orange' : 'green', tag: () => scenario === 'ramp' ? '坡道异常' : scenario === 'cross' ? '间距过近' : scenario === 'surcharge' ? '材料运输' : '待命中',
         rows: () => [
-          ['车辆状态', scenario === 'ramp' ? '坡道行驶 · 18 km/h · 偏移 0.42 m' : scenario === 'cross' ? '与挖掘机间距 3.2 m' : '坑底待命'],
+          ['车辆状态', scenario === 'ramp' ? '坡道行驶 · 18 km/h · 偏移 0.42 m' : scenario === 'cross' ? '与挖掘机间距 3.2 m' : scenario === 'surcharge' ? '坑边卸料 · 堆载 28 kPa / 距边 1.2 m' : '坑底待命'],
           ['当前场景', labelNow()],
-          ['关联规则', 'R2 机械交叉 / R3 坡道坡比·车速·偏移'],
+          ['关联规则', scenario === 'surcharge' ? 'R7 坑边堆载超限 + 地表沉降融合' : 'R2 机械交叉 / R3 坡道坡比·车速·偏移'],
           ['风险指数', `${lastState.risk} / 100 · ${lastState.label}`]
         ],
-        tip: scenario === 'ramp' ? '坡道限速 15 km/h 以下，检查横向偏移和车身倾角，必要时停止通行。' : '保持与挖掘机 5 m 以上净距，按现场指挥路线行进。'
+        tip: scenario === 'ramp' ? '坡道限速 15 km/h 以下，检查横向偏移和车身倾角，必要时停止通行。' : scenario === 'surcharge' ? '立即停止坑边卸料，材料转运至距坑边 2 m 外且堆载 ≤ 20 kPa 的安全区域。' : '保持与挖掘机 5 m 以上净距，按现场指挥路线行进。'
       },
       worker: {
-        name: '作业人员 P-01', short: '作业人员', tone: () => scenario === 'intrusion' ? 'red' : 'green', tag: () => scenario === 'intrusion' ? '危险' : '正常',
+        name: '作业人员 P-01', short: '作业人员',
+        tone: () => (scenario === 'intrusion' || scenario === 'edge' || scenario === 'ppe') ? 'red' : 'green',
+        tag: () => scenario === 'edge' ? '临边危险' : scenario === 'ppe' ? 'PPE 违章' : scenario === 'intrusion' ? '危险' : '正常',
         rows: () => [
-          ['人员位置', '坑底作业面 · 挖掘机回转侧'],
-          ['当前状态', scenario === 'intrusion' ? '位于旋转半径内 · 触发红灯' : '未进入旋转半径'],
-          ['识别证据', '安全帽 / 反光背心 · 置信度 0.96（演示）'],
-          ['关联规则', 'R1 人员进入旋转半径']
+          ['人员位置', scenario === 'edge' ? '北侧坑边 · 距临边缺口 1.4 m' : '坑底作业面 · 挖掘机回转侧'],
+          ['当前状态', scenario === 'intrusion' ? '位于旋转半径内 · 触发红灯' : scenario === 'edge' ? '临边作业 · 护栏缺失（＜3 m）' : scenario === 'ppe' ? '未戴安全帽 / 未穿反光背心 · 位于回转半径内' : '未进入旋转半径'],
+          ['识别证据', scenario === 'ppe' ? 'no_helmet 0.94 / no_vest 0.93（演示）' : scenario === 'edge' ? 'guardrail_missing 0.93 / 人员距边 1.4 m' : '安全帽 / 反光背心 · 置信度 0.96（演示）'],
+          ['关联规则', scenario === 'edge' ? 'R5 临边防护缺失 / 人员临边作业' : scenario === 'ppe' ? 'R6 个人防护违章' : 'R1 人员进入旋转半径']
         ],
-        tip: scenario === 'intrusion' ? '立即通过对讲机通知机械操作员停止回转，人员撤离至警戒圈外。' : '保持安全距离，离开机械作业半径。'
+        tip: scenario === 'edge' ? '立即设置硬隔离/警戒线并撤离临边人员，安全员复核护栏固定后再复工。' : scenario === 'ppe' ? '立即停机纠正：补戴安全帽、穿反光背心，人员撤出机械回转半径。' : scenario === 'intrusion' ? '立即通过对讲机通知机械操作员停止回转，人员撤离至警戒圈外。' : '保持安全距离，离开机械作业半径。'
       },
       worker2: {
         name: '监护人员 P-02', short: '监护人员', tone: 'green', tag: '正常',
@@ -4283,14 +4463,26 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
         tip: '保持通道畅通，发现人员进入警戒圈立即喊停并上报。'
       },
       sensor: {
-        name: '测点 ZL-03 · 支护墙轴力', short: '轴力测点', tone: () => scenario === 'sensor' ? 'red' : 'orange', tag: () => scenario === 'sensor' ? '异常' : '关注',
-        rows: () => [
-          ['当前读数', '3420 kN'],
-          ['1h 变化', '+8.2% / 1h · 阈值 5%'],
+        name: '监测测点 · 轴力 / 水位 / 沉降', short: '监测测点',
+        tone: () => (scenario === 'sensor' || scenario === 'rain' || scenario === 'surcharge') ? 'red' : 'orange',
+        tag: () => (scenario === 'sensor' || scenario === 'rain' || scenario === 'surcharge') ? '异常' : '关注',
+        rows: () => scenario === 'rain' ? [
+          ['当前读数', 'SW-02 地下水位 -4.82 m'],
+          ['1h 变化', '+0.62 m / 1h · 防汛线 0.45 m/h'],
+          ['叠加测点', 'DB-04 沉降 21.5 mm · +2.2 mm/h'],
+          ['当前状态', '暴雨工况水位骤升 · 触发 R8 防汛预警']
+        ] : scenario === 'surcharge' ? [
+          ['当前读数', 'DB-04 地表沉降 24.0 mm'],
+          ['1h 变化', '+2.6 mm / 1h · 阈值 20 mm'],
+          ['坑边条件', '堆载 28 kPa · 距坑边 1.2 m'],
+          ['当前状态', '堆载—沉降融合异常 · 触发 R7 高风险']
+        ] : [
+          ['当前读数', scenario === 'sensor' ? '3920 kN' : '3420 kN'],
+          ['1h 变化', scenario === 'sensor' ? '+11.8% / 1h · 阈值 5%' : '+8.2% / 1h · 阈值 5%'],
           ['测点位置', '北侧支护墙 · 已接入'],
           ['当前状态', scenario === 'sensor' ? '监测异常已触发融合核验' : '关注状态 · 待复核']
         ],
-        tip: '复核轴力变化趋势，联动视频巡检和现场巡查，必要时启动加密监测。'
+        tip: scenario === 'rain' ? '启动防汛应急预案：撤离坑底人员、检查排水与备用水泵、加密水位/渗漏巡查。' : scenario === 'surcharge' ? '立即停止坑边堆载并转运材料，加密沉降与支护监测，必要时卸载或加固。' : '复核轴力变化趋势，联动视频巡检和现场巡查，必要时启动加密监测。'
       },
       ramp: {
         name: '东侧临时坡道', short: '坡道', tone: () => scenario === 'ramp' ? 'orange' : 'green', tag: () => scenario === 'ramp' ? '车辆异常' : '通行正常',
@@ -4421,6 +4613,26 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
         targets.worker.set(-7.4, -4.2, 2.4);
         targets.truck.set(6.5, -4.2, -3.2);
         targets.ringColor = 0xff922b; targets.showLine = false; targets.showHalo = false; targets.showSensor = true;
+      } else if (sc === 'edge') {
+        // 人员站上北侧坑边，旁边就是护栏缺口（R5 人员临边作业）
+        targets.worker.set(1.4, 0.0, -8.0);
+        targets.truck.set(6.5, -4.2, -3.2);
+        targets.ringColor = 0xff4d4f; targets.showLine = false; targets.showHalo = true; targets.showSensor = false;
+      } else if (sc === 'ppe') {
+        // 人员进入挖掘机回转半径，未戴安全帽/未穿反光背心（R6）
+        targets.worker.set(-1.8, -4.2, 0.8);
+        targets.truck.set(6.5, -4.2, -3.2);
+        targets.ringColor = 0xff4d4f; targets.showLine = false; targets.showHalo = true; targets.showSensor = false;
+      } else if (sc === 'surcharge') {
+        // 材料堆载紧贴南侧坑边，沉降异常（R7）
+        targets.worker.set(-7.4, 0.0, 10.2);
+        targets.truck.set(6.5, -4.2, -3.2);
+        targets.ringColor = 0xff6b3d; targets.showLine = false; targets.showHalo = false; targets.showSensor = false;
+      } else if (sc === 'rain') {
+        // 暴雨工况：雨幕 + 坑底积水扩大，人员撤至地面（R8）
+        targets.worker.set(-7.4, 0.0, 10.2);
+        targets.truck.set(6.5, -4.2, -3.2);
+        targets.ringColor = 0x4dabf7; targets.showLine = false; targets.showHalo = false; targets.showSensor = true;
       } else {
         targets.worker.set(-0.2, -4.2, 1.8);
         targets.truck.set(6.5, -4.2, -3.2);
@@ -4430,6 +4642,16 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       dangerHalo.visible = targets.showHalo;
       hazardLine.visible = targets.showLine;
       sensorBeacon.visible = targets.showSensor;
+      edgeMarker.visible = sc === 'edge';
+      surchargeMarker.visible = sc === 'surcharge';
+      ppeBeacon.visible = sc === 'ppe';
+      rainSystem.visible = sc === 'rain';
+      const wet = sc === 'rain';
+      puddleWetScale = wet ? 1.42 : 1.0;
+      puddleMat.opacity = wet ? 0.82 : 0.58;
+      soilMat.roughness = wet ? 0.52 : (soilR ? 1.0 : 0.96);
+      soilMat.color.setHex(wet ? 0x8f8170 : (soilTex ? 0xffffff : 0xc7a87f));
+      concreteMat.roughness = wet ? 0.56 : 0.86;
       const sl = document.getElementById('twinScenarioLabel');
       if (sl) sl.textContent = `场景：${labels[sc] || labels.mixed}`;
       const tm = document.getElementById('twinMode');
@@ -4680,11 +4902,39 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
 
       // worker movement
       worker.position.lerp(targets.worker, Math.min(1, dt * 4));
-      worker.position.y = -4.2 + Math.sin(t * 4.4) * 0.035;
+      worker.position.y = targets.worker.y + Math.sin(t * 4.4) * 0.035;
       worker2.position.y = Math.sin(t * 3.2) * 0.02;
       if (targets.showHalo) {
         dangerHalo.scale.setScalar(1 + Math.sin(t * 6) * 0.08);
         dangerHalo.material.opacity = 0.65 + Math.sin(t * 6) * 0.25;
+      }
+      if (ppeBeacon.visible) {
+        ppeBeacon.rotation.y = t * 2.4;
+        ppeBeacon.position.y = 2.55 + Math.sin(t * 3.2) * 0.12;
+        ppeDiamond.rotation.x = t * 1.4;
+      }
+      if (edgeMarker.visible) {
+        edgeRingMat.opacity = 0.62 + Math.sin(t * 4.2) * 0.25;
+        gapPlaneMat.opacity = 0.2 + Math.sin(t * 4.2 + 0.8) * 0.1;
+        gapCone.rotation.y += dt * 1.4;
+      }
+      if (surchargeMarker.visible) {
+        const s = 1 + Math.sin(t * 3.6) * 0.035;
+        surchargeRing.scale.setScalar(s);
+        surchargeRingMat.opacity = 0.62 + Math.sin(t * 3.6) * 0.24;
+        surchargeZoneMat.opacity = 0.17 + Math.sin(t * 3.6) * 0.07;
+        surchargeArrow.position.y = 2.3 + Math.sin(t * 3.6) * 0.16;
+      }
+      if (rainSystem.visible) {
+        for (let i = 0; i < rainCount; i++) {
+          const d = rainDrops[i];
+          d.y -= d.speed * dt; d.x -= dt * 2.2;
+          if (d.y < -4.2) { d.y = 11 + Math.random() * 4; d.x = -15 + Math.random() * 30; d.z = -11 + Math.random() * 22; }
+          const o = i * 6;
+          rainPositions[o] = d.x; rainPositions[o + 1] = d.y; rainPositions[o + 2] = d.z;
+          rainPositions[o + 3] = d.x + 0.07; rainPositions[o + 4] = d.y - d.len; rainPositions[o + 5] = d.z;
+        }
+        rainGeo.attributes.position.needsUpdate = true;
       }
 
       // warning ring pulse
@@ -4722,9 +4972,9 @@ $('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
       }
       dustGeo.attributes.position.needsUpdate = true;
 
-      // puddle shimmer
+      // puddle shimmer（暴雨场景扩大积水范围）
       puddle.rotation.z = t * 0.05;
-      puddle.scale.setScalar(1 + Math.sin(t * 0.9) * 0.015);
+      puddle.scale.setScalar(puddleWetScale + Math.sin(t * 0.9) * 0.015);
 
       // 刚体物理世界：玩家胶囊推动交通锥/油桶，重力、碰撞、摩擦与翻倒
       if (physics) {
