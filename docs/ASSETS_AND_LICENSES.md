@@ -1,0 +1,49 @@
+# 三维素材来源与许可清单
+
+本项目的三维场景优先使用可商用、可再分发的 CC0 / 宽松开源许可素材，并保留原始许可与修改说明。比赛提交、代码仓库与演示页面均按本清单使用。
+
+## 1. 外部 CC0 扫描 PBR 材质（ambientCG）
+
+来源站点：https://ambientcg.com ，许可：**CC0 1.0 Universal（公共领域）**。下载 1K-JPG 素材包后，转码并压缩为 1024×1024 JPG，配套使用 Color / NormalGL / Roughness。
+
+| 用途 | ambientCG 资产 | 项目文件 | 来源链接 |
+|---|---|---|---|
+| 混凝土作业平台、砌块 | Concrete048 | `web/assets/concrete_pad_opt.jpg`、`concrete_pad_normal.jpg`、`concrete_pad_rough.jpg` | https://ambientcg.com/a/Concrete048 |
+| 施工沥青道路 | Asphalt033 | `web/assets/asphalt_opt.jpg`、`asphalt_normal.jpg`、`asphalt_rough.jpg` | https://ambientcg.com/a/Asphalt033 |
+| 碎石堆 / 坡道滚石 | Gravel043 | `web/assets/gravel_opt.jpg`、`gravel_normal.jpg`、`gravel_rough.jpg` | https://ambientcg.com/a/Gravel043 |
+| 装配式波纹钢围挡 | CorrugatedSteel007A | `web/assets/corrugated_metal_opt.jpg`、`corrugated_metal_normal.jpg`、`corrugated_metal_rough.jpg` | https://ambientcg.com/a/CorrugatedSteel007A |
+
+## 2. 外部 CC0 天空 HDRI（Poly Haven）
+
+来源站点：https://polyhaven.com ，许可：**CC0 1.0 Universal**。下载官方 tonemapped JPG 后压缩为 2048×1024 等距柱状投影 JPG，用于 PMREM 环境光照与反射。
+
+| 用途 | Poly Haven 资产 | 项目文件 | 来源链接 |
+|---|---|---|---|
+| 日间天空/日落环境 | Industrial Sunset (Pure Sky) | `web/assets/env_day_equirect.jpg` | https://polyhaven.com/a/industrial_sunset_puresky |
+| 夜间天空环境 | Qwantani Night (Pure Sky) | `web/assets/env_night_equirect.jpg` | https://polyhaven.com/a/qwantani_night_puresky |
+
+## 3. CC0 glTF 模型
+
+| 用途 | 来源 | 许可 | 项目文件 |
+|---|---|---|---|
+| 挖掘机 / 渣土车模型 | Grab3D Cozy Vehicles Kit | CC0 1.0（见 `web/assets/models/excavator-LICENSE.txt`、`dump-truck-LICENSE.txt`） | `excavator-light.glb`、`dump-truck.glb` |
+| 作业人员模型 | 3DAssets | CC0 1.0（见 `worker-LICENSE.txt`） | `worker-line.glb` |
+
+## 4. 项目自制 / AI 生成演示素材
+
+以下素材由项目内生成或程序化绘制，不作为真实现场记录，仅用于演示场景：
+
+- 土壤、喷射混凝土支护墙漫反射贴图及派生法线/粗糙度：`soil_texture_opt.jpg`、`soil_normal.jpg`、`soil_rough.jpg`、`pit_wall_texture_opt.jpg`、`wall_normal.jpg`、`wall_rough.jpg`
+- 绿色防尘网、铺路钢板贴图及派生法线/粗糙度：`dust_net_*`、`steel_plate_*`
+- 日/夜远景背景：`site_backdrop_day_opt.jpg`、`site_backdrop_night_opt.jpg`
+- 三路监控演示底图：`cam01_bg.jpg`、`cam02_bg.jpg`、`cam03_bg.jpg`
+- 程序化建模：塔吊、围挡、材料堆场、灯杆、交通锥、油桶、混凝土砌块、滚石、接触阴影、危险半径与警戒圈等
+
+## 5. 开源库
+
+| 库 | 版本 | 许可 | 用途 |
+|---|---|---|---|
+| Three.js | 0.160.0 | MIT | WebGL 渲染、PBR 材质、GLTFLoader、RoomEnvironment |
+| cannon-es | 0.20.0 | MIT | 刚体物理世界（重力、碰撞、摩擦、冲量） |
+| ECharts | 5.5.1 | Apache-2.0 | 业务图表（与三维场景独立） |
+| FastAPI / SQLite 等后端依赖 | 见 `requirements.txt` | 各依赖原始许可 | 后端服务与数据台账 |
