@@ -60,6 +60,10 @@ start.bat
 14. **安全知识图谱与系统中心**：`pitsentinel/graph.py` 用 networkx 把工程场景域、风险规则、告警事件、监测点位、派单任务连成有向图并计算度中心性和 PageRank；前端用 ECharts 力导向图展示，点击告警节点跳转告警闭环并自动筛选，点击工程域节点切换图谱范围；系统中心汇总 `/api/ready`、`/api/metrics`、最近审计日志和阈值配置版本。
 15. **告警证据回放与可追溯证据链**：`GET /api/alerts/{alert_id}/evidence` 返回结构化证据、帧快照、生命周期时间线与关联传感器时序；前端证据回放弹窗支持快照切换、10 秒时间轴回放、Canvas 检测框/回转半径示意、生命周期时间线、关联监测曲线和证据 JSON 一键复制。
 16. **阈值在线治理与设备资产心跳**：系统中心支持 9 项阈值在线编辑、校验、版本回滚（`POST /api/config/thresholds/rollback/{version_id}`），首次修改前自动保存默认基线；设备台账 `GET /api/assets` 管理 3 台摄像头、4 个监测点、8 个边缘网关共 15 台资产，`POST /api/assets/{asset_id}/heartbeat` 按 300s / 900s TTL 判定在线 / 心跳延迟 / 离线并写入审计。
+17. **PostgreSQL/PostGIS 可选镜像**：配置 `PITSENTINEL_PG_DSN` 后，告警、传感器读数、审计、配置版本、设备心跳、证据快照与评估样本自动镜像写入 PostgreSQL，告警/设备表带 `geometry(Point, 4326)` 空间列；未配置或连接异常自动降级 SQLite 主链路。`docker-compose.infra.yml` 提供 PostGIS 16 服务。
+18. **证据对象存储归档**：`POST /api/alerts/{alert_id}/evidence/archive` 将完整证据包归档为 JSON 对象，`GET /api/evidence/archives` 查询；配置 S3 兼容存储（MinIO/OSS/COS）时走 S3，未配置落本地 `data/objects/`；前端证据弹窗支持「归档证据」与「导出证据图」。
+19. **可观测性**：`/metrics` 输出 Prometheus 指标（HTTP 请求/耗时、告警、传感器采样、设备在线/延迟/离线、Agent 任务、评估样本、PostgreSQL 镜像与对象存储状态）；配置 `PITSENTINEL_OTEL_ENDPOINT` 后启用 OTLP/HTTP 追踪，`deploy/otel-collector.yaml` 提供 Collector 配置。
+20. **RBAC / OIDC 身份认证与旁路试点评估**：支持 `PITSENTINEL_RBAC_KEYS` 静态 Key、HS256 JWT、OIDC RS256（JWKS/Discovery）三种模式；`viewer / operator / safety_manager / admin` 四级角色分权，`/api/auth/context` 返回当前身份与权限，写操作强制鉴权并写入操作人；`/api/evaluation/cases` 与 `/api/evaluation/summary` 支持按现场标注样本计算混淆矩阵、精确率、召回率、F1、误报率/漏报率；完整现场旁路试点与评估报告模板见 [docs/FIELD_PILOT_AND_EVALUATION.md](docs/FIELD_PILOT_AND_EVALUATION.md)。
 
 ## 目录结构
 
@@ -70,7 +74,12 @@ start.bat
 │   ├── engine.py           # R1-R4 深基坑专用规则引擎、风险分、可解释证据
 │   ├── domains.py          # 8 个工程场景包 + 通用传感器/视频规则引擎
 │   ├── graph.py            # networkx 工程安全知识图谱（场景域→规则→告警→监测/任务）
-│   ├── store.py            # SQLite 告警台账、状态流转、传感器时序、审计、配置版本
+│   ├── auth.py             # RBAC Key / HS256 JWT / OIDC RS256 身份与权限
+│   ├── evaluation.py       # 误报漏报混淆矩阵与 Precision/Recall/F1 计算
+│   ├── object_store.py     # S3 兼容对象存储 / 本地 data/objects 证据归档
+│   ├── observability.py    # Prometheus 指标 + 可选 OTLP/HTTP 追踪
+│   ├── pg_mirror.py        # PostgreSQL/PostGIS 可选镜像
+│   ├── store.py            # SQLite 告警台账、状态流转、传感器时序、审计、配置版本、评估样本
 │   ├── schemas.py          # 帧/检测/传感器数据模型
 │   ├── calibration.py      # 四点透视标定
 │   ├── tracking.py         # 类别感知 ByteTrack（基于 trackers + supervision）
@@ -90,10 +99,13 @@ start.bat
 │   ├── index.html          # 一体化前端（由 tools/build_web.py 生成）
 │   ├── assets/             # 本地高清贴图、日/夜背景、CC0 glTF 模型及授权文件
 │   └── vendor/             # three.module.js、addons/、echarts.min.js
-├── tests/                  # 44 项自动测试（含多工程域/时序/审计/配置/鉴权与 Agent）
+├── tests/                  # 50 项自动测试（含多工程域/时序/审计/配置/鉴权与 Agent）
 ├── tools/                  # 边缘视频入口、前端重建脚本
+├── deploy/                 # PostGIS 初始化 SQL、OTel Collector 配置
+├── docs/                   # 现场旁路试点与误报漏报评估方案
+├── docker-compose.infra.yml # 可选 PostgreSQL/PostGIS + MinIO + OTel Collector
 ├── knowledge/              # 内置演示处置手册（非规范原文，可替换为正式规范/施工方案）
-├── configs/                # 相机标定示例、Agent 环境变量示例、domains/*.json 工程场景包
+├── configs/                # 相机标定示例、Agent 环境变量示例、infra.example.env、domains/*.json
 ├── models/                 # 模型下载脚本与本地 ONNX（大文件不打进 zip）
 ├── requirements.txt
 ├── start.sh / start.bat
@@ -116,6 +128,8 @@ start.bat
 | GET | `/api/state` | 最近一帧结果 + 告警 + 统计 |
 | GET | `/api/alerts` | 告警列表，可按 `?status=pending` 过滤 |
 | GET | `/api/alerts/{alert_id}/evidence` | 告警证据包：结构化证据、帧快照、生命周期时间线、关联传感器时序 |
+| POST | `/api/alerts/{alert_id}/evidence/archive` | 归档告警证据包到对象存储（S3/本地），写审计 |
+| GET | `/api/evidence/archives` | 查询证据归档列表，可按 `?alert_id=` 过滤 |
 | POST | `/api/alerts/{alert_id}/transition` | 告警流转：`confirm` / `start` / `close` |
 | GET | `/api/agent/status` | Agent 模型/工具/降级状态 |
 | POST | `/api/agent/tasks` | 创建 AgentTask（`prompt`, `mode`: plan/confirm/auto, `role`） |
@@ -133,6 +147,10 @@ start.bat
 | POST | `/api/config/thresholds/rollback/{version_id}` | 回滚到指定阈值配置版本并生成新版本/审计 |
 | GET | `/api/assets` | 设备资产台账与在线/心跳延迟/离线汇总，可按 `kind` / `domain` / `status` 过滤 |
 | POST | `/api/assets/{asset_id}/heartbeat` | 上报设备心跳并更新台账状态、写入审计 |
+| GET | `/api/auth/context` | 当前身份上下文：subject / role / permissions / 认证模式 |
+| GET | `/api/evaluation/summary` | 误报漏报评估汇总：混淆矩阵、Precision/Recall/F1/FAR/准确率、分规则结果 |
+| GET/POST | `/api/evaluation/cases` | 查询/录入现场标注评估样本（需 `evaluation.write` 权限） |
+| GET | `/metrics` | Prometheus 文本指标（HTTP、告警、资产、Agent、评估、基础设施状态） |
 | GET | `/api/graph?domain=` | 工程安全知识图谱（nodes/links/categories/summary/top_nodes） |
 | GET | `/api/ready` / `/api/metrics` | 就绪探针与运行指标 |
 | POST | `/mcp/` | FastMCP Streamable HTTP 只读工具面（7 个只读工具，无写工具） |
@@ -146,7 +164,7 @@ cd 基坑哨兵_后端
 python3 -m unittest discover -s tests -v
 ```
 
-当前 **44 项测试**覆盖规则、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包、设备资产心跳、可选 API Key 鉴权与安全响应头、就绪探针与指标；未下载本地 ONNX 模型时，边缘检测用例自动跳过 1 项（43 通过 / 1 跳过）。
+当前 **50 项测试**覆盖规则、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；未下载本地 ONNX 模型时，边缘检测用例自动跳过 1 项（49 通过 / 1 跳过）。
 
 ## 前端修改后的同步方式
 
@@ -211,6 +229,21 @@ cp configs/agent.example.env .env
 - **FastMCP（基于官方 `mcp` Python SDK）**：`/mcp/` Streamable HTTP 只读工具面，供外部 Agent/IDE 直接接入。
 
 未用 `ultralytics` 替代 YOLOX ONNX：它会引入 PyTorch 等重型依赖且模型许可证为 AGPL；当前 ONNX 推理更轻量，适合边缘端部署。
+
+## 生产化基础设施（全部可选）
+
+不配置以下任何环境变量时，程序仍以 SQLite + 本地对象目录 + 开放演示模式运行；生产环境按 `configs/infra.example.env` 启用：
+
+```bash
+cp configs/infra.example.env .env   # 填入 PITSENTINEL_PG_DSN / S3 / RBAC 或 OIDC / OTEL 配置
+docker compose -f docker-compose.infra.yml up -d   # 可选：PostGIS 16 + MinIO + OTel Collector
+```
+
+- **PostgreSQL/PostGIS 镜像**：`PITSENTINEL_PG_DSN`；表 `ps_alerts` / `ps_assets` 含 `geometry(Point,4326)`，其余日志表为 JSONB。
+- **对象存储**：`PITSENTINEL_S3_ENDPOINT`、`PITSENTINEL_S3_BUCKET`、`PITSENTINEL_S3_ACCESS_KEY`、`PITSENTINEL_S3_SECRET_KEY`；未配置时为 `data/objects/`。
+- **身份与权限**：`PITSENTINEL_RBAC_KEYS`（JSON 映射）优先，其次 `PITSENTINEL_JWT_SECRET`，再次 `PITSENTINEL_OIDC_ISSUER` + `PITSENTINEL_OIDC_AUDIENCE`；角色为 `viewer` / `operator` / `safety_manager` / `admin`，也兼容原 `PITSENTINEL_API_KEY`（视为管理员）。
+- **可观测性**：`PITSENTINEL_OTEL_ENDPOINT` 启用 OTLP/HTTP；Prometheus 直接抓取 `/metrics`。
+- **试点与评估**：`docs/FIELD_PILOT_AND_EVALUATION.md` 给出旁路部署、样本设计、标注口径、指标定义、验收阈值和报告模板。
 
 ## 当前边界
 

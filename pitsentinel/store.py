@@ -26,6 +26,7 @@ class AlertStore:
 
     def __init__(self, db_path: str | Path = "pitsentinel.db") -> None:
         self.path = str(db_path)
+        self.mirror: Any | None = None
         self._lock = threading.RLock()
         self.conn = sqlite3.connect(self.path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
@@ -105,6 +106,18 @@ class AlertStore:
                 meta TEXT NOT NULL DEFAULT '{}',
                 created_at REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS evaluation_cases (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts REAL NOT NULL,
+                actor TEXT NOT NULL DEFAULT 'api',
+                alert_id TEXT NOT NULL DEFAULT '',
+                domain TEXT NOT NULL DEFAULT 'deep_pit',
+                rule TEXT NOT NULL DEFAULT '',
+                predicted INTEGER NOT NULL DEFAULT 1,
+                ground_truth INTEGER NOT NULL DEFAULT 1,
+                category TEXT NOT NULL DEFAULT '',
+                note TEXT NOT NULL DEFAULT ''
+            );
             """
         )
         self.conn.commit()
@@ -115,6 +128,15 @@ class AlertStore:
         d["evidence"] = json.loads(d["evidence"] or "{}")
         d["status_label"] = STATUS_LABELS.get(d["status"], d["status"])
         return d
+
+    def _mirror(self, op: str, data: Any) -> None:
+        mirror = getattr(self, "mirror", None)
+        if mirror is None:
+            return
+        try:
+            mirror.record(op, data)
+        except Exception:  # noqa: BLE001
+            pass
 
     def upsert_events(
         self, camera_id: str, timestamp: float, events: list[dict[str, Any]], domain: str = "deep_pit"
@@ -163,6 +185,8 @@ class AlertStore:
                 row = self.conn.execute("SELECT * FROM alerts WHERE id=?", (aid,)).fetchone()
             results.append(self._row_to_dict(row))
         self.conn.commit()
+        for alert in results:
+            self._mirror("alert", alert)
         return results
 
     def list_alerts(self, status: str | None = None) -> list[dict[str, Any]]:
@@ -182,6 +206,7 @@ class AlertStore:
             row = self.conn.execute("SELECT status FROM alerts WHERE id=?", (alert_id,)).fetchone()
             old_status = row["status"] if row is not None else ""
             result = self._transition(alert_id, action)
+            self._mirror("alert", result)
             self.audit(actor, f"alert.{action}", "alert", alert_id,
                        {"from_status": old_status, "to_status": result.get("status")}, trace_id=trace_id)
             return result
@@ -239,6 +264,12 @@ class AlertStore:
                 rows,
             )
             self.conn.commit()
+        for row in rows:
+            self._mirror("sensor_readings", [{
+                "domain": row[0], "site_id": row[1], "camera_id": row[2], "sensor_id": row[3],
+                "kind": row[4], "value": row[5], "unit": row[6], "quality": row[7],
+                "timestamp": row[8], "payload": {},
+            }])
         return len(rows)
 
     def sensor_history(self, sensor_id: str, hours: float = 24.0, limit: int = 2000) -> list[dict[str, Any]]:
@@ -277,22 +308,29 @@ class AlertStore:
     def audit(self, actor: str, action: str, resource_type: str = "", resource_id: str = "",
               detail: Any = None, trace_id: str = "") -> int:
         detail_text = detail if isinstance(detail, str) else json.dumps(detail or {}, ensure_ascii=False, default=str)
+        now = time.time()
         with self._lock:
             cur = self.conn.execute(
                 "INSERT INTO audit_log(ts, actor, action, resource_type, resource_id, detail, trace_id) VALUES (?,?,?,?,?,?,?)",
-                (time.time(), str(actor or "system"), str(action), str(resource_type), str(resource_id), detail_text, str(trace_id or "")),
+                (now, str(actor or "system"), str(action), str(resource_type), str(resource_id), detail_text, str(trace_id or "")),
             )
             self.conn.commit()
-            return int(cur.lastrowid)
+            row_id = int(cur.lastrowid)
+        self._mirror("audit", {"ts": now, "actor": actor, "action": action, "resource_type": resource_type,
+                               "resource_id": resource_id, "detail": detail, "trace_id": trace_id})
+        return row_id
 
     def record_config_version(self, actor: str, payload: Any) -> int:
+        now = time.time()
         with self._lock:
             cur = self.conn.execute(
                 "INSERT INTO config_versions(ts, actor, payload) VALUES (?,?,?)",
-                (time.time(), str(actor or "admin"), json.dumps(payload, ensure_ascii=False, default=str)),
+                (now, str(actor or "admin"), json.dumps(payload, ensure_ascii=False, default=str)),
             )
             self.conn.commit()
-            return int(cur.lastrowid)
+            row_id = int(cur.lastrowid)
+        self._mirror("config_version", {"ts": now, "actor": actor, "payload": payload})
+        return row_id
 
     def list_config_versions(self, limit: int = 20) -> list[dict[str, Any]]:
         with self._lock:
@@ -341,7 +379,10 @@ class AlertStore:
                 (str(alert_id), str(alert_id), max(1, int(keep))),
             )
             self.conn.commit()
-            return int(cur.lastrowid)
+            row_id = int(cur.lastrowid)
+        self._mirror("evidence", {"alert_id": alert_id, "ts": ts if ts is not None else time.time(),
+                                   "kind": kind, "payload": payload})
+        return row_id
 
     def list_evidence(self, alert_id: str, limit: int = 20) -> list[dict[str, Any]]:
         with self._lock:
@@ -470,7 +511,10 @@ class AlertStore:
             else:
                 self.conn.execute("UPDATE assets SET last_heartbeat=? WHERE id=?", (now, str(asset_id)))
             self.conn.commit()
-        return self.get_asset(asset_id)  # type: ignore[return-value]
+        asset = self.get_asset(asset_id)
+        if asset:
+            self._mirror("asset", asset)
+        return asset  # type: ignore[return-value]
 
     def asset_stats(self) -> dict[str, Any]:
         items = self.list_assets()
@@ -483,6 +527,46 @@ class AlertStore:
             "offline": sum(1 for a in items if a["status"] == "offline"),
             "by_kind": by_kind,
         }
+
+    # ---------- 误报漏报评估样本 ----------
+    def add_evaluation_case(self, alert_id: str = "", domain: str = "deep_pit", rule: str = "",
+                            predicted: bool = True, ground_truth: bool = True,
+                            category: str = "", note: str = "", actor: str = "api") -> dict[str, Any]:
+        now = time.time()
+        with self._lock:
+            cur = self.conn.execute(
+                """INSERT INTO evaluation_cases(ts, actor, alert_id, domain, rule, predicted, ground_truth, category, note)
+                   VALUES (?,?,?,?,?,?,?,?,?)""",
+                (now, str(actor or "api"), str(alert_id or ""), str(domain or "deep_pit"), str(rule or ""),
+                 int(bool(predicted)), int(bool(ground_truth)), str(category or ""), str(note or "")),
+            )
+            self.conn.commit()
+            row_id = int(cur.lastrowid)
+        case = {
+            "id": row_id, "ts": now, "actor": actor, "alert_id": alert_id or "", "domain": domain or "deep_pit",
+            "rule": rule or "", "predicted": bool(predicted), "ground_truth": bool(ground_truth),
+            "category": category or "", "note": note or "",
+        }
+        self._mirror("evaluation_case", case)
+        return case
+
+    def list_evaluation_cases(self, limit: int = 200) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM evaluation_cases ORDER BY id DESC LIMIT ?",
+                (max(1, min(1000, int(limit or 200))),),
+            ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["predicted"] = bool(d.get("predicted"))
+            d["ground_truth"] = bool(d.get("ground_truth"))
+            out.append(d)
+        return out
+
+    def evaluation_summary(self) -> dict[str, Any]:
+        from .evaluation import summarize_evaluation
+        return summarize_evaluation(self.list_evaluation_cases(1000))
 
     def get_config_version(self, version_id: int) -> dict[str, Any] | None:
         with self._lock:

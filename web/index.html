@@ -590,6 +590,12 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
   .modal{padding:10px 8px}
   .ev-canvas{height:220px}
 }
+
+.infra-panel{margin-bottom:16px}
+.infra-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:10px;padding:0 14px 14px}
+.infra-grid .sys-card{box-shadow:none;background:var(--panel-2)}
+.infra-grid .sys-card .sc-value{font-size:15px;line-height:1.35;margin-top:5px}
+.infra-grid .sys-card .sc-sub{line-height:1.55}
 </style>
 <script defer src="./vendor/echarts.min.js" onload="window.dispatchEvent(new Event('echarts-ready'))"></script>
 <script type="importmap">
@@ -950,6 +956,10 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
           <div class="head-actions"><button class="btn ghost" id="systemRefreshBtn" type="button">↻ 刷新状态</button></div>
         </div>
         <div class="sys-grid" id="sysOverview"></div>
+        <div class="panel infra-panel">
+          <div class="panel-head"><h2>基础设施与治理 <span class="sub">PostgreSQL/PostGIS · 对象存储 · Prometheus / OTel · RBAC / OIDC · 误报漏报评估</span></h2><div class="panel-head-actions"><button class="btn ghost sm" id="infraRefreshBtn" type="button">↻ 刷新</button></div></div>
+          <div id="infraGrid" class="infra-grid"><div class="empty">加载中…</div></div>
+        </div>
         <div class="panel threshold-panel">
           <div class="panel-head"><h2>阈值配置 <span class="sub" id="thresholdSummary">加载中…</span></h2><div class="panel-head-actions"><button class="btn ghost sm" id="thresholdEditBtn" type="button">✎ 编辑阈值</button></div></div>
           <div class="threshold-values" id="thresholdValues"></div>
@@ -1059,7 +1069,9 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
           <div class="ev-controls">
             <button type="button" class="btn primary sm" id="evPlayBtn">▶ 播放回放</button>
             <input type="range" id="evScrub" min="0" max="100" value="0" aria-label="证据回放进度">
-            <button type="button" class="btn ghost sm" id="evCopyJson">复制证据 JSON</button>
+            <button type="button" class="btn ghost sm" id="evCopyJson">复制 JSON</button>
+            <button type="button" class="btn ghost sm" id="evArchiveBtn">归档证据</button>
+            <button type="button" class="btn ghost sm" id="evDownloadBtn">导出证据图</button>
           </div>
         </div>
         <div class="ev-stats" id="evStats"></div>
@@ -1432,7 +1444,11 @@ function resetAll(){
 const API = {
   async request(url, opts = {}){
     const r = await fetch(url, { cache: 'no-store', ...opts });
-    if(!r.ok) throw new Error('HTTP ' + r.status);
+    if(!r.ok){
+      let detail = '';
+      try { const j = await r.json(); detail = typeof j.detail === 'string' ? j.detail : ''; } catch(e){}
+      throw new Error('HTTP ' + r.status + (detail ? ' · ' + detail : ''));
+    }
     const ct = r.headers.get('content-type') || '';
     if(!ct.includes('application/json')) throw new Error('非 JSON 响应');
     return r.json();
@@ -2200,24 +2216,54 @@ const SystemUI = {
       this.load();
     } catch(e){ toast('回滚失败：' + (e.message || '请重试')); }
   },
+  renderInfra(ready, metrics, ctx, evalSummary, archives){
+    const host = $('#infraGrid'); if(!host) return;
+    const pg = ready?.checks?.postgres || metrics?.postgres || {};
+    const os = ready?.checks?.object_store || metrics?.object_store || {};
+    const authInfo = ctx || ready?.checks?.auth || {};
+    const obs = metrics?.observability || ready?.checks?.metrics || {};
+    const ev = evalSummary || metrics?.evaluation || {};
+    const em = ev.metrics || {};
+    const pct = v => (v === null || v === undefined) ? '—' : (Number(v) * 100).toFixed(1) + '%';
+    const cards = [
+      { label:'当前身份 / 权限', value: authInfo.authenticated ? `${authInfo.role || 'viewer'} · ${authInfo.subject || ''}` : `未认证 · ${authInfo.role || 'viewer'}`,
+        sub: `认证模式 ${authInfo.mode || 'open'} · 权限 ${(authInfo.permissions || []).length} 项`, cls: authInfo.authenticated ? 'ok' : 'warn' },
+      { label:'PostgreSQL / PostGIS', value: pg.configured ? (pg.connected ? '镜像已连接' : '连接异常') : '未启用 · 使用 SQLite 主库',
+        sub: pg.configured ? `已镜像 ${pg.mirrored_ops ?? 0} 次${pg.last_error ? ' · ' + pg.last_error.slice(0,48) : ''}` : '设置 PITSENTINEL_PG_DSN 后启用 PostGIS 镜像', cls: pg.configured ? (pg.connected ? 'ok' : 'bad') : 'warn' },
+      { label:'证据对象存储', value: os.backend === 's3' ? ('S3 · ' + (os.bucket || '')) : '本地对象目录',
+        sub: `${os.ok ? '可用' : '不可用'} · 已归档 ${archives?.total ?? 0} 份证据${os.error ? ' · ' + String(os.error).slice(0,36) : ''}`, cls: os.ok ? 'ok' : 'bad' },
+      { label:'可观测性', value: obs.otel?.active ? 'OTLP 追踪已启用' : 'Prometheus /metrics',
+        sub: `OTel ${obs.otel?.configured ? (obs.otel?.active ? 'active' : '未激活') : '未配置'} · Prometheus 指标可用`, cls: 'ok' },
+      { label:'误报漏报评估', value: `${ev.total ?? 0} 条标注样本`,
+        sub: `精确率 ${pct(em.precision)} · 召回率 ${pct(em.recall)} · F1 ${em.f1 ?? '—'} · 误报率 ${pct(em.false_alarm_rate)}`, cls: (ev.total || 0) > 0 ? 'ok' : 'warn' }
+    ];
+    host.innerHTML = cards.map(c => `<div class="sys-card ${c.cls}"><div class="sc-label">${esc(c.label)}</div><div class="sc-value">${esc(String(c.value))}</div><div class="sc-sub">${esc(c.sub)}</div></div>`).join('');
+  },
   async load(){
     if(!state.apiEnabled){
       const ov = $('#sysOverview');
       if(ov) ov.innerHTML = '<div class="sys-card"><div class="sc-label">当前状态</div><div class="sc-value" style="font-size:14px">静态演示模式</div><div class="sc-sub">连接 FastAPI 后端后显示健康、审计、配置与运行指标</div></div>';
       const a = $('#auditList'); if(a) a.innerHTML = '<div class="empty">静态演示模式无审计数据</div>';
       const c = $('#configVersions'); if(c) c.innerHTML = '<div class="empty">静态演示模式无配置版本</div>';
+      const ig = $('#infraGrid'); if(ig) ig.innerHTML = '<div class="empty" style="grid-column:1/-1">静态演示模式：连接 FastAPI 后端后显示 PostgreSQL/对象存储/认证/评估治理面板</div>';
       this.renderThresholds(null);
       return;
     }
     try {
-      const [readyR, metricsR, auditR, cfgR] = await Promise.allSettled([
-        API.request('/api/ready'), API.request('/api/metrics'), API.request('/api/audit?limit=20'), API.request('/api/config/thresholds')
+      const [readyR, metricsR, auditR, cfgR, ctxR, evR, archR] = await Promise.allSettled([
+        API.request('/api/ready'), API.request('/api/metrics'), API.request('/api/audit?limit=20'),
+        API.request('/api/config/thresholds'), API.request('/api/auth/context'),
+        API.request('/api/evaluation/summary'), API.request('/api/evidence/archives?limit=1')
       ]);
       const ready = readyR.status === 'fulfilled' ? readyR.value : null;
       const metrics = metricsR.status === 'fulfilled' ? metricsR.value : null;
       const audit = auditR.status === 'fulfilled' ? auditR.value : null;
       const cfg = cfgR.status === 'fulfilled' ? cfgR.value : null;
+      const ctx = ctxR.status === 'fulfilled' ? ctxR.value : null;
+      const evalSummary = evR.status === 'fulfilled' ? evR.value : null;
+      const archives = archR.status === 'fulfilled' ? archR.value : null;
       this.renderThresholds(cfg);
+      this.renderInfra(ready, metrics, ctx, evalSummary, archives);
       const ov = $('#sysOverview');
       if(ov){
         const dbOk = ready?.checks?.database?.ok; const agentOk = ready?.checks?.agent?.ok;
@@ -2565,6 +2611,8 @@ const EvidenceUI = {
     $('#evPlayBtn')?.addEventListener('click', () => this.togglePlay());
     $('#evScrub')?.addEventListener('input', e => { this.stop(); this.setProgress(Number(e.target.value) / 100); });
     $('#evCopyJson')?.addEventListener('click', () => this.copyJson());
+    $('#evArchiveBtn')?.addEventListener('click', () => this.archive());
+    $('#evDownloadBtn')?.addEventListener('click', () => this.download());
     $('#evidenceModal')?.addEventListener('click', e => { if(e.target.id === 'evidenceModal') this.close(); });
     $('#evSnapshots')?.addEventListener('click', e => {
       const b = e.target.closest('[data-ev-snap]'); if(!b) return;
@@ -2585,6 +2633,7 @@ const EvidenceUI = {
     const modal = $('#evidenceModal'); if(!modal) return;
     modal.classList.add('open'); modal.setAttribute('aria-hidden', 'false');
     $('#evTitle').textContent = '告警证据回放'; $('#evMeta').textContent = '加载证据包…';
+    const ab = $('#evArchiveBtn'); if(ab){ ab.disabled = false; ab.textContent = '归档证据'; }
     $('#evTimeline').innerHTML = '<div class="empty">加载中…</div>';
     $('#evSnapshots').innerHTML = '<div class="empty">加载中…</div>';
     $('#evStats').innerHTML = ''; $('#evJson').textContent = '{}';
@@ -2773,6 +2822,31 @@ const EvidenceUI = {
     ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(14, H - 28, W - 28, 4);
     ctx.fillStyle = '#ff922b'; ctx.fillRect(14, H - 28, (W - 28) * progress, 4);
   },
+  async archive(){
+    if(!this.alertId || !this.data) return;
+    const btn = $('#evArchiveBtn'); if(btn) btn.disabled = true;
+    try {
+      const r = await API.request('/api/alerts/' + encodeURIComponent(this.alertId) + '/evidence/archive', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({note:'前端证据回放归档'})
+      });
+      const key = r.archive?.key || '';
+      if(btn){ btn.textContent = '已归档 ✓'; }
+      toast('证据已归档：' + key);
+    } catch(e){
+      if(btn) btn.disabled = false;
+      toast('归档失败：' + (e.message || '请重试'));
+    }
+  },
+  download(){
+    const cv = $('#evCanvas'); if(!cv) return;
+    try {
+      const a = document.createElement('a');
+      a.download = `${this.alertId || 'alert'}-evidence.png`;
+      a.href = cv.toDataURL('image/png');
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('已导出当前证据帧图片');
+    } catch(e){ toast('导出证据图失败'); }
+  },
   async copyJson(){
     const text = $('#evJson')?.textContent || '{}';
     const done = () => toast('证据 JSON 已复制到剪贴板');
@@ -2825,6 +2899,7 @@ window.addEventListener('pit-view', e => {
 $('#graphRefreshBtn')?.addEventListener('click', () => GraphUI.load());
 $('#graphDomainSelect')?.addEventListener('change', e => { GraphUI.domain = e.target.value; GraphUI.load(); });
 $('#systemRefreshBtn')?.addEventListener('click', () => SystemUI.load());
+$('#infraRefreshBtn')?.addEventListener('click', () => SystemUI.load());
 </script>
 <script type="module" id="twin-module">
 (async () => {

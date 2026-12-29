@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
@@ -22,6 +22,7 @@ from pitsentinel.agent.config import AgentSettings
 from pitsentinel.agent.mcp_server import create_mcp_app
 from pitsentinel.agent.orchestrator import AgentService
 from pitsentinel.agent.store import TERMINAL_STATUSES
+from pitsentinel.auth import ROLE_PERMISSIONS, AuthManager
 from pitsentinel.domains import DomainRegistry
 from pitsentinel.engine import RiskEngine
 from pitsentinel.schemas import (
@@ -31,6 +32,9 @@ from pitsentinel.schemas import (
     RampState,
     SensorReading,
 )
+from pitsentinel.object_store import ObjectStore
+from pitsentinel.observability import Observability
+from pitsentinel.pg_mirror import PgMirror
 from pitsentinel.store import AlertStore
 
 # FastMCP 子应用：lifespan 需要交给父 FastAPI，否则 streamable HTTP 会话组未初始化。
@@ -41,10 +45,12 @@ except Exception:  # noqa: BLE001
     _mcp_app = None
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="0.8.0",
-    description="可解释规则引擎 + 多模态感知 + Agent 任务闭环 + SQLite 告警台账 + 证据回放 + 设备资产心跳 + 4D 数字孪生前端。",
+    version="0.9.0",
+    description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_mcp_app.lifespan if _mcp_app is not None else None,
 )
+obs = Observability()
+
 # Prototype/demo API: allow the published static page or local demo to call it.
 # Production deployment should replace this with an explicit origin allow-list and auth.
 CORS_ORIGINS = [o.strip() for o in os.environ.get("PITSENTINEL_CORS_ORIGINS", "*").split(",") if o.strip()] or ["*"]
@@ -61,12 +67,17 @@ async def trace_and_security_headers(request: Request, call_next):
     trace_id = request.headers.get("X-Trace-Id") or uuid.uuid4().hex
     request.state.trace_id = trace_id
     started = time.perf_counter()
-    response = await call_next(request)
+    with obs.span(f"{request.method} {request.url.path}"):
+        response = await call_next(request)
+    elapsed = time.perf_counter() - started
     response.headers["X-Trace-Id"] = trace_id
-    response.headers["X-Process-Time-Ms"] = f"{(time.perf_counter() - started) * 1000:.1f}"
+    response.headers["X-Process-Time-Ms"] = f"{elapsed * 1000:.1f}"
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
+    route = request.scope.get("route")
+    path_label = getattr(route, "path", None) or ("/unmatched" if response.status_code == 404 else request.url.path)
+    obs.observe_http(request.method, str(path_label), response.status_code, elapsed)
     return response
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -75,6 +86,10 @@ DB_PATH = os.environ.get("PITSENTINEL_DB", str(BASE_DIR / "pitsentinel.db"))
 engine = RiskEngine()
 domain_registry = DomainRegistry(deep_pit_engine=engine)
 store = AlertStore(DB_PATH)
+DATA_DIR = Path(os.environ.get("PITSENTINEL_DATA_DIR", str(BASE_DIR / "data")))
+object_store = ObjectStore()
+pg_mirror = PgMirror()
+store.mirror = pg_mirror if pg_mirror.configured else None
 LATEST: dict[str, Any] | None = None
 APP_STARTED_AT = time.time()
 DEMO_SCENARIOS = ("cross", "intrusion", "ramp", "sensor")
@@ -212,22 +227,92 @@ class AssetHeartbeatPayload(BaseModel):
     meta: dict[str, Any] | None = None
 
 
+class EvidenceArchivePayload(BaseModel):
+    note: str = ""
+
+
+class EvaluationCaseIn(BaseModel):
+    alert_id: str | None = None
+    predicted: bool = True
+    ground_truth: bool
+    category: str = ""
+    note: str = ""
+    domain: str | None = None
+    rule: str | None = None
+
+
 API_KEY = os.environ.get("PITSENTINEL_API_KEY", "").strip()
+auth = AuthManager()
+
+
+def _extract_token(x_api_key: str | None, authorization: str | None) -> str:
+    token = (x_api_key or "").strip()
+    if not token and authorization and authorization.lower().startswith("bearer "):
+        token = authorization[7:].strip()
+    return token
+
+
+def _legacy_admin_context() -> dict[str, Any]:
+    return {
+        "authenticated": True, "subject": "api-key", "role": "admin",
+        "permissions": sorted(ROLE_PERMISSIONS["admin"]), "mode": "api_key",
+    }
+
+
+def resolve_auth_context(authorization: str | None = None, x_api_key: str | None = None, enforce: bool = False) -> dict[str, Any]:
+    """统一解析身份：兼容原 PITSENTINEL_API_KEY，同时支持 RBAC Key / JWT / OIDC。"""
+    token = _extract_token(x_api_key, authorization)
+    if API_KEY:
+        if token and secrets.compare_digest(token, API_KEY):
+            return _legacy_admin_context()
+        if auth.configured and token:
+            ctx = auth.authenticate_token(token)
+            if ctx:
+                return ctx
+        if enforce:
+            raise HTTPException(status_code=401, detail="缺少或无效 API Key")
+        return auth.anonymous() if auth.configured else {
+            "authenticated": False, "subject": "anonymous", "role": "viewer",
+            "permissions": sorted(ROLE_PERMISSIONS["viewer"]), "mode": "api_key",
+        }
+    if auth.configured:
+        ctx = auth.authenticate_token(token) if token else None
+        if ctx:
+            return ctx
+        if enforce:
+            raise HTTPException(status_code=401, detail="缺少或无效身份令牌")
+        return auth.anonymous()
+    return {
+        "authenticated": True, "subject": "local-demo", "role": "admin",
+        "permissions": sorted(ROLE_PERMISSIONS["admin"]), "mode": "open",
+    }
 
 
 def require_write_auth(
     request: Request,
     x_api_key: str | None = Header(default=None),
     authorization: str | None = Header(default=None),
-) -> None:
-    """可选写入鉴权：设置 PITSENTINEL_API_KEY 后，写接口需 Bearer 或 X-API-Key；未设置则保持本地演示开放。"""
-    if not API_KEY:
-        return
-    token = (x_api_key or "").strip()
-    if not token and authorization and authorization.lower().startswith("bearer "):
-        token = authorization[7:].strip()
-    if not token or not secrets.compare_digest(token, API_KEY):
-        raise HTTPException(status_code=401, detail="缺少或无效 API Key")
+) -> dict[str, Any]:
+    """写入鉴权：开放演示模式放行；配置 API Key 或 RBAC/OIDC 后要求有效令牌与 write 权限。"""
+    ctx = resolve_auth_context(authorization, x_api_key, enforce=True)
+    if "write" not in ctx["permissions"]:
+        raise HTTPException(status_code=403, detail="当前身份没有写入权限")
+    request.state.auth_context = ctx
+    return ctx
+
+
+def require_permission(permission: str):
+    def dependency(
+        request: Request,
+        x_api_key: str | None = Header(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        ctx = resolve_auth_context(authorization, x_api_key, enforce=True)
+        if permission not in ctx["permissions"]:
+            raise HTTPException(status_code=403, detail=f"缺少权限：{permission}")
+        request.state.auth_context = ctx
+        return ctx
+    return dependency
 
 
 @app.get("/api/health")
@@ -259,7 +344,52 @@ def readiness() -> dict[str, Any]:
             "SELECT COUNT(*) AS n FROM knowledge_chunks").fetchone()["n"]
     except Exception as exc:  # noqa: BLE001
         checks["agent"] = {"ok": False, "error": type(exc).__name__}
+    try:
+        checks["object_store"] = {**object_store.status(), "ok": object_store.status().get("ok", False)}
+    except Exception as exc:  # noqa: BLE001
+        checks["object_store"] = {"ok": False, "error": type(exc).__name__}
+    pg_status = pg_mirror.status()
+    checks["postgres"] = {
+        "ok": (not pg_status["configured"]) or pg_status["connected"],
+        "configured": pg_status["configured"], "connected": pg_status["connected"],
+        "error": pg_status.get("last_error") or "",
+    }
+    if pg_status["configured"] and not pg_status["connected"]:
+        ok = False
+    checks["auth"] = {"ok": True, **auth.status()}
+    checks["metrics"] = {"ok": True, "prometheus": "/metrics", "otel": obs.otel}
     return {"status": "ok" if ok else "degraded", "service": "pitsentinel", "version": app.version, "checks": checks}
+
+
+@app.get("/api/auth/context")
+def auth_context(
+    x_api_key: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    return resolve_auth_context(authorization, x_api_key, enforce=False)
+
+
+@app.get("/metrics", include_in_schema=False)
+def prometheus_metrics() -> PlainTextResponse:
+    update_runtime_metrics()
+    return PlainTextResponse(obs.render().decode("utf-8"), media_type=obs.content_type())
+
+
+def update_runtime_metrics() -> None:
+    try:
+        stats = store.stats()
+        svc = get_agent_service()
+        obs.set_gauges(
+            alert_stats=stats,
+            sensor_samples=store.conn.execute("SELECT COUNT(*) AS n FROM sensor_readings").fetchone()["n"],
+            asset_stats=store.asset_stats(),
+            agent_metrics=svc.metrics(),
+            evaluation=store.evaluation_summary(),
+            pg_status=pg_mirror.status(),
+            object_status=object_store.status(),
+        )
+    except Exception:  # noqa: BLE001
+        pass
 
 
 @app.post("/api/frames")
@@ -361,10 +491,49 @@ def alert_evidence(alert_id: str) -> dict[str, Any]:
     }
 
 
-@app.post("/api/alerts/{alert_id}/transition")
-def transition_alert(alert_id: str, body: AlertAction, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+@app.post("/api/alerts/{alert_id}/evidence/archive")
+def archive_alert_evidence(
+    alert_id: str, request: Request, body: EvidenceArchivePayload | None = None,
+    _perm: dict[str, Any] = Depends(require_permission("evidence.archive")),
+) -> dict[str, Any]:
+    """把告警证据包归档为 JSON 对象（S3 兼容对象存储或本地 data/objects）。"""
+    alert = store.get_alert(alert_id)
+    if alert is None:
+        raise HTTPException(status_code=404, detail="告警不存在")
+    bundle = alert_evidence(alert_id)
+    now = time.time()
+    payload = {
+        "archived_at": now, "archived_by": _perm.get("subject") or "api",
+        "note": (body.note if body else "") or "", "alert_id": alert_id, "bundle": bundle,
+    }
+    data = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+    key = f"evidence/{alert_id}/{int(now * 1000)}-{uuid.uuid4().hex[:8]}.json"
     try:
-        alert = store.transition(alert_id, body.action, actor=body.actor)
+        meta = object_store.put(key, data, "application/json")
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=503, detail=f"对象存储不可用：{type(exc).__name__}")
+    store.audit(str(_perm.get("subject") or "api"), "evidence.archive", "alert", alert_id,
+                {"key": key, "size": meta.get("size"), "backend": meta.get("backend")},
+                trace_id=getattr(request.state, "trace_id", ""))
+    return {"archive": {**meta, "alert_id": alert_id, "created_at": now, "subject": _perm.get("subject") or "api"}}
+
+
+@app.get("/api/evidence/archives")
+def list_alert_evidence_archives(alert_id: str | None = None, limit: int = 50) -> dict[str, Any]:
+    prefix = f"evidence/{alert_id}/" if alert_id else "evidence/"
+    try:
+        all_items = object_store.list(prefix)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=503, detail=f"对象存储不可用：{type(exc).__name__}")
+    items = all_items[: max(1, min(200, int(limit or 50)))]
+    return {"items": items, "total": len(all_items), "backend": object_store.status().get("backend")}
+
+
+@app.post("/api/alerts/{alert_id}/transition")
+def transition_alert(alert_id: str, body: AlertAction, _perm: dict[str, Any] = Depends(require_permission("alert.transition"))) -> dict[str, Any]:
+    try:
+        actor = body.actor if _perm.get("mode") == "open" else (_perm.get("subject") or body.actor)
+        alert = store.transition(alert_id, body.action, actor=actor)
     except KeyError:
         raise HTTPException(status_code=404, detail="告警不存在")
     except ValueError as exc:
@@ -578,13 +747,14 @@ def list_assets(kind: str | None = None, domain: str | None = None, status: str 
 
 @app.post("/api/assets/{asset_id}/heartbeat")
 def heartbeat_asset(asset_id: str, request: Request, body: AssetHeartbeatPayload | None = None,
-                    _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+                    _perm: dict[str, Any] = Depends(require_permission("asset.heartbeat"))) -> dict[str, Any]:
     ensure_assets_seeded()
     try:
         asset = store.heartbeat(asset_id, meta=body.meta if body else None)
     except KeyError:
         raise HTTPException(status_code=404, detail="设备资产不存在")
-    actor = (body.actor if body else "edge") or "edge"
+    fallback_actor = (body.actor if body else "edge") or "edge"
+    actor = fallback_actor if _perm.get("mode") == "open" else (_perm.get("subject") or fallback_actor)
     store.audit(actor, "asset.heartbeat", "asset", asset_id,
                 {"kind": asset.get("kind"), "domain": asset.get("domain"), "status": asset.get("status")},
                 trace_id=getattr(request.state, "trace_id", ""))
@@ -600,7 +770,7 @@ def list_audit(limit: int = 100) -> dict[str, Any]:
 def service_metrics() -> dict[str, Any]:
     stats = store.stats()
     svc = get_agent_service()
-    return {
+    payload = {
         "service": "pitsentinel", "version": app.version,
         "uptime_s": round(time.time() - APP_STARTED_AT, 1),
         "alerts": stats,
@@ -609,8 +779,54 @@ def service_metrics() -> dict[str, Any]:
         "audit_records": store.conn.execute("SELECT COUNT(*) AS n FROM audit_log").fetchone()["n"],
         "domains": len(domain_registry.packs),
         "assets": store.asset_stats(),
+        "evaluation": store.evaluation_summary(),
+        "postgres": pg_mirror.status(),
+        "object_store": object_store.status(),
+        "auth": auth.status(),
+        "observability": {"prometheus": "/metrics", "otel": obs.otel},
         "agent": svc.metrics(),
     }
+    obs.set_gauges(
+        alert_stats=stats,
+        sensor_samples=payload["sensor_samples"],
+        asset_stats=payload["assets"],
+        agent_metrics=payload["agent"],
+        evaluation=payload["evaluation"],
+        pg_status=payload["postgres"],
+        object_status=payload["object_store"],
+    )
+    return payload
+
+
+@app.get("/api/evaluation/summary")
+def evaluation_summary() -> dict[str, Any]:
+    return store.evaluation_summary()
+
+
+@app.get("/api/evaluation/cases")
+def evaluation_cases(limit: int = 200) -> dict[str, Any]:
+    return {"items": store.list_evaluation_cases(limit), "summary": store.evaluation_summary()}
+
+
+@app.post("/api/evaluation/cases")
+def add_evaluation_case(
+    body: EvaluationCaseIn, request: Request,
+    _perm: dict[str, Any] = Depends(require_permission("evaluation.write")),
+) -> dict[str, Any]:
+    alert = store.get_alert(body.alert_id) if body.alert_id else None
+    if body.alert_id and alert is None:
+        raise HTTPException(status_code=404, detail="告警不存在")
+    domain = body.domain or (alert or {}).get("domain") or "deep_pit"
+    rule = body.rule or (alert or {}).get("rule") or ""
+    case = store.add_evaluation_case(
+        alert_id=body.alert_id or "", domain=domain, rule=rule,
+        predicted=body.predicted, ground_truth=body.ground_truth,
+        category=body.category, note=body.note, actor=str(_perm.get("subject") or "api"),
+    )
+    store.audit(str(_perm.get("subject") or "api"), "evaluation.case.add", "evaluation", str(case["id"]),
+                {"alert_id": case["alert_id"], "rule": rule, "predicted": body.predicted, "ground_truth": body.ground_truth},
+                trace_id=getattr(request.state, "trace_id", ""))
+    return {"case": case, "summary": store.evaluation_summary()}
 
 
 @app.get("/api/config/thresholds")
@@ -619,7 +835,7 @@ def get_thresholds() -> dict[str, Any]:
 
 
 @app.put("/api/config/thresholds")
-def put_thresholds(body: ThresholdConfigPayload, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+def put_thresholds(body: ThresholdConfigPayload, request: Request, _perm: dict[str, Any] = Depends(require_permission("config.edit"))) -> dict[str, Any]:
     for key, value in body.model_dump().items():
         if value <= 0:
             raise HTTPException(status_code=400, detail=f"{key} 必须大于 0")
@@ -627,15 +843,16 @@ def put_thresholds(body: ThresholdConfigPayload, request: Request, _auth: None =
     for key, value in body.model_dump().items():
         setattr(engine.config, key, float(value))
     payload = asdict(engine.config)
-    store.record_config_version("api", payload)
-    store.audit("api", "config.thresholds.update", "config", "engine", payload,
+    actor = "api" if _perm.get("mode") == "open" else (_perm.get("subject") or "api")
+    store.record_config_version(actor, payload)
+    store.audit(actor, "config.thresholds.update", "config", "engine", payload,
                 trace_id=getattr(request.state, "trace_id", ""))
     return {"config": payload, "versions": store.list_config_versions(10)}
 
 
 @app.post("/api/config/thresholds/rollback/{version_id}")
 def rollback_thresholds(version_id: int, request: Request, body: ConfigRollbackPayload | None = None,
-                        _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+                        _perm: dict[str, Any] = Depends(require_permission("config.rollback"))) -> dict[str, Any]:
     version = store.get_config_version(version_id)
     if version is None:
         raise HTTPException(status_code=404, detail="配置版本不存在")
@@ -649,7 +866,8 @@ def rollback_thresholds(version_id: int, request: Request, body: ConfigRollbackP
         raise HTTPException(status_code=400, detail="历史配置版本包含非正数阈值，拒绝回滚")
     for key, value in values.items():
         setattr(engine.config, key, float(value))
-    actor = (body.actor if body else "api") or "api"
+    fallback_actor = (body.actor if body else "api") or "api"
+    actor = fallback_actor if _perm.get("mode") == "open" else (_perm.get("subject") or fallback_actor)
     payload = asdict(engine.config)
     store.record_config_version(f"rollback:v{version_id} ({actor})", payload)
     store.audit(actor, "config.thresholds.rollback", "config", "engine",
@@ -672,7 +890,7 @@ def agent_status() -> dict[str, Any]:
 
 
 @app.post("/api/agent/tasks")
-def create_agent_task(body: AgentTaskCreate, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+def create_agent_task(body: AgentTaskCreate, request: Request, _perm: dict[str, Any] = Depends(require_permission("agent.task"))) -> dict[str, Any]:
     service = get_agent_service()
     try:
         task = service.create_task(
