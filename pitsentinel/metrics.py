@@ -73,6 +73,7 @@ def evaluate_detection_batch(
         map50 = float(res.map50)
         map75 = float(res.map75)
         map50_95 = float(res.map50_95)
+        per_class: dict[str, dict[str, float | None]] = {}
         try:
             precision = Precision().update(pred_dets, target_dets).compute()
             recall = Recall().update(pred_dets, target_dets).compute()
@@ -85,11 +86,37 @@ def evaluate_detection_batch(
                 "f1_50": round(float(f1.f1_50), 4),
                 "f1_75": round(float(f1.f1_75), 4),
             }
+            # 逐类别指标（仅列出批次中真实出现的类）
+            def _name(cid: int) -> str:
+                return class_names[int(cid)] if 0 <= int(cid) < len(class_names) else str(int(cid))
+            for row_i, cid in enumerate(getattr(res, "matched_classes", [])):
+                name = _name(cid)
+                per_class.setdefault(name, {})
+                ap_row = np.asarray(res.ap_per_class[row_i], dtype=float)
+                per_class[name]["ap50"] = round(float(ap_row[0]), 4) if len(ap_row) else None
+                per_class[name]["map50_95"] = round(float(ap_row.mean()), 4) if len(ap_row) else None
+            for row_i, cid in enumerate(getattr(precision, "matched_classes", [])):
+                name = _name(cid)
+                per_class.setdefault(name, {})
+                per_class[name]["precision_50"] = round(float(precision.precision_per_class[row_i][0]), 4)
+                per_class[name]["precision_75"] = round(float(precision.precision_per_class[row_i][5]), 4)
+            for row_i, cid in enumerate(getattr(recall, "matched_classes", [])):
+                name = _name(cid)
+                per_class.setdefault(name, {})
+                per_class[name]["recall_50"] = round(float(recall.recall_per_class[row_i][0]), 4)
+                per_class[name]["recall_75"] = round(float(recall.recall_per_class[row_i][5]), 4)
+            for row_i, cid in enumerate(getattr(f1, "matched_classes", [])):
+                name = _name(cid)
+                per_class.setdefault(name, {})
+                per_class[name]["f1_50"] = round(float(f1.f1_per_class[row_i][0]), 4)
+                per_class[name]["f1_75"] = round(float(f1.f1_per_class[row_i][5]), 4)
         except Exception:  # noqa: BLE001 - 某些边界批次（全空目标）指标库会自处理，失败时留空
             prf = {}
+            per_class = {}
     else:
         map50 = map75 = map50_95 = -1.0
         prf = {}
+        per_class = {}
     cm = ConfusionMatrix.from_detections(
         pred_dets, target_dets, classes=class_names,
         conf_threshold=max(0.0, min(1.0, float(conf_threshold))),
@@ -108,5 +135,6 @@ def evaluate_detection_batch(
             "labels": class_names + ["background"],
             "matrix": np.asarray(cm.matrix, dtype=int).tolist(),
         },
+        "per_class": per_class,
         "thresholds": {"conf": float(conf_threshold), "iou": float(iou_threshold)},
     }

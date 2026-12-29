@@ -671,6 +671,8 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
 .live-cam-meta{font-size:11px;color:var(--muted,#8aa0b4);margin-top:5px;line-height:1.55;word-break:break-all}
 .live-cam-kv{display:flex;flex-wrap:wrap;gap:8px}
 .live-cam-kv span{font-size:11px;padding:5px 9px;border-radius:8px;background:var(--panel-2,#0f1a22);border:1px solid var(--line,#243544)}
+.live-cam-clips a{color:var(--blue,#3b82f6);text-decoration:none;margin-right:10px}
+.live-cam-clips a:hover{text-decoration:underline}
 @media(max-width:760px){.live-cam-grid{grid-template-columns:1fr}.live-cam-preview{min-height:190px}#liveCamUri{min-width:160px}}
 </style>
 <script defer src="https://fastly.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" onload="window.dispatchEvent(new Event('echarts-ready'))"></script>
@@ -1042,6 +1044,7 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
             <div>
               <div class="live-cam-list" id="liveCamList"><div class="live-cam-empty">暂无已登记摄像头</div></div>
               <div class="live-cam-kv" id="liveCamCounters" style="margin-top:10px"></div>
+              <div class="live-cam-meta" id="liveCamClips" style="margin-top:8px"></div>
             </div>
           </div>
           <div class="note-box" style="margin-top:12px"><b>真实接入说明：</b>完整程序模式下可直接管理 RTSP / 视频文件 / 本地摄像头：后端异步推理、标注框与计数 HUD、JPEG 快照与 MJPEG 实时流，并把检测结果写入告警/证据/传感器台账；区域电子围栏通过 <code>PITSENTINEL_ZONES_FILE</code> 配置，多类 PPE 模型通过 <code>PITSENTINEL_PPE_MODEL</code> 加载。</div>
@@ -1832,6 +1835,7 @@ const LiveCamerasUI = {
           : (interactive ? '选择右侧运行中的摄像头查看实时画面，或先启动一路摄像头。' : '静态演示模式需启动完整程序后端并下载 ONNX 模型。');
       }
     }
+    this.loadClips(cur ? cur.camera_id : '');
     const counters = $('#liveCamCounters');
     if(counters){
       const counts = cur && cur.latest_counts ? cur.latest_counts : null;
@@ -1842,6 +1846,20 @@ const LiveCamerasUI = {
         ['事件', counts.events || 0], ['风险分', counts.risk_score || 0],
       ].map(([k, v]) => `<span>${k} <b>${esc(String(v))}</b></span>`).join('') : '';
     }
+  },
+  async loadClips(cameraId){
+    const box = $('#liveCamClips');
+    if(!box) return;
+    if(!state.apiEnabled || !cameraId){ box.innerHTML = ''; return; }
+    try {
+      const d = await API.request('/api/cameras/' + encodeURIComponent(cameraId) + '/clips');
+      const items = Array.isArray(d.items) ? d.items : [];
+      if(this.selected !== cameraId) return;
+      box.innerHTML = items.length ? ('最近证据片段：' + items.slice(0, 5).map(it => {
+        const url = '/api/cameras/' + encodeURIComponent(cameraId) + '/clips/' + encodeURIComponent(it.clip);
+        return `<a href="${url}" target="_blank" rel="noopener">${esc(String(it.event_key || '片段')).slice(0,16)} · ${it.frames || 0}帧</a>`;
+      }).join('')) : '';
+    } catch(e){ box.innerHTML = ''; }
   },
   async start(){
     if(!state.apiEnabled){ toast('静态演示模式无法启动摄像头，请运行完整程序后端'); return; }

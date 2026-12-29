@@ -10,10 +10,13 @@ import asyncio
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 import cv2
 import numpy as np
+
+from .clips import ClipRecorder
 
 
 class CameraSource(ABC):
@@ -114,6 +117,10 @@ class CameraManager:
         result_handler: Callable[[str, dict[str, Any], np.ndarray], Any] | None = None,
         jpeg_quality: int = 72,
         on_stopped: Callable[[str, str], Any] | None = None,
+        clip_dir: str | Path | None = None,
+        clip_fps: float = 10.0,
+        clip_pre_seconds: float = 3.0,
+        clip_post_seconds: float = 5.0,
     ) -> None:
         self._entries: dict[str, CameraEntry] = {}
         self._pipeline_factory = pipeline_factory or self._default_pipeline_factory
@@ -121,6 +128,11 @@ class CameraManager:
         self._result_handler = result_handler
         self._on_stopped = on_stopped
         self.jpeg_quality = max(10, min(95, int(jpeg_quality)))
+        self.clip_dir = Path(clip_dir) if clip_dir else None
+        self.clip_fps = clip_fps
+        self.clip_pre_seconds = clip_pre_seconds
+        self.clip_post_seconds = clip_post_seconds
+        self._clip_recorders: dict[str, ClipRecorder] = {}
         self._subscribers: dict[str, set[asyncio.Queue[dict[str, Any]]]] = {}
 
     @staticmethod
@@ -215,6 +227,11 @@ class CameraManager:
             source=source, pipeline=pipeline,
         )
         self._entries[camera_id] = entry
+        if self.clip_dir is not None:
+            self._clip_recorders[camera_id] = ClipRecorder(
+                camera_id, self.clip_dir, fps=self.clip_fps,
+                pre_seconds=self.clip_pre_seconds, post_seconds=self.clip_post_seconds,
+            )
         entry.task = asyncio.create_task(
             self._process_loop(
                 entry, environment or {}, sensors or [], max(1, int(sample_every)), max_frames
@@ -235,6 +252,12 @@ class CameraManager:
             except asyncio.CancelledError:
                 pass
         await entry.source.release()
+        recorder = self._clip_recorders.get(str(camera_id))
+        if recorder is not None:
+            try:
+                recorder.flush()
+            except Exception:  # noqa: BLE001
+                pass
         self._entries.pop(str(camera_id), None)
         return True
 
@@ -321,6 +344,17 @@ class CameraManager:
                     "events": len(events),
                     "risk_score": int(result.get("risk_score") or 0),
                 }
+                recorder = self._clip_recorders.get(entry.camera_id)
+                if recorder is not None:
+                    frame_ts = float(result.get("timestamp") or time.time())
+                    recorder.add_frame(frame, frame_ts)
+                    seen_keys: set[str] = set()
+                    for ev in events:
+                        key = str(ev.get("dedupe_key") or ev.get("rule") or "event")
+                        if key in seen_keys:
+                            continue
+                        seen_keys.add(key)
+                        recorder.trigger(key, frame_ts, frame=frame, events=[ev])
                 annotated = self._annotate(frame, detections, len(events), counts=entry.latest_counts)
                 ok, jpeg = cv2.imencode(".jpg", annotated, [int(cv2.IMWRITE_JPEG_QUALITY), self.jpeg_quality])
                 if ok:
@@ -342,6 +376,14 @@ class CameraManager:
                     self._on_stopped(entry.camera_id, entry.last_error or "stopped")
                 except Exception:  # noqa: BLE001
                     pass
+
+    def list_clips(self, camera_id: str) -> list[dict[str, Any]]:
+        recorder = self._clip_recorders.get(str(camera_id))
+        return recorder.list_clips() if recorder is not None else []
+
+    def resolve_clip(self, camera_id: str, name: str) -> Path | None:
+        recorder = self._clip_recorders.get(str(camera_id))
+        return recorder.resolve_clip(name) if recorder is not None else None
 
     def get_latest_frame(self, camera_id: str) -> bytes | None:
         entry = self._entries.get(str(camera_id))

@@ -54,7 +54,7 @@ except Exception:  # noqa: BLE001
 
 async def _startup_tasks() -> None:
     """启动钩子：PITSENTINEL_RESTORE_CAMERAS=1 时按台账恢复上次运行的摄像头任务。"""
-    if os.environ.get("PITSENTINEL_RESTORE_CAMERAS", "0") not in {"1", "true", "True"}:
+    if os.environ.get("PITSENTINEL_RESTORE_CAMERAS", "1") not in {"1", "true", "True"}:
         return
     for cfg in store.list_camera_configs():
         if not cfg.get("is_active"):
@@ -99,7 +99,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.12.0",
+    version="1.13.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -219,7 +219,7 @@ def _default_assets() -> list[dict[str, Any]]:
             "id": f"GW-{pid}", "name": f"{pack.name} · 边缘网关", "kind": "gateway", "domain": pid,
             "location": "现场边缘机房" if pid != "tunnel" else "隧道口弱电箱",
             "last_heartbeat": now - gateway_offsets.get(pid, 120),
-            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.12.0", "domains": pack.name},
+            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.13.0", "domains": pack.name},
         })
     return assets
 
@@ -614,6 +614,10 @@ camera_manager = CameraManager(
     pipeline_factory=_build_camera_pipeline, result_handler=_persist_camera_result,
     jpeg_quality=CORE_SETTINGS.camera_jpeg_quality,
     on_stopped=lambda camera_id, _reason: store.set_camera_active(camera_id, False),
+    clip_dir=DATA_DIR / "clips",
+    clip_fps=CORE_SETTINGS.clip_fps,
+    clip_pre_seconds=CORE_SETTINGS.clip_pre_seconds,
+    clip_post_seconds=CORE_SETTINGS.clip_post_seconds,
 )
 
 
@@ -841,6 +845,21 @@ async def camera_counts_ws(websocket: WebSocket, camera_id: str) -> None:
         pass
     finally:
         camera_manager.unsubscribe(camera_id, queue)
+
+
+@app.get("/api/cameras/{camera_id}/clips")
+def camera_clips(camera_id: str) -> dict[str, Any]:
+    items = camera_manager.list_clips(camera_id)
+    return {"camera_id": camera_id, "items": items, "count": len(items)}
+
+
+@app.get("/api/cameras/{camera_id}/clips/{name}")
+def camera_clip_file(camera_id: str, name: str) -> FileResponse:
+    path = camera_manager.resolve_clip(camera_id, name)
+    if path is None:
+        raise HTTPException(status_code=404, detail="证据片段不存在")
+    media = "video/mp4" if path.suffix.lower() == ".mp4" else "image/jpeg"
+    return FileResponse(path, media_type=media, filename=path.name)
 
 
 @app.get("/api/cameras/{camera_id}/snapshot")

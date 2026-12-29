@@ -14,6 +14,10 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(res["metrics"]["precision_50"], 1.0)
         self.assertEqual(res["metrics"]["recall_50"], 1.0)
         self.assertEqual(res["metrics"]["f1_50"], 1.0)
+        self.assertEqual(res["per_class"]["person"]["ap50"], 1.0)
+        self.assertEqual(res["per_class"]["person"]["precision_50"], 1.0)
+        self.assertEqual(res["per_class"]["person"]["recall_50"], 1.0)
+        self.assertEqual(res["per_class"]["person"]["f1_50"], 1.0)
         m = res["confusion_matrix"]["matrix"]
         self.assertEqual(m[0][0], 1)  # TP
         self.assertEqual(res["confusion_matrix"]["labels"], ["person", "background"])

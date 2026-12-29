@@ -17,6 +17,9 @@ class CoreSettings(BaseSettings):
     production: bool = False
     allow_open_auth: bool = True
     camera_jpeg_quality: int = Field(default=72, ge=10, le=95)
+    clip_fps: float = Field(default=10.0, gt=0.0, le=60.0)
+    clip_pre_seconds: float = Field(default=3.0, ge=0.0, le=60.0)
+    clip_post_seconds: float = Field(default=5.0, ge=0.0, le=120.0)
 
     @field_validator("cors_origins")
     @classmethod
