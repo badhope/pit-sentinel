@@ -235,6 +235,6 @@
 | R-18 | BIM 构件映射台账 | `[x]` | `configs/bim_components.json` + `pitsentinel/bim.py` + `/api/bim/components` + 三维现场台账面板；构件—监测点—摄像头—告警实时拼接 |
 | R-13 | 边界台账 | `[x]` | 新增 `docs/REAL_ENGINEERING_V1.23.md`，记录本轮能力与边界（BIM JSON 映射非 IFC 解析、预测非训练模型、报告非签字报告） |
 
-完成记录：v1.23.0 新增 5 项自动测试，全量 163 项（默认 162 passed / 1 skipped）；真实后端 Playwright 截图桌面/移动端见 `docs/screenshots/v123-*.png`；`prototype/index.html` 与 `web/index.html`、主原型同步。
+完成记录（v1.23.0，commit `bc77914`）：新增 5 项自动测试，全量 163 项（默认 162 passed / 1 skipped）；真实后端 Playwright 截图桌面/移动端见 `docs/screenshots/v123-*.png`；`prototype/index.html` 与 `web/index.html`、主原型同步。
 
 > **收口状态（v1.23.0）**：R-15~R-18 与既有可执行项全部完成；R-01（合规姿态权重许可）、R-10（GPU 训练环境）仍为 `[!]` 阻塞；真实 IFC 解析、GB/T 28181、多项目隔离列为后续候选，不伪造实现。
