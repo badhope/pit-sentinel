@@ -5,6 +5,7 @@
 不是只有一个 HTML：前端页面由后端同源托管，页面里的场景触发、风险分、告警列表、告警流转和重置都会走后端 API 并写入 SQLite；3D 数字孪生、视频巡检、总览、告警闭环和监测数据在同一程序里联动。
 
 > 开源参考能力覆盖与验收矩阵见 [`docs/CAPABILITY_MATRIX.md`](docs/CAPABILITY_MATRIX.md)（对照 Construction-PPE-Detection / supervision / rf-detr / full-stack-fastapi-template / frigate 的逐项能力与验收清单）。
+> 后续完善计划书见 [`docs/ROADMAP.md`](docs/ROADMAP.md)（把剩余缺口、已有能力优化项、优先级、验收标准全部固化成可执行清单，后续按计划推进）。
 
 ## 界面预览
 

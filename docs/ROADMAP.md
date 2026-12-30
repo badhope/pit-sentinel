@@ -1,0 +1,178 @@
+# 基坑哨兵 · 后续完善计划书
+
+> 基线版本：**v1.17.0**（commit `36fcc96`，136 项测试通过）
+> 编制目的：把参考项目吸收后的剩余缺口、已有能力优化项和工程化补强统一列成可执行清单。后续按本计划书逐项推进，不需要再反复确认“还要加什么”。
+> 配套文档：开源参考能力覆盖矩阵见仓库 `docs/CAPABILITY_MATRIX.md`；本文件同步保存在仓库 `docs/ROADMAP.md`。
+
+---
+
+## 一、当前结论：学完没有？
+
+**开源参考项目的核心可运行能力已经学完并落地**：
+
+- Construction-PPE-Detection：PPE 检测/归属/平滑、姿态关键点区域、骨架与人员违章标注、EventGate 时序门控、多摄像头/台账/恢复/WS/HUD、证据片段、Webhook + SMTP 告警；
+- supervision：DetectionsSmoother、PolygonZone、LineZone、mAP/mAR/P/R/F1/逐类别指标/混淆矩阵；
+- rf-detr：RF-DETR 通用 ONNX 检测器、PPE/姿态 ONNX 接入路径、训练/导出脚本；
+- full-stack-fastapi-template：BaseSettings、Alembic 迁移、CI、健康/安全告警、应用生命周期；
+- frigate：区域 inertia/loitering/min_confidence、静止目标过滤与复核分级、字段级 diff、SQLite WAL/索引、证据节流、证据片段录制。
+
+**真正还没做完的不是“把参考代码抄完”，而是真实数据、真实设备、真实运行环境的验收与少量产品化补强。** 全部列在下文，按优先级编排。
+
+---
+
+## 二、执行约束（所有条目共同遵守）
+
+1. 不引入 AGPL/GPL 运行时依赖；优先 MIT/Apache-2.0/CC-BY 等可商用许可，外部权重不提交公开仓。
+2. 不把 ONNX 权重、测试数据库、临时视频、密钥、Token、`.env`、参考仓库提交到公开仓或压缩包。
+3. 每个版本独立提交，语义化版本 `vMAJOR.MINOR.PATCH`；GitHub / Gitee / GitCode 三端同步；更新完整 zip 与记忆卡。
+4. 每个条目必须有**代码/配置/文档 + 自动测试 + 真实入口验收**；只改 UI 的条目必须启动真实后端并用 Playwright 截图检查（桌面 + 移动端）后再交付。
+5. 不为了“比参考多”强行引入不匹配的重型依赖；Frigate 整站 NVR/FFmpeg/PTZ/GenAI 属明确不吸收范围。
+6. 状态标记：`[ ] 待做` / `[~] 进行中` / `[x] 已完成` / `[!] 受环境阻塞`。
+
+---
+
+## 三、待办总清单
+
+### P0 · 真实效果与赛题验收（优先做）
+
+#### [ ] R-01 真实 YOLO-pose 姿态权重接入与实测
+- 现状：`pitsentinel/pose.py` 解码器、`match_poses`、关键点 `head_region/torso_region`、骨架绘制已完成并用合成输出测试；无真实姿态 ONNX 权重。
+- 要做：
+  - 寻找/导出可商用许可（Apache/BSD/CC-BY 或自训练）的 YOLOv8-pose ONNX 权重，放 `models/`（gitignore，不提交）；
+  - 增加 `models/download_pose_model.sh`（写明来源与许可）和 `models/README.md` 说明；
+  - 用真实人员图片/视频跑 `EdgePipeline(pose_estimator=...)`，确认姿态骨架、关键点头部/躯干区域与 PPE 归属生效；
+  - 补真实模型加载测试（无权重自动 skip）与一次真实截图 `docs/screenshots/live-pose-demo.png`。
+- 验收：测试全过；截图可见骨架连线；真实视频日志输出 pose 数量 > 0；`/api/cameras/{id}/result` 含 `poses`；`NOTICE`/models README 许可说明齐全。
+- 阻塞条件：暂无可直接下载的合规姿态权重 → 允许先用自训练/公开 Apache 权重；找不到则在文档中明确标记 `[!]`，不伪造结果。
+
+#### [ ] R-02 真实 PPE 视频精度评估与阈值标定报告
+- 现状：已用 CC-BY-4.0 PPE 模型在 3 张/1 段人员素材上实测安全帽/反光衣，但还没有完整数据集精度报告与阈值标定。
+- 要做：
+  - 准备 30–100 张本地测试图/短视频（工地人员、安全帽、反光衣、未穿戴场景；注意许可，测试集放 `测试记录_临时/` 不入库）；
+  - 用 `POST /api/evaluation/detections` 跑 mAP@50/75/50-95、mAR@100、P/R/F1、逐类别指标与混淆矩阵；
+  - 对比 `PITSENTINEL_DET_CONF` 0.35 / 0.45 / 0.5 等阈值下的误报/漏报，给出默认推荐值；
+  - 产出 `docs/PPE_EVALUATION_REPORT.md`（数据来源、许可、样本量、指标、阈值结论、误报案例）。
+- 验收：报告落盘并在 README 链接；评测接口返回的 JSON 与报告数字一致；确认 R6 告警在真实素材上误报可控。
+
+#### [ ] R-03 RTSP / 真实摄像头长时运行与重连验收
+- 现状：`OpenCVCameraSource` 支持 RTSP，断流重连已实现并模拟测试；文件视频 + 真实 ONNX + MJPEG 已跑通；没有真实 RTSP 长时间挂机数据。
+- 要做：
+  - 用本地 RTSP 模拟源（如 mediamtx + ffmpeg 推流，如环境可装）或可用测试 RTSP 地址，连续运行 ≥ 30 分钟；
+  - 记录内存/线程/帧率/重连次数，模拟断流 2 次观察自动恢复；
+  - 验证 `/api/cameras/{id}/snapshot`、`/stream`、`/clips`、WS 计数在长时运行下不泄漏、不阻塞；
+  - 产出 `docs/RTSP_SOAK_REPORT.md`（时长、指标、异常、结论）。
+- 验收：断流后自动重连成功至少 2 次；30 分钟进程无崩溃/明显内存增长；记录报告；若环境无法搭建 RTSP，则用 RTSP 不可达 + 重连单测 + 文件长跑替代，并在报告明确标注环境限制。
+
+#### [ ] R-04 赛题演示闭环脚本与一键验收
+- 现状：demo 场景、真实摄像头、证据片段、告警闭环分散在多个接口/页面。
+- 要做：
+  - `tools/demo_acceptance.py`：一键启动临时库 → 灌入 8 个场景演示 → 真实摄像头（可选）→ 导出 dashboard/告警/证据/片段摘要 JSON + 截图；
+  - 生成 `docs/ACCEPTANCE_REPORT.md`（版本、测试数、场景清单、接口证据、截图列表、已知边界）；
+  - README 增加“一键验收”命令。
+- 验收：一条命令复现验收结果；报告由脚本真实生成，不手写伪造。
+
+### P1 · 产品体验与工程化
+
+#### [ ] R-05 告警详情页展示证据片段与快照
+- 现状：`/api/alerts/{id}/clips`、`/api/alerts/{id}/evidence` 已提供片段元数据与 URL；前端告警页面尚未展示片段/快照链接（仅摄像头面板显示最近片段）。
+- 要做：
+  - 告警详情面板增加“证据片段/触发帧快照”区域，调用 `/api/alerts/{id}/clips`；
+  - 无片段时显示“暂无片段”；支持点击下载 MP4/JPEG；
+  - 静态演示模式隐藏或显示说明；移动端适配；
+  - Playwright 截图验收（桌面 + 移动端）并更新 README 截图。
+- 验收：真实后端 + 测试片段可点击下载；前端静态检查 0 错；截图入库。
+
+#### [ ] R-06 Playwright 自动化 E2E 纳入测试/CI
+- 现状：已用 Playwright 手工验收截图；测试套件是 Python unittest，CI 未跑浏览器。
+- 要做：
+  - 新增 `tests/test_e2e_playwright.py`（可用环境变量 `PITSENTINEL_E2E=1` 启用，CI 单独 job 安装 chromium）；
+  - 覆盖：加载首页 → 切视频巡检 → 填表启动临时文件摄像头 → 截图 → 停止；
+  - 清理临时数据库/视频/数据目录。
+- 验收：本地开启 E2E 通过；默认测试不依赖浏览器仍全绿；CI 配置可选 E2E job。
+
+#### [ ] R-07 传感器协议接入：MQTT
+- 现状：传感器读数通过 `/api/frames` 和 `record_sensor_readings` 写入；参考项目没有 MQTT，但现场监测常用。
+- 要做：
+  - 新增可选模块 `pitsentinel/mqtt_ingest.py`（依赖 `paho-mqtt` 放可选 requirements 或延迟导入）；
+  - 配置 `PITSENTINEL_MQTT_URL/TOPIC`，消息 JSON 校验为 `SensorReading` 后写库并生成规则评估/告警；
+  - 单测用 fake client/消息注入，不依赖真实 broker；文档写清启用方式。
+- 验收：假消息写入传感器时序与规则触发测试通过；未安装 paho-mqtt 时服务正常启动。
+
+#### [ ] R-08 性能基准与并发压测报告
+- 现状：单帧同步规则引擎 + 摄像头异步线程池，未做并发/吞吐基准。
+- 要做：
+  - `tools/benchmark.py`：规则引擎 QPS、`/api/frames` 50 并发、Dashboard/WS 响应、摄像头单路推理帧率；
+  - 产出 `docs/BENCHMARK_REPORT.md`；发现瓶颈后优化（如索引、批处理、缓存）。
+- 验收：给出可复现数字与配置；无明显锁竞争/内存增长；优化项有前后对比。
+
+#### [ ] R-09 生产安全加固收口
+- 现状：`CoreSettings.security_warnings` 对生产模式匿名管理员/CORS `*` 给告警；默认演示模式保持匿名便于评审。
+- 要做：
+  - 增加 `PITSENTINEL_PRODUCTION=1` 时禁止默认密钥/空 API Key 的启动检查（可选严格模式）；
+  - `.env.example` 完善生产配置说明；
+  - README 生产部署安全章节。
+- 验收：严格模式配置缺失时启动报错清晰；演示默认不受影响；测试通过。
+
+### P2 · 受环境限制或长期项
+
+#### [!] R-10 RF-DETR 实际 GPU 训练与 ONNX 导出
+- 现状：`RFDETRGenericONNXDetector`、`tools/rfdetr_ppe_pipeline.py`（check/train --export）、`PITSENTINEL_PPE_ARCH=rfdetr` 已就绪；本机无 PyTorch/GPU/标注数据集。
+- 要做（需 GPU 环境）：
+  - 准备 COCO 格式 PPE/挖掘机数据集与类别映射；
+  - 执行 `python tools/rfdetr_ppe_pipeline.py train --export` 产出 ONNX；
+  - 接入 `PITSENTINEL_PPE_MODEL` + `PITSENTINEL_PPE_ARCH=rfdetr` 做真实推理与评估。
+- 验收：真实训练日志 + 导出的 ONNX 可被通用检测器加载；模型不入库，只在文档记录命令/指标。
+- 备注：本机无法执行，标记 `[!]`，不阻塞其他条目。
+
+#### [ ] R-11 真实 OIDC 身份提供商联调
+- 现状：RBAC Key / HS256 JWT / OIDC RS256 验证代码已实现并有单测；没有接真实 IdP。
+- 要做：用本地 Keycloak/Authentik 或测试 OIDC 提供商配置 `PITSENTINEL_OIDC_*`，跑登录/权限映射测试；文档写配置步骤。
+- 验收：真实 OIDC token 可访问对应角色接口；无权限返回 403；写报告。
+
+#### [ ] R-12 多 worker 状态外置（生产扩容）
+- 现状：`LATEST`/SSE 状态在单进程内存；SQLite 支持多连接但实时状态不共享。
+- 要做：设计并实现可选 Redis/Postgres 状态后端（`PITSENTINEL_STATE_BACKEND`），单进程默认保持 SQLite；测试双实例共享状态。
+- 验收：双 worker 下 dashboard/SSE 一致；无 Redis 时默认本地模式不受影响。
+
+#### [ ] R-13 参考项目明确不吸收清单（台账维护）
+- Frigate NVR 录像/FFmpeg/PTZ/多进程/GenAI 子系统；
+- Ultralytics `ppe.pt`（AGPL）权重；
+- RF-DETR 训练期 PyTorch 强依赖；
+- 模板前端框架与业务模型。
+- 每版更新 `docs/CAPABILITY_MATRIX.md` 保持边界透明。
+
+---
+
+## 四、建议执行顺序（Sprint 规划）
+
+| 版本 | 内容 | 说明 |
+|---|---|---|
+| v1.18 | R-05 告警详情片段 UI + R-06 Playwright E2E | 纯本地可完成，直接补 UI 与 CI 验收 |
+| v1.19 | R-01 真实姿态（有合规权重时）+ R-02 PPE 精度报告 | 真实素材与评估报告，需要准备本地测试集 |
+| v1.20 | R-03 RTSP 长时验收 + R-04 一键验收脚本 | 真实长跑与可复现验收 |
+| v1.21 | R-07 MQTT + R-08 性能基准 + R-09 安全加固 | 产品化与现场适配 |
+| 待 GPU | R-10 RF-DETR 训练 | 有 GPU 环境后单独执行 |
+| 按需 | R-11 OIDC 联调 + R-12 多 worker 状态外置 | 生产部署需要时启动 |
+
+---
+
+## 五、每个条目的完成定义（DoD）
+
+- 代码/配置/文档三者齐全，且不引入未声明依赖；
+- 相关自动测试通过，总测试数更新且全量 pytest + ruff 通过；
+- 涉及前端：`tools/build_web.py` 同步、`prototype/index.html` 与主原型一致、Playwright 静态检查 0 错、真实后端截图（桌面 + 移动）并交付；
+- 涉及模型：权重不入库，下载脚本 + 许可说明齐全，真实推理结果有记录；
+- 版本发布：独立提交 + GitHub/Gitee/GitCode 三端同步 + 完整 zip + 记忆卡更新 + 能力矩阵/README 更新；
+- 清理：临时数据库、视频、截图源文件、ONNX 不入公开仓/压缩包。
+
+---
+
+## 六、当前状态汇总
+
+| 优先级 | 数量 | 已完成 | 待做 | 环境阻塞 |
+|---|---|---|---|---|
+| P0 | 4 | 0 | R-01~R-04（R-02 部分有真实 PPE 实测基础） | 0 |
+| P1 | 5 | 0 | R-05~R-09 | 0 |
+| P2 | 4 | 0 | R-11、R-12；R-13 持续维护 | R-10 需 GPU |
+
+> 说明：v1.17.0 已完成的 136 项测试与核心开源能力见 `docs/CAPABILITY_MATRIX.md`；本计划书只列**尚未完成**的事项，避免重复记录已完成项。后续每完成一项，将对应条目标 `[x]` 并记录版本/提交号。
