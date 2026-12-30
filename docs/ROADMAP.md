@@ -117,7 +117,7 @@
   - `.env.example` 完善生产配置说明；
   - README 生产部署安全章节。
 - 验收：严格模式配置缺失时启动报错清晰；演示默认不受影响；测试通过。
-- **完成记录（v1.18.1）**：`CoreSettings.startup_security_errors()` 在 `PITSENTINEL_PRODUCTION=1` 时校验匿名管理员、CORS `*`、弱 JWT 密钥、鉴权配置错误并在 `_startup_tasks` 启动阶段抛出清晰 `RuntimeError`；新增 `.env.example` 生产配置模板与 README“生产部署安全配置”章节；补充 4 项配置/启动测试（`tests/test_config.py` 共 6 项）；默认演示模式不受影响。
+- **完成记录（v1.18.1，commit `fb7be1b`）**：`CoreSettings.startup_security_errors()` 在 `PITSENTINEL_PRODUCTION=1` 时校验匿名管理员、CORS `*`、弱 JWT 密钥、鉴权配置错误并在 `_startup_tasks` 启动阶段抛出清晰 `RuntimeError`；新增 `.env.example` 生产配置模板与 README“生产部署安全配置”章节；补充 4 项配置/启动测试（`tests/test_config.py` 共 6 项）；默认演示模式不受影响。
 
 ### P2 · 受环境限制或长期项
 
