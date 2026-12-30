@@ -45,7 +45,7 @@
   - 补真实模型加载测试（无权重自动 skip）与一次真实截图 `docs/screenshots/live-pose-demo.png`。
 - 验收：测试全过；截图可见骨架连线；真实视频日志输出 pose 数量 > 0；`/api/cameras/{id}/result` 含 `poses`；`NOTICE`/models README 许可说明齐全。
 - 阻塞条件：暂无可直接下载的合规姿态权重 → 允许先用自训练/公开 Apache 权重；找不到则在文档中明确标记 `[!]`，不伪造结果。
-- **2026-12-30 许可核查记录（v1.19.0，已阻塞）**：Ultralytics 官方 YOLOv8/YOLO11-pose 权重为 AGPL-3.0；X-AnyLabeling 模型库分发的 `yolov8n-pose.onnx` 来源同为 Ultralytics，不采用；OpenCV Zoo 等常见模型库未找到 Apache/BSD/CC-BY 的 YOLO-pose ONNX。按执行约束不引入 AGPL/GPL 权重，标记 `[!]` 阻塞并继续 R-02，不伪造姿态实测结果。后续只有出现合规权重或自训练权重时再恢复本项（RTMPose/MMPose Apache-2.0 适配属于新增方案，需先写入计划队列再执行）。
+- **2026-12-30 许可核查记录（v1.19.0，commit `2c15895`，已阻塞）**：Ultralytics 官方 YOLOv8/YOLO11-pose 权重为 AGPL-3.0；X-AnyLabeling 模型库分发的 `yolov8n-pose.onnx` 来源同为 Ultralytics，不采用；OpenCV Zoo 等常见模型库未找到 Apache/BSD/CC-BY 的 YOLO-pose ONNX。按执行约束不引入 AGPL/GPL 权重，标记 `[!]` 阻塞并继续 R-02，不伪造姿态实测结果。后续只有出现合规权重或自训练权重时再恢复本项（RTMPose/MMPose Apache-2.0 适配属于新增方案，需先写入计划队列再执行）。
 - 恢复条件：取得 Apache-2.0/BSD/CC-BY 或本项目自训练 YOLO-pose ONNX 权重，且可提供来源与许可文件。
 
 #### [x] R-02 真实 PPE 视频精度评估与阈值标定报告
@@ -57,7 +57,7 @@
   - 产出 `docs/PPE_EVALUATION_REPORT.md`（数据来源、许可、样本量、指标、阈值结论、误报案例）。
 - 验收：报告落盘并在 README 链接；评测接口返回的 JSON 与报告数字一致；确认 R6 告警在真实素材上误报可控。
 - **数据集默认决策（无需等用户拍板）**：优先使用自有/AI 生成并人工标注的 30–60 帧素材（放 `测试记录_临时/eval_ppe/` 不入库），并在报告显式标注合成/自有数据边界；不得下载来源或许可不明的图片冒充现场数据；若单类样本不足导致指标不可信，如实标注 `[!]` 并先补齐数据。
-- **完成记录（v1.19.0）**：新增 `configs/ppe_eval_annotations.json`（3 名人员 + 3 安全帽 + 3 反光背心基准框）与 `tools/eval_ppe_dataset.py`（亮度/翻转/缩放/模糊扩增 38 帧 = 342 真实框，直接调用 `pitsentinel.metrics.evaluate_detection_batch`）；真实 CC-BY-4.0 `ppe_construction_yolov8n.onnx` 完成 0.30/0.35/0.45/0.50/0.60/0.70 阈值扫描，报告 `docs/PPE_EVALUATION_REPORT.md`：推荐 `PITSENTINEL_DET_CONF=0.50`（F1 0.9956、P 0.9913、R 1.0、FP 3、FN 0）；报告明确单场景合成扩增数据、无 NO-Hardhat/NO-Safety Vest 负样本，不代表现场精度。新增 `tests/test_ppe_eval_tool.py` 3 项纯函数测试。
+- **完成记录（v1.19.0，commit `2c15895`）**：新增 `configs/ppe_eval_annotations.json`（3 名人员 + 3 安全帽 + 3 反光背心基准框）与 `tools/eval_ppe_dataset.py`（亮度/翻转/缩放/模糊扩增 38 帧 = 342 真实框，直接调用 `pitsentinel.metrics.evaluate_detection_batch`）；真实 CC-BY-4.0 `ppe_construction_yolov8n.onnx` 完成 0.30/0.35/0.45/0.50/0.60/0.70 阈值扫描，报告 `docs/PPE_EVALUATION_REPORT.md`：推荐 `PITSENTINEL_DET_CONF=0.50`（F1 0.9956、P 0.9913、R 1.0、FP 3、FN 0）；报告明确单场景合成扩增数据、无 NO-Hardhat/NO-Safety Vest 负样本，不代表现场精度。新增 `tests/test_ppe_eval_tool.py` 3 项纯函数测试。
 
 #### [ ] R-03 RTSP / 真实摄像头长时运行与重连验收
 - 现状：`OpenCVCameraSource` 支持 RTSP，断流重连已实现并模拟测试；文件视频 + 真实 ONNX + MJPEG 已跑通；没有真实 RTSP 长时间挂机数据。
