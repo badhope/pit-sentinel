@@ -308,6 +308,14 @@ class AlertStore:
                 created_at REAL NOT NULL,
                 updated_at REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS project_retention (
+                project_id TEXT PRIMARY KEY,
+                days_alerts INTEGER NOT NULL DEFAULT 90,
+                days_sensors INTEGER NOT NULL DEFAULT 180,
+                days_audit INTEGER NOT NULL DEFAULT 365,
+                days_evidence INTEGER NOT NULL DEFAULT 90,
+                updated_at REAL NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS project_members (
                 project_id TEXT NOT NULL,
                 subject TEXT NOT NULL,
@@ -421,6 +429,7 @@ class AlertStore:
             ("0008_v128_project_bindings", "IFC 构件绑定按项目隔离"),
             ("0009_v129_project_members_camera_project", "项目成员权限与摄像头项目归属"),
             ("0010_v130_hse_personnel", "人员证书培训/HSE 巡检危险源作业票事故/CAPA 复核/审计项目分区"),
+            ("0011_v131_retention_notify_hse_ui", "按项目保留策略、提醒外发与 HSE 前端"),
         ]
         now_mig = time.time()
         for version, description in migrations:
@@ -1220,41 +1229,84 @@ class AlertStore:
 
     # ---------------- v1.27.0 数据保留清理 ----------------
 
+    def get_project_retention(self, project_id: str) -> dict[str, Any]:
+        pid = project_id or "default"
+        with self._lock:
+            row = self.conn.execute("SELECT * FROM project_retention WHERE project_id=?", (pid,)).fetchone()
+        if row is not None:
+            return dict(row)
+        return {"project_id": pid, "days_alerts": 90, "days_sensors": 180, "days_audit": 365, "days_evidence": 90,
+                "updated_at": None, "inherited": True}
+
+    def set_project_retention(self, project_id: str, days_alerts: int = 90, days_sensors: int = 180,
+                              days_audit: int = 365, days_evidence: int = 90) -> dict[str, Any]:
+        pid = project_id or "default"
+        vals = [int(days_alerts), int(days_sensors), int(days_audit), int(days_evidence)]
+        if any(v < 1 or v > 3650 for v in vals):
+            raise ValueError("保留天数须在 1-3650")
+        now = time.time()
+        with self._lock:
+            self.conn.execute(
+                "INSERT INTO project_retention(project_id, days_alerts, days_sensors, days_audit, days_evidence, updated_at) "
+                "VALUES(?,?,?,?,?,?) ON CONFLICT(project_id) DO UPDATE SET days_alerts=excluded.days_alerts, "
+                "days_sensors=excluded.days_sensors, days_audit=excluded.days_audit, days_evidence=excluded.days_evidence, updated_at=excluded.updated_at",
+                (pid, vals[0], vals[1], vals[2], vals[3], now))
+            self.conn.commit()
+        out = self.get_project_retention(pid)
+        out["inherited"] = False
+        return out
+
     def cleanup_retention(self, days_alerts: int = 90, days_sensors: int = 180, days_audit: int = 365,
-                          days_evidence: int = 90, dry_run: bool = True) -> dict[str, Any]:
-        """按保留天数清理历史数据；默认 dry-run 只统计不删除。"""
+                          days_evidence: int = 90, dry_run: bool = True,
+                          project_id: str | None = None) -> dict[str, Any]:
+        """按保留天数清理历史数据；默认 dry-run 只统计不删除。传 project_id 时只清理该项目可归属的数据。"""
         now = time.time()
         cut_alerts = max(0, now - max(1, int(days_alerts)) * 86400)
         cut_sensors = max(0, now - max(1, int(days_sensors)) * 86400)
         cut_audit = max(0, now - max(1, int(days_audit)) * 86400)
         cut_evidence = max(0, now - max(1, int(days_evidence)) * 86400)
-        plan = [
-            ("alerts_closed", cut_alerts, "SELECT COUNT(*) AS n FROM alerts WHERE status='closed' AND updated_at<?",
-             "DELETE FROM alerts WHERE status='closed' AND updated_at<?", (cut_alerts,)),
-            ("sensor_readings", cut_sensors, "SELECT COUNT(*) AS n FROM sensor_readings WHERE timestamp<?",
-             "DELETE FROM sensor_readings WHERE timestamp<?", (cut_sensors,)),
-            ("audit_log", cut_audit, "SELECT COUNT(*) AS n FROM audit_log WHERE ts<?",
-             "DELETE FROM audit_log WHERE ts<?", (cut_audit,)),
-            ("alert_evidence", cut_evidence, "SELECT COUNT(*) AS n FROM alert_evidence WHERE ts<?",
-             "DELETE FROM alert_evidence WHERE ts<?", (cut_evidence,)),
-        ]
-        out: dict[str, Any] = {"dry_run": bool(dry_run),
+        pid = project_id or None
+        out: dict[str, Any] = {"dry_run": bool(dry_run), "project_id": pid or "",
                                "cutoffs": {"alerts_closed": cut_alerts, "sensor_readings": cut_sensors,
                                            "audit_log": cut_audit, "alert_evidence": cut_evidence},
                                "counts": {}, "deleted": False}
         with self._lock:
-            for key, _cutoff, count_sql, del_sql, params in plan:
+            if pid:
+                alert_count_sql = "SELECT COUNT(*) AS n FROM alerts WHERE status='closed' AND updated_at<? AND project_id=?"
+                alert_del_sql = "DELETE FROM alerts WHERE status='closed' AND updated_at<? AND project_id=?"
+                ev_count_sql = ("SELECT COUNT(*) AS n FROM alert_evidence WHERE ts<? AND alert_id IN "
+                                "(SELECT id FROM alerts WHERE project_id=?)")
+                ev_del_sql = ("DELETE FROM alert_evidence WHERE ts<? AND alert_id IN "
+                              "(SELECT id FROM alerts WHERE project_id=?)")
+                audit_count_sql = "SELECT COUNT(*) AS n FROM audit_log WHERE ts<? AND project_id=?"
+                audit_del_sql = "DELETE FROM audit_log WHERE ts<? AND project_id=?"
+                plan = [
+                    ("alerts_closed", alert_count_sql, alert_del_sql, (cut_alerts, pid)),
+                    ("audit_log", audit_count_sql, audit_del_sql, (cut_audit, pid)),
+                    ("alert_evidence", ev_count_sql, ev_del_sql, (cut_evidence, pid)),
+                ]
+                out["note"] = "sensor_readings 无项目维度，按项目清理时跳过；请用全量清理。"
+            else:
+                plan = [
+                    ("alerts_closed", "SELECT COUNT(*) AS n FROM alerts WHERE status='closed' AND updated_at<?",
+                     "DELETE FROM alerts WHERE status='closed' AND updated_at<?", (cut_alerts,)),
+                    ("sensor_readings", "SELECT COUNT(*) AS n FROM sensor_readings WHERE timestamp<?",
+                     "DELETE FROM sensor_readings WHERE timestamp<?", (cut_sensors,)),
+                    ("audit_log", "SELECT COUNT(*) AS n FROM audit_log WHERE ts<?",
+                     "DELETE FROM audit_log WHERE ts<?", (cut_audit,)),
+                    ("alert_evidence", "SELECT COUNT(*) AS n FROM alert_evidence WHERE ts<?",
+                     "DELETE FROM alert_evidence WHERE ts<?", (cut_evidence,)),
+                ]
+            for key, count_sql, del_sql, params in plan:
                 cnt = int(self.conn.execute(count_sql, params).fetchone()["n"])
                 out["counts"][key] = cnt
                 if not dry_run and cnt:
                     self.conn.execute(del_sql, params)
             if not dry_run:
-                # 清理已关闭告警的孤儿证据，保证引用一致性。
                 self.conn.execute("DELETE FROM alert_evidence WHERE alert_id NOT IN (SELECT id FROM alerts)")
                 self.conn.commit()
                 out["deleted"] = True
             else:
-                # 预估 apply 后会变成孤儿的证据：当前已孤儿 + 本次将被删除的已关闭告警所带证据。
                 existing_orphans = int(self.conn.execute(
                     "SELECT COUNT(*) AS n FROM alert_evidence WHERE alert_id NOT IN (SELECT id FROM alerts)").fetchone()["n"])
                 doomed_evidence = int(self.conn.execute(

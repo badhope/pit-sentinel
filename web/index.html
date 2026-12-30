@@ -745,6 +745,12 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
 .project-select{padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font-size:10px;max-width:170px}
 .project-select[hidden]{display:none}
 @media (max-width:720px){.project-select{max-width:110px;font-size:9px}}
+
+/* v1.31 HSE 管理台入口 */
+.nav a.nav-link{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border-radius:10px;color:#b9cbca;text-decoration:none;font-size:13px;font-weight:500;transition:.2s}
+.nav a.nav-link .ico{width:18px;text-align:center;font-family:"IBM Plex Mono",monospace;font-size:12px;color:#77999a}
+.nav a.nav-link:hover{background:rgba(255,255,255,.06);color:#f4fbf8}
+@media(max-width:760px){.nav a.nav-link{justify-content:center;text-align:center;min-height:40px;padding:8px 2px;font-size:10px;line-height:1.15}.nav a.nav-link .ico{display:none}}
 </style>
 <script defer src="./vendor/echarts.min.js" onload="window.dispatchEvent(new Event('echarts-ready'))"></script>
 <script type="importmap">
@@ -781,6 +787,7 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
         <button data-view-btn="system"><span class="ico">07</span>系统中心</button>
         <button data-view-btn="assets"><span class="ico">08</span>设备台账</button>
         <button data-view-btn="about"><span class="ico">09</span>原型说明</button>
+        <a class="nav-link" href="/hse" target="_blank" rel="noopener"><span class="ico">10</span>HSE 管理台 ↗</a>
       </div>
     </nav>
     <div class="side-note">

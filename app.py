@@ -35,7 +35,7 @@ from pitsentinel.engine import RiskEngine
 from pitsentinel.edge_pipeline import EdgePipeline
 from pitsentinel.forecast import build_risk_forecast
 from pitsentinel.ifc_bim import parse_ifc_text
-from pitsentinel.notify import EmailNotifier, WebhookNotifier
+from pitsentinel.notify import EmailNotifier, ReminderNotifier, WebhookNotifier
 from pitsentinel.mqtt_ingest import MQTTIngestor
 from pitsentinel.schemas import (
     DetectionIn,
@@ -48,6 +48,7 @@ from pitsentinel.object_store import ObjectStore
 from pitsentinel.observability import Observability
 from pitsentinel.pg_mirror import PgMirror
 from pitsentinel.regulatory import ZHEJIANG_RSK, export_records as regulatory_export
+from pitsentinel.rtsp import probe_rtsp
 from pitsentinel.reports import build_periodic_report, render_markdown
 from pitsentinel.store import AlertStore
 from pitsentinel.state_backend import make_state_backend
@@ -148,13 +149,14 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.30.0",
+    version="1.31.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
 obs = Observability()
 alert_notifier = WebhookNotifier.from_env()
 email_notifier = EmailNotifier.from_env()
+reminder_notifier = ReminderNotifier.from_env()
 
 
 def _notify_alert_channels(alerts: list[dict[str, Any]]) -> None:
@@ -359,6 +361,22 @@ def index() -> FileResponse:
     if not index_file.exists():
         raise HTTPException(status_code=404, detail="web/index.html 不存在，请先构建前端页面")
     return FileResponse(index_file, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/hse", include_in_schema=False)
+def hse_page() -> FileResponse:
+    path = WEB_DIR / "hse.html"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="web/hse.html 不存在")
+    return FileResponse(path, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/hse.js", include_in_schema=False)
+def hse_script() -> FileResponse:
+    path = WEB_DIR / "hse.js"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="web/hse.js 不存在")
+    return FileResponse(path, media_type="application/javascript; charset=utf-8", headers={"Cache-Control": "no-store"})
 
 
 class AlertAction(BaseModel):
@@ -931,6 +949,20 @@ class RetentionIn(BaseModel):
     days_audit: int = Field(default=365, ge=1, le=3650)
     days_evidence: int = Field(default=90, ge=1, le=3650)
     dry_run: bool = True
+    project_id: str | None = None
+
+
+class RetentionPolicyIn(BaseModel):
+    days_alerts: int = Field(default=90, ge=1, le=3650)
+    days_sensors: int = Field(default=180, ge=1, le=3650)
+    days_audit: int = Field(default=365, ge=1, le=3650)
+    days_evidence: int = Field(default=90, ge=1, le=3650)
+
+
+class ReminderDispatchIn(BaseModel):
+    project_id: str | None = None
+    days: int = Field(default=30, ge=1, le=365)
+    dry_run: bool = False
 
 
 class ProjectMemberIn(BaseModel):
@@ -1395,15 +1427,50 @@ def delete_bim_binding(component_id: str, project_id: str = "default",
     return {"ok": True}
 
 
+@app.get("/api/projects/{project_id}/retention")
+def get_project_retention(project_id: str, request: Request) -> dict[str, Any]:
+    if project_id != "default" and not store.get_project(project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    _ensure_project_access(request, project_id)
+    return {"project_id": project_id, "policy": store.get_project_retention(project_id)}
+
+
+@app.put("/api/projects/{project_id}/retention")
+def put_project_retention(project_id: str, payload: RetentionPolicyIn, request: Request,
+                          _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    if project_id != "default" and not store.get_project(project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    _ensure_project_access(request, project_id, need_write=True)
+    try:
+        policy = store.set_project_retention(project_id, payload.days_alerts, payload.days_sensors,
+                                             payload.days_audit, payload.days_evidence)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store.audit("api", "retention.policy.update", "project", project_id,
+                {"project_id": project_id, "policy": payload.model_dump()}, trace_id=getattr(request.state, "trace_id", ""))
+    return {"ok": True, "policy": policy}
+
+
 @app.post("/api/admin/retention/cleanup")
 def retention_cleanup(payload: RetentionIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    """按保留策略清理历史数据；dry_run 默认 true，只统计不删除。"""
-    result = store.cleanup_retention(days_alerts=payload.days_alerts, days_sensors=payload.days_sensors,
-                                     days_audit=payload.days_audit, days_evidence=payload.days_evidence,
-                                     dry_run=payload.dry_run)
+    """按保留策略清理历史数据；dry_run 默认 true。传 project_id 时未显式指定的天数沿用该项目已保存策略。"""
+    pid = payload.project_id
+    days = payload.model_dump()
+    if pid:
+        if pid != "default" and not store.get_project(pid):
+            raise HTTPException(status_code=404, detail="项目不存在")
+        _ensure_project_access(request, pid, need_write=True)
+        saved = store.get_project_retention(pid)
+        for k in ("days_alerts", "days_sensors", "days_audit", "days_evidence"):
+            if k not in payload.model_fields_set:
+                days[k] = int(saved.get(k) or days[k])
+    result = store.cleanup_retention(days_alerts=days["days_alerts"], days_sensors=days["days_sensors"],
+                                     days_audit=days["days_audit"], days_evidence=days["days_evidence"],
+                                     dry_run=payload.dry_run, project_id=pid)
     if not payload.dry_run:
-        store.audit("api", "retention.cleanup", "retention", "", {"counts": result.get("counts", {}),
-                    "days": payload.model_dump()}, trace_id=getattr(request.state, "trace_id", ""))
+        store.audit("api", "retention.cleanup", "retention", pid or "", {"counts": result.get("counts", {}),
+                    "days": {k: days[k] for k in ("days_alerts", "days_sensors", "days_audit", "days_evidence")},
+                    "project_id": pid or ""}, trace_id=getattr(request.state, "trace_id", ""))
     return {"ok": True, **result}
 
 
@@ -1658,9 +1725,7 @@ def update_hse_incident(iid: int, payload: IncidentUpdateIn, request: Request,
     return {"ok": True, "item": item}
 
 
-@app.get("/api/reminders")
-def reminders(project_id: str | None = None, days: int = 30) -> dict[str, Any]:
-    """到期/逾期提醒聚合：证书到期、工单逾期、作业票即将到期。"""
+def _build_reminders(project_id: str | None, days: int) -> dict[str, Any]:
     now = time.time()
     certs = store.expiring_certificates(days=days, project_id=project_id)
     overdue = [w for w in store.list_work_orders(project_id=project_id, limit=500)
@@ -1669,7 +1734,52 @@ def reminders(project_id: str | None = None, days: int = 30) -> dict[str, Any]:
                if p.get("status") == "approved" and p.get("valid_to") and float(p["valid_to"]) <= now + days * 86400]
     return {"generated_at": now, "project_id": project_id or "", "days": days,
             "certificates": certs, "overdue_work_orders": overdue, "expiring_permits": permits,
-            "counts": {"certificates": len(certs), "overdue_work_orders": len(overdue), "expiring_permits": len(permits)}}
+            "counts": {"certificates": len(certs), "overdue_work_orders": len(overdue), "expiring_permits": len(permits)},
+            "total": len(certs) + len(overdue) + len(permits)}
+
+
+@app.post("/api/cameras/{camera_id}/probe")
+async def probe_camera_stream(camera_id: str, request: Request,
+                              _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    """R-30 代码侧 RTSP 探测：用 ffprobe 验证已登记摄像头流可读与编码参数。"""
+    cfg = store.get_camera_config(camera_id)
+    if cfg is None:
+        raise HTTPException(status_code=404, detail="摄像头配置不存在")
+    _ensure_project_access(request, cfg.get("project_id"), need_write=True)
+    uri = str(cfg.get("source_uri") or "")
+    if not (uri.startswith("rtsp://") or uri.startswith("rtsps://")):
+        raise HTTPException(status_code=400, detail="该摄像头不是 RTSP 源，无法探测")
+    result = await asyncio.to_thread(probe_rtsp, uri, 8.0)
+    store.audit("api", "camera.probe", "camera", camera_id,
+                {"project_id": cfg.get("project_id") or "default", "ok": result.get("ok"), "error": result.get("error", "")},
+                trace_id=getattr(request.state, "trace_id", ""))
+    return {"camera_id": camera_id, "project_id": cfg.get("project_id") or "default", **result}
+
+
+@app.get("/api/reminders")
+def reminders(project_id: str | None = None, days: int = 30) -> dict[str, Any]:
+    """到期/逾期提醒聚合：证书到期、工单逾期、作业票即将到期。"""
+    return _build_reminders(project_id, days)
+
+
+@app.post("/api/reminders/dispatch")
+def dispatch_reminders(payload: ReminderDispatchIn, request: Request,
+                       _perm: dict[str, Any] = Depends(require_permission("alert.transition"))) -> dict[str, Any]:
+    """把提醒聚合结果通过 Webhook 外发；未配置提醒/告警 Webhook 时 delivered=0。"""
+    if payload.project_id and payload.project_id != "default" and not store.get_project(payload.project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    if payload.project_id:
+        _ensure_project_access(request, payload.project_id, need_write=True)
+    data = _build_reminders(payload.project_id, payload.days)
+    delivered = 0
+    if not payload.dry_run:
+        delivered = reminder_notifier.notify_sync(payload.project_id or "default", payload.days, data)
+        store.audit(str(_perm.get("subject") or "api"), "reminders.dispatch", "reminders", payload.project_id or "default",
+                    {"project_id": payload.project_id or "default", "counts": data["counts"], "delivered": delivered},
+                    trace_id=getattr(request.state, "trace_id", ""))
+    return {"ok": True, "dry_run": payload.dry_run, "enabled": bool(reminder_notifier.enabled),
+            "delivered": 0 if payload.dry_run else delivered, "counts": data["counts"], "total": data["total"],
+            "project_id": payload.project_id or "default", "days": payload.days}
 
 
 @app.get("/api/regulatory/codes")
@@ -1995,7 +2105,7 @@ def archive_alert_clips(
             path = camera_manager.resolve_clip(camera_id, name)
             if path is None:
                 continue
-            key = f"evidence/clips/{alert_id}/{clip.get('clip_id', 'clip')}/{name}"
+            key = f"evidence/clips/{alert.get('project_id') or 'default'}/{alert_id}/{clip.get('clip_id', 'clip')}/{name}"
             try:
                 data = path.read_bytes()
                 meta = object_store.put(key, data, media_type)
@@ -2086,7 +2196,8 @@ def archive_alert_evidence(
         "note": (body.note if body else "") or "", "alert_id": alert_id, "bundle": bundle,
     }
     data = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
-    key = f"evidence/{alert_id}/{int(now * 1000)}-{uuid.uuid4().hex[:8]}.json"
+    pid = str(alert.get("project_id") or "default")
+    key = f"evidence/{pid}/{alert_id}/{int(now * 1000)}-{uuid.uuid4().hex[:8]}.json"
     try:
         meta = object_store.put(key, data, "application/json")
     except Exception as exc:  # noqa: BLE001
@@ -2098,12 +2209,16 @@ def archive_alert_evidence(
 
 
 @app.get("/api/evidence/archives")
-def list_alert_evidence_archives(alert_id: str | None = None, limit: int = 50) -> dict[str, Any]:
-    prefix = f"evidence/{alert_id}/" if alert_id else "evidence/"
+def list_alert_evidence_archives(alert_id: str | None = None, project_id: str | None = None, limit: int = 50) -> dict[str, Any]:
+    prefix = f"evidence/{project_id}/" if project_id else "evidence/"
     try:
         all_items = object_store.list(prefix)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=503, detail=f"对象存储不可用：{type(exc).__name__}")
+    if alert_id:
+        needle = f"/{alert_id}/"
+        all_items = [it for it in all_items
+                     if needle in str(it.get("key") or "") or str(it.get("key") or "").startswith(f"evidence/{alert_id}/")]
     items = all_items[: max(1, min(200, int(limit or 50)))]
     return {"items": items, "total": len(all_items), "backend": object_store.status().get("backend")}
 

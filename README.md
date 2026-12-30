@@ -492,3 +492,12 @@ Apache License 2.0，详见 [LICENSE](LICENSE)。
 - **监管编码（R-29）**：浙江“智安工兵”18 类 RSK-001~018 映射与 `/api/regulatory/export`（JSON/CSV BOM），`submission_status=not_submitted`，未对接真实监管平台。
 - **提醒与审计（R-32 部分）**：`/api/reminders` 聚合证书到期/工单逾期/作业票到期；`/api/audit?project_id=` 按项目过滤。对象存储项目前缀、主动 Webhook 提醒与按项目保留策略待补。
 - 全量测试 187 passed / 1 skipped；ruff 通过。
+
+
+## v1.31.0 收尾：HSE 管理台 + R-32 完成 + RTSP 探测
+
+- **HSE 管理台 `/hse`**：零构建独立页面，覆盖总览提醒、人员证书培训、安全巡检、危险源、作业票、事故调查、整改复核；主站侧边栏新增入口。截图：`docs/assets/screenshots/hse-overview.png`。
+- **R-32 完成**：对象存储归档 key 按项目前缀 `evidence/{project_id}/{alert_id}/...`（兼容旧 key）；`POST /api/reminders/dispatch` 通过 Webhook 外发到期证书/逾期工单/到期作业票（配置 `PITSENTINEL_REMINDER_WEBHOOK_URL` 或复用告警 Webhook，未配置时 `delivered=0`）；按项目保留策略 `GET/PUT /api/projects/{id}/retention`，cleanup 支持 `project_id` 只清理该项目告警/审计/证据。
+- **R-30 代码侧**：`tools/rtsp_probe.py` 与 `POST /api/cameras/{camera_id}/probe` 调用 ffprobe 探测 RTSP 流编码/分辨率/帧率；现场长稳与 GB/T 28181 联调仍需真实设备验收，保持 `[~]`。
+- **外部阻塞**：R-31 抽烟/明火/临时用电模型缺少合规权重与实测样本，保持 `[ ]`，未用假模型。
+- 全量测试 192 passed / 1 skipped；ruff、JS 语法、Chromium 实际渲染检查通过。

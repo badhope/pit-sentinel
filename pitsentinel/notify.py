@@ -242,3 +242,55 @@ class EmailNotifier:
             return False
         threading.Thread(target=self.notify_sync, args=(list(alerts),), daemon=True, name="pitsentinel-email").start()
         return True
+
+
+class ReminderNotifier:
+    """到期/逾期提醒 Webhook 外发（事件 event=reminders，独立于告警通道，无告警冷却）。"""
+
+    def __init__(self, urls: list[str] | None = None, timeout: float = 3.0,
+                 transport: httpx.BaseTransport | None = None) -> None:
+        self.urls = [u.strip() for u in (urls or []) if u.strip()]
+        self.timeout = float(timeout)
+        self._transport = transport
+
+    @classmethod
+    def from_env(cls) -> "ReminderNotifier":
+        raw = os.environ.get("PITSENTINEL_REMINDER_WEBHOOK_URL") or os.environ.get("PITSENTINEL_ALERT_WEBHOOK_URL", "")
+        urls = [u.strip() for u in raw.split(",") if u.strip()]
+        try:
+            timeout = float(os.environ.get("PITSENTINEL_ALERT_WEBHOOK_TIMEOUT", "3"))
+        except ValueError:
+            timeout = 3.0
+        return cls(urls=urls, timeout=timeout)
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.urls)
+
+    @staticmethod
+    def build_payload(project_id: str, days: int, reminders: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "source": "pitsentinel", "event": "reminders", "project_id": project_id or "default",
+            "days": int(days), "generated_at": reminders.get("generated_at"), "counts": reminders.get("counts", {}),
+            "certificates": reminders.get("certificates", []),
+            "overdue_work_orders": reminders.get("overdue_work_orders", []),
+            "expiring_permits": reminders.get("expiring_permits", []),
+        }
+
+    def notify_sync(self, project_id: str, days: int, reminders: dict[str, Any]) -> int:
+        if not self.enabled:
+            return 0
+        payload = self.build_payload(project_id, days, reminders)
+        delivered = 0
+        client_kwargs: dict[str, Any] = {"timeout": self.timeout}
+        if self._transport is not None:
+            client_kwargs["transport"] = self._transport
+        with httpx.Client(**client_kwargs) as client:
+            for url in self.urls:
+                try:
+                    resp = client.post(url, json=payload)
+                    if 200 <= resp.status_code < 300:
+                        delivered += 1
+                except httpx.HTTPError:
+                    continue
+        return delivered

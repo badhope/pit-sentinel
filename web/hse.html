@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>基坑哨兵 · HSE 管理台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e8590c'/%3E%3Cpath d='M4 21.5 16 5l12 16.5' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M8.5 21.5h15M11 25.5h10' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='14' r='2.2' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;600;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+:root{--paper:#f2f0ea;--panel:#fffdf9;--panel-2:#f8f5ee;--ink:#172126;--muted:#5f6e70;--line:#d9dfda;--soft:#eef1ec;--orange:#e8590c;--orange-2:#ff922b;--red:#c92a2a;--red-soft:#fff1ef;--amber:#b45309;--amber-soft:#fff7e8;--green:#2b8a3e;--green-soft:#eef8f0;--blue:#1c7ed6;--blue-soft:#edf6ff;--side:#132226;--side-2:#1c3237;--shadow:0 14px 38px rgba(27,38,35,.07)}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 88% 8%,rgba(232,89,12,.08),transparent 28%),radial-gradient(circle at 12% 92%,rgba(28,126,214,.06),transparent 26%),var(--paper);color:var(--ink);font-family:"Noto Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;line-height:1.55}
+button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:inherit}
+.app{display:grid;grid-template-columns:218px minmax(0,1fr);min-height:100vh}
+.sidebar{position:sticky;top:0;height:100vh;padding:22px 14px 18px;background:var(--side);color:#edf4f1;display:flex;flex-direction:column;gap:20px;overflow:auto}
+.brand{display:flex;gap:11px;align-items:center;padding:0 6px}.brand-mark{width:40px;height:40px;border-radius:12px;background:var(--orange);display:grid;place-items:center;box-shadow:0 6px 18px rgba(232,89,12,.3)}
+.brand-name{font-weight:800;font-size:17px;letter-spacing:.04em}.brand-sub{font:500 9px/1 "IBM Plex Mono",monospace;color:#7da4a6;letter-spacing:.14em;margin-top:4px}
+.nav{display:flex;flex-direction:column;gap:4px}.nav-label{font:600 9px/1 "IBM Plex Mono",monospace;letter-spacing:.14em;color:#5e8284;padding:0 10px 5px}
+.nav button,.nav a{display:flex;align-items:center;gap:9px;width:100%;padding:9px 11px;border:0;border-radius:10px;background:transparent;color:#b9cbca;text-align:left;font-size:13px;font-weight:500;text-decoration:none;transition:.2s}
+.nav button .ico,.nav a .ico{width:17px;font:12px "IBM Plex Mono",monospace;color:#77999a;text-align:center}
+.nav button:hover,.nav a:hover{background:rgba(255,255,255,.06);color:#f4fbf8}.nav button.active{background:linear-gradient(90deg,rgba(232,89,12,.24),rgba(232,89,12,.06));color:#fff;box-shadow:inset 3px 0 0 var(--orange)}.nav button.active .ico{color:var(--orange-2)}
+.side-foot{margin-top:auto;padding:12px 8px 0;border-top:1px solid rgba(255,255,255,.08);color:#7da4a6;font-size:11px}
+.main{min-width:0;padding:22px 28px 40px}
+.topbar{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.crumb{font:600 10px/1 "IBM Plex Mono",monospace;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;margin-bottom:6px}
+h1{margin:0;font-size:24px;letter-spacing:.02em}.sub{color:var(--muted);font-size:12px;margin-top:4px}
+.top-right{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+select,input,textarea{border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 10px;color:var(--ink);outline:none}select:focus,input:focus,textarea:focus{border-color:var(--orange);box-shadow:0 0 0 3px rgba(232,89,12,.12)}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 13px;font-weight:600;color:var(--ink);white-space:nowrap}.btn:hover{border-color:#b8c4bf;background:var(--panel-2)}
+.btn.primary{background:var(--orange);border-color:var(--orange);color:#fff}.btn.primary:hover{background:#cf4d08}.btn.ghost{background:transparent}.btn.sm{padding:5px 9px;font-size:12px;border-radius:7px}.btn.danger{color:var(--red);border-color:#f0c9c4}.btn:disabled{opacity:.55;cursor:not-allowed}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}.pill.ok{background:var(--green-soft);color:var(--green)}.pill.warn{background:var(--amber-soft);color:var(--amber)}.pill.bad{background:var(--red-soft);color:var(--red)}.pill.blue{background:var(--blue-soft);color:var(--blue)}.pill.muted{background:var(--soft);color:var(--muted)}.dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}.stat .k{font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.04em}.stat .v{font-size:26px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}.stat .hint{font-size:11px;color:var(--muted);margin-top:2px}
+.grid2{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:16px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:16px}.panel h2{margin:0 0 3px;font-size:14px}.panel .desc{color:var(--muted);font-size:11px;margin-bottom:12px}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:9px}.field label{font-size:11px;font-weight:600;color:var(--muted)}.field input,.field select,.field textarea{width:100%}.row{display:grid;grid-template-columns:1fr 1fr;gap:9px}.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+table{width:100%;border-collapse:collapse}th{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}td{padding:8px;border-bottom:1px solid var(--soft);vertical-align:top}tr:last-child td{border-bottom:0}.table-wrap{overflow-x:auto}
+.empty{text-align:center;color:var(--muted);padding:26px 12px;border:1px dashed var(--line);border-radius:12px;background:var(--panel-2);font-size:12px}
+.tabs-inline{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.tabs-inline button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;color:var(--muted)}.tabs-inline button.active{background:var(--ink);border-color:var(--ink);color:#fff}
+.item{border:1px solid var(--line);border-radius:12px;padding:11px 12px;background:#fff;margin-bottom:8px}.item-head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap}.item-title{font-weight:700}.item-meta{font-size:11px;color:var(--muted);margin-top:2px}.item-body{margin-top:7px;font-size:12px}
+.actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.inline-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}.inline-form input{min-width:0}
+.modal-bg{position:fixed;inset:0;background:rgba(19,34,38,.55);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}.modal-bg.open{display:flex}.modal{background:var(--panel);border-radius:16px;max-width:760px;width:100%;max-height:88vh;overflow:auto;padding:18px;box-shadow:0 24px 80px rgba(0,0,0,.28)}.modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.toast{position:fixed;right:18px;bottom:18px;z-index:99;display:flex;flex-direction:column;gap:8px}.toast div{background:var(--ink);color:#fff;padding:10px 14px;border-radius:10px;font-size:12px;box-shadow:var(--shadow)}.toast div.err{background:var(--red)}
+@media(max-width:980px){.app{grid-template-columns:1fr}.sidebar{position:static;height:auto;flex-direction:column}.nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.nav-label,.side-foot{display:none}.nav button,.nav a{justify-content:center;text-align:center;padding:8px 4px;font-size:11px}.nav button .ico,.nav a .ico{display:none}.main{padding:16px}.cards{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.inline-form{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-mark"><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 21.5 16 5l12 16.5" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.5 21.5h15M11 25.5h10" stroke="white" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="14" r="2.2" fill="white"/></svg></div><div><div class="brand-name">基坑哨兵</div><div class="brand-sub">PIT SENTINEL / HSE</div></div></div>
+    <nav class="nav" aria-label="HSE 导航">
+      <div class="nav-label">项目 HSE</div>
+      <button data-tab="overview" class="active"><span class="ico">01</span>总览提醒</button>
+      <button data-tab="personnel"><span class="ico">02</span>人员证书</button>
+      <button data-tab="inspections"><span class="ico">03</span>安全巡检</button>
+      <button data-tab="hazards"><span class="ico">04</span>危险源</button>
+      <button data-tab="permits"><span class="ico">05</span>作业票</button>
+      <button data-tab="incidents"><span class="ico">06</span>事故调查</button>
+      <button data-tab="capa"><span class="ico">07</span>整改复核</button>
+      <div class="nav-label" style="margin-top:8px">返回</div>
+      <a href="/"><span class="ico">←</span>态势总览</a>
+    </nav>
+    <div class="side-foot">人员证件仅保留后四位；证据存引用编号，不替代现场原件。<div style="margin-top:8px">v1.31 · HSE MODULE</div></div>
+  </aside>
+  <main class="main">
+    <div class="topbar">
+      <div><div class="crumb">2026 江苏创青春 · AI+住建 / 06 深基坑</div><h1 id="pageTitle">HSE 管理台</h1><div class="sub" id="pageSub">人员证书、巡检、危险源、作业票、事故与整改闭环</div></div>
+      <div class="top-right">
+        <select id="projectSelect" aria-label="当前项目"><option value="default">默认项目</option></select>
+        <span class="pill ok" id="apiStatus"><span class="dot"></span>连接中</span>
+        <button class="btn ghost" id="refreshBtn" type="button">刷新</button>
+      </div>
+    </div>
+    <div id="content"></div>
+  </main>
+</div>
+<div class="modal-bg" id="modalBg" role="dialog" aria-modal="true" aria-label="人员详情"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast" aria-live="polite"></div>
+<script src="/hse.js" defer></script>
+</body>
+</html>

@@ -69,7 +69,7 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         archive = r.json()["archive"]
         self.assertEqual(archive["backend"], "local")
-        self.assertTrue(archive["key"].startswith(f"evidence/{alert['id']}/"))
+        self.assertTrue(archive["key"].startswith(f"evidence/{alert.get('project_id') or 'default'}/{alert['id']}/"))
         self.assertGreater(archive["size"], 100)
         stored = Path(app_module.object_store.base_dir) / archive["key"]
         self.assertTrue(stored.exists())

@@ -29,7 +29,7 @@ class AlembicMigrationTests(unittest.TestCase):
             # Alembic 迁移后的数据库可被 AlertStore 正常打开并继续记录迁移台账
             from pitsentinel.store import AlertStore
             st = AlertStore(db)
-            self.assertEqual(st.schema_version(), "0010_v130_hse_personnel")
+            self.assertEqual(st.schema_version(), "0011_v131_retention_notify_hse_ui")
             st.save_camera("CAM-ALEMBIC", name="迁移测试", source_type="file", source_uri="x.mp4")
             self.assertIsNotNone(st.get_camera_config("CAM-ALEMBIC"))
 
