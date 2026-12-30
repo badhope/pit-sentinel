@@ -476,3 +476,10 @@ Apache License 2.0，详见 [LICENSE](LICENSE)。
 - 修复导出：`/api/alerts/export.csv` 支持 `project_id/status/domain` 过滤，API 模式前端改为下载后端 CSV。
 - 修复数据真实性：真实后端模式下无测点显示“未接入”，空项目风险显示 0 分“暂无实时数据”，不再回退内置演示数值；IFC 上传带当前项目。
 - 详细审计与外部对标（YFConstruction、BeaconHS、浙江智安工兵导则、DB34/T 5175—2025、DBJ04/T 528—2026）见 [`docs/AUDIT_V1.28_EXTERNAL_GAP.md`](docs/AUDIT_V1.28_EXTERNAL_GAP.md)；未完成项 R-26 ~ R-32 已写入 ROADMAP，测试 182 passed / 1 skipped。
+
+
+## v1.29.0 项目成员权限与摄像头项目归属
+
+- **项目成员权限（R-26）**：`project_members` 成员表 + `/api/projects/{id}/members` 管理（仅管理员）；非默认项目访问按成员校验，viewer 只读、operator 可写；告警详情/证据/流转、工单、IFC、GB 通道、摄像头均受控；`/api/projects` 只列出可访问项目。
+- **摄像头项目归属（R-30 部分）**：`cameras.project_id` 自动迁移；`/api/cameras?project_id=` 过滤；启动/更新/删除摄像头按项目归属并校验成员权限。真实 RTSP 与 GB/T 28181 网关联调仍未完成，保持 `[~]`。
+- 测试 184 passed / 1 skipped；ruff 通过；下一步继续 R-27 人员证书培训、R-28 HSE 完整闭环、R-29 监管编码与 R-30 真实视频联调。

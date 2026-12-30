@@ -197,6 +197,14 @@ class AlertStore:
                 actor TEXT NOT NULL DEFAULT 'api',
                 PRIMARY KEY (component_id, project_id)
             );
+            CREATE TABLE IF NOT EXISTS project_members (
+                project_id TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'viewer',
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL,
+                PRIMARY KEY (project_id, subject)
+            );
             CREATE TABLE IF NOT EXISTS gb28181_channels (
                 channel_id TEXT PRIMARY KEY,
                 project_id TEXT NOT NULL DEFAULT 'default',
@@ -254,6 +262,10 @@ class AlertStore:
         if "project_id" not in sr_cols:
             self.conn.execute("ALTER TABLE sensor_readings ADD COLUMN project_id TEXT NOT NULL DEFAULT 'default'")
         self.conn.execute("CREATE INDEX IF NOT EXISTS idx_sensor_project ON sensor_readings(project_id, sensor_id, timestamp)")
+        cam_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(cameras)").fetchall()}
+        if "project_id" not in cam_cols:
+            self.conn.execute("ALTER TABLE cameras ADD COLUMN project_id TEXT NOT NULL DEFAULT 'default'")
+        self.conn.execute("CREATE INDEX IF NOT EXISTS idx_cameras_project ON cameras(project_id, camera_id)")
         bb_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(bim_bindings)").fetchall()}
         if "project_id" not in bb_cols:
             self.conn.execute("ALTER TABLE bim_bindings RENAME TO bim_bindings_old")
@@ -285,6 +297,7 @@ class AlertStore:
             ("0006_v125_projects_gb28181", "项目台账/多项目过滤与 GB/T 28181 通道登记"),
             ("0007_v127_bim_bindings_retention", "IFC 构件绑定台账与数据保留清理"),
             ("0008_v128_project_bindings", "IFC 构件绑定按项目隔离"),
+            ("0009_v129_project_members_camera_project", "项目成员权限与摄像头项目归属"),
         ]
         now_mig = time.time()
         for version, description in migrations:
@@ -391,30 +404,34 @@ class AlertStore:
 
     def save_camera(
         self, camera_id: str, name: str = "", source_type: str = "rtsp", source_uri: str = "",
-        is_active: bool = False, environment: dict[str, Any] | None = None,
+        is_active: bool = False, environment: dict[str, Any] | None = None, project_id: str = "default",
     ) -> dict[str, Any]:
-        """新增/更新摄像头注册配置（对应电视监控摄像头台账）。"""
+        """新增/更新摄像头注册配置（对应电视监控摄像头台账），按项目归属。"""
         now = time.time()
+        pid = str(project_id or "default")
         with self._lock:
             existing = self.conn.execute("SELECT created_at FROM cameras WHERE camera_id=?", (camera_id,)).fetchone()
             env_json = json.dumps(environment or {}, ensure_ascii=False)
             if existing:
                 self.conn.execute(
-                    "UPDATE cameras SET name=?, source_type=?, source_uri=?, is_active=?, environment=?, updated_at=? WHERE camera_id=?",
-                    (name or camera_id, source_type, source_uri, int(bool(is_active)), env_json, now, camera_id),
+                    "UPDATE cameras SET name=?, source_type=?, source_uri=?, is_active=?, environment=?, project_id=?, updated_at=? WHERE camera_id=?",
+                    (name or camera_id, source_type, source_uri, int(bool(is_active)), env_json, pid, now, camera_id),
                 )
             else:
                 self.conn.execute(
-                    "INSERT INTO cameras(camera_id, name, source_type, source_uri, is_active, environment, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
-                    (camera_id, name or camera_id, source_type, source_uri, int(bool(is_active)), env_json, now, now),
+                    "INSERT INTO cameras(camera_id, name, source_type, source_uri, is_active, environment, project_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                    (camera_id, name or camera_id, source_type, source_uri, int(bool(is_active)), env_json, pid, now, now),
                 )
             self.conn.commit()
             row = self.conn.execute("SELECT * FROM cameras WHERE camera_id=?", (camera_id,)).fetchone()
         return self._camera_row_to_dict(row)
 
-    def list_camera_configs(self) -> list[dict[str, Any]]:
+    def list_camera_configs(self, project_id: str | None = None) -> list[dict[str, Any]]:
         with self._lock:
-            rows = self.conn.execute("SELECT * FROM cameras ORDER BY camera_id").fetchall()
+            if project_id:
+                rows = self.conn.execute("SELECT * FROM cameras WHERE project_id=? ORDER BY camera_id", (project_id,)).fetchall()
+            else:
+                rows = self.conn.execute("SELECT * FROM cameras ORDER BY camera_id").fetchall()
         return [self._camera_row_to_dict(r) for r in rows]
 
     def get_camera_config(self, camera_id: str) -> dict[str, Any] | None:
@@ -864,12 +881,51 @@ class AlertStore:
             self.conn.commit()
             return self.get_project(project_id)  # type: ignore[return-value]
 
+    # ---------------- v1.29.0 项目成员 ----------------
+
+    def list_project_members(self, project_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self.conn.execute("SELECT * FROM project_members WHERE project_id=? ORDER BY subject", (project_id,)).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_project_member(self, project_id: str, subject: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.conn.execute("SELECT * FROM project_members WHERE project_id=? AND subject=?",
+                                    (project_id, subject)).fetchone()
+            return dict(row) if row is not None else None
+
+    def upsert_project_member(self, project_id: str, subject: str, role: str = "viewer") -> dict[str, Any]:
+        if role not in {"viewer", "operator", "safety_manager", "admin"}:
+            raise ValueError("无效的项目角色")
+        if not subject.strip():
+            raise ValueError("subject 不能为空")
+        now = time.time()
+        with self._lock:
+            self.conn.execute(
+                "INSERT INTO project_members(project_id, subject, role, created_at, updated_at) VALUES(?,?,?,?,?) "
+                "ON CONFLICT(project_id, subject) DO UPDATE SET role=excluded.role, updated_at=excluded.updated_at",
+                (project_id, subject.strip(), role, now, now),
+            )
+            self.conn.commit()
+            return self.get_project_member(project_id, subject.strip())  # type: ignore[return-value]
+
+    def delete_project_member(self, project_id: str, subject: str) -> bool:
+        with self._lock:
+            cur = self.conn.execute("DELETE FROM project_members WHERE project_id=? AND subject=?", (project_id, subject))
+            self.conn.commit()
+            return cur.rowcount > 0
+
+    def member_project_ids(self, subject: str) -> set[str]:
+        with self._lock:
+            rows = self.conn.execute("SELECT project_id FROM project_members WHERE subject=?", (subject,)).fetchall()
+            return {str(r["project_id"]) for r in rows}
+
     def delete_project(self, project_id: str) -> bool:
         if project_id == "default":
             raise ValueError("不能删除默认项目")
         with self._lock:
             refs = {}
-            for table in ("alerts", "work_orders", "sensor_readings", "gb28181_channels", "ifc_components"):
+            for table in ("alerts", "work_orders", "sensor_readings", "gb28181_channels", "ifc_components", "cameras", "project_members"):
                 try:
                     refs[table] = int(self.conn.execute(
                         f"SELECT COUNT(*) AS n FROM {table} WHERE project_id=?", (project_id,)).fetchone()["n"])

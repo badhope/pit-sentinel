@@ -17,7 +17,7 @@ from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
@@ -147,7 +147,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.28.0",
+    version="1.29.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -182,6 +182,18 @@ app.add_middleware(
 async def trace_and_security_headers(request: Request, call_next):
     trace_id = request.headers.get("X-Trace-Id") or uuid.uuid4().hex
     request.state.trace_id = trace_id
+    if request.url.path.startswith("/api/") and _auth_configured():
+        pid = request.query_params.get("project_id") or request.headers.get("X-Project-Id") or "default"
+        if pid and pid != "default":
+            ctx = resolve_auth_context(request.headers.get("authorization"), request.headers.get("x-api-key"), enforce=False)
+            if not ctx.get("authenticated"):
+                return JSONResponse({"detail": "访问该项目需要登录令牌"}, status_code=401)
+            if ctx.get("role") != "admin":
+                member = store.get_project_member(pid, str(ctx.get("subject") or ""))
+                if member is None:
+                    return JSONResponse({"detail": "不是该项目成员，无法访问"}, status_code=403)
+                if request.method not in {"GET", "HEAD", "OPTIONS"} and member.get("role") == "viewer":
+                    return JSONResponse({"detail": "项目角色为只读，无法写入"}, status_code=403)
     started = time.perf_counter()
     with obs.span(f"{request.method} {request.url.path}"):
         response = await call_next(request)
@@ -485,6 +497,28 @@ def require_permission(permission: str):
     return dependency
 
 
+def _auth_configured() -> bool:
+    return bool(auth.configured or API_KEY)
+
+
+def _ensure_project_access(request: Request, project_id: str | None, need_write: bool = False) -> None:
+    """请求体携带 project_id 时做成员权限校验（query/header 已由中间件拦截）。"""
+    pid = project_id or "default"
+    if pid == "default" or not _auth_configured():
+        return
+    ctx = getattr(request.state, "auth_context", None) or resolve_auth_context(
+        request.headers.get("authorization"), request.headers.get("x-api-key"), enforce=False)
+    if not ctx.get("authenticated"):
+        raise HTTPException(status_code=401, detail="访问该项目需要登录令牌")
+    if ctx.get("role") == "admin":
+        return
+    member = store.get_project_member(pid, str(ctx.get("subject") or ""))
+    if member is None:
+        raise HTTPException(status_code=403, detail="不是该项目成员，无法访问")
+    if need_write and member.get("role") == "viewer":
+        raise HTTPException(status_code=403, detail="项目角色为只读，无法写入")
+
+
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     return {
@@ -772,6 +806,11 @@ class RetentionIn(BaseModel):
     dry_run: bool = True
 
 
+class ProjectMemberIn(BaseModel):
+    subject: str = Field(min_length=1, max_length=120)
+    role: Literal["viewer", "operator", "safety_manager", "admin"] = "viewer"
+
+
 class ProjectIn(BaseModel):
     id: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=120)
@@ -801,6 +840,7 @@ class CameraStartPayload(BaseModel):
     source_uri: str = Field(min_length=1, max_length=512)
     sample_every: int = Field(default=1, ge=1, le=30)
     environment: dict[str, Any] | None = None
+    project_id: str = Field(default="default", max_length=64)
 
 
 class CameraUpdatePayload(BaseModel):
@@ -808,6 +848,7 @@ class CameraUpdatePayload(BaseModel):
     source_type: Literal["rtsp", "file", "webcam"] | None = None
     source_uri: str | None = Field(default=None, max_length=512)
     environment: dict[str, Any] | None = None
+    project_id: str | None = Field(default=None, max_length=64)
 
 
 @app.post("/api/frames")
@@ -865,11 +906,12 @@ def _camera_view(camera_id: str) -> dict[str, Any] | None:
     return None
 
 
-def _merged_cameras(runtime: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+def _merged_cameras(runtime: dict[str, dict[str, Any]] | None = None,
+                    project_id: str | None = None) -> list[dict[str, Any]]:
     runtime = runtime if runtime is not None else {c["camera_id"]: c for c in camera_manager.list_cameras()}
     runtime = dict(runtime)
     items: list[dict[str, Any]] = []
-    for cfg in store.list_camera_configs():
+    for cfg in store.list_camera_configs(project_id=project_id):
         cid = cfg["camera_id"]
         r = runtime.pop(cid, None)
         items.append({
@@ -882,6 +924,8 @@ def _merged_cameras(runtime: dict[str, dict[str, Any]] | None = None) -> list[di
             "last_error": r.get("last_error", "") if r else "",
             "registered": True,
         })
+    if project_id and project_id != "default":
+        runtime = {}
     for cid, r in runtime.items():
         items.append({
             "camera_id": cid, "name": cid, "source_type": r.get("source_type", ""),
@@ -893,8 +937,11 @@ def _merged_cameras(runtime: dict[str, dict[str, Any]] | None = None) -> list[di
 
 
 @app.post("/api/cameras/start")
-async def start_camera(body: CameraStartPayload, _perm: dict[str, Any] = Depends(require_write_auth)) -> dict[str, Any]:
-    """启动一路摄像头推理任务并登记到摄像头台账（RTSP / 文件 / 本地摄像头）。"""
+async def start_camera(body: CameraStartPayload, request: Request, _perm: dict[str, Any] = Depends(require_write_auth)) -> dict[str, Any]:
+    """启动一路摄像头推理任务并登记到摄像头台账（RTSP / 文件 / 本地摄像头），按项目归属。"""
+    if body.project_id and body.project_id != "default" and not store.get_project(body.project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    _ensure_project_access(request, body.project_id, need_write=True)
     try:
         ok = await camera_manager.start_camera(
             body.camera_id, body.source_type, body.source_uri,
@@ -909,9 +956,10 @@ async def start_camera(body: CameraStartPayload, _perm: dict[str, Any] = Depends
     store.save_camera(
         body.camera_id, name=body.name or body.camera_id, source_type=body.source_type,
         source_uri=body.source_uri, is_active=True, environment=body.environment or {},
+        project_id=body.project_id or "default",
     )
     store.audit(_perm.get("subject") or "api", "camera.start", "camera", body.camera_id,
-                {"source_type": body.source_type, "source_uri": body.source_uri})
+                {"source_type": body.source_type, "source_uri": body.source_uri, "project_id": body.project_id or "default"})
     return {"camera": _camera_view(body.camera_id)}
 
 
@@ -942,12 +990,13 @@ async def restore_cameras(_perm: dict[str, Any] = Depends(require_write_auth)) -
 
 @app.post("/api/cameras/{camera_id}/start")
 async def start_registered_camera(
-    camera_id: str, sample_every: int = 1, _perm: dict[str, Any] = Depends(require_write_auth),
+    camera_id: str, request: Request, sample_every: int = 1, _perm: dict[str, Any] = Depends(require_write_auth),
 ) -> dict[str, Any]:
     """按已登记配置启动摄像头。"""
     cfg = store.get_camera_config(camera_id)
     if cfg is None:
         raise HTTPException(status_code=404, detail="摄像头配置不存在")
+    _ensure_project_access(request, cfg.get("project_id"), need_write=True)
     try:
         ok = await camera_manager.start_camera(
             camera_id, cfg["source_type"], cfg["source_uri"],
@@ -965,11 +1014,16 @@ async def start_registered_camera(
 
 @app.put("/api/cameras/{camera_id}")
 async def update_camera_config(
-    camera_id: str, body: CameraUpdatePayload, _perm: dict[str, Any] = Depends(require_write_auth),
+    camera_id: str, body: CameraUpdatePayload, request: Request, _perm: dict[str, Any] = Depends(require_write_auth),
 ) -> dict[str, Any]:
     cfg = store.get_camera_config(camera_id)
     if cfg is None:
         raise HTTPException(status_code=404, detail="摄像头配置不存在")
+    _ensure_project_access(request, cfg.get("project_id"), need_write=True)
+    if body.project_id is not None:
+        if body.project_id != "default" and not store.get_project(body.project_id):
+            raise HTTPException(status_code=404, detail="项目不存在")
+        _ensure_project_access(request, body.project_id, need_write=True)
     entry = camera_manager.get(camera_id)
     if entry is not None and entry.task is not None and not entry.task.done():
         raise HTTPException(status_code=409, detail="摄像头运行中，请先停止再修改配置")
@@ -980,12 +1034,15 @@ async def update_camera_config(
         source_uri=body.source_uri if body.source_uri is not None else cfg.get("source_uri", ""),
         is_active=bool(cfg.get("is_active")),
         environment=body.environment if body.environment is not None else cfg.get("environment") or {},
+        project_id=body.project_id if body.project_id is not None else (cfg.get("project_id") or "default"),
     )
     return {"camera": updated}
 
 
 @app.delete("/api/cameras/{camera_id}")
-async def delete_camera_config(camera_id: str, _perm: dict[str, Any] = Depends(require_write_auth)) -> dict[str, Any]:
+async def delete_camera_config(camera_id: str, request: Request, _perm: dict[str, Any] = Depends(require_write_auth)) -> dict[str, Any]:
+    cfg = store.get_camera_config(camera_id)
+    _ensure_project_access(request, (cfg or {}).get("project_id"), need_write=True)
     await camera_manager.stop_camera(camera_id)
     deleted = store.delete_camera_config(camera_id)
     if not deleted:
@@ -994,16 +1051,19 @@ async def delete_camera_config(camera_id: str, _perm: dict[str, Any] = Depends(r
 
 
 @app.post("/api/cameras/{camera_id}/stop")
-async def stop_camera(camera_id: str, _perm: dict[str, Any] = Depends(require_write_auth)) -> dict[str, Any]:
+async def stop_camera(camera_id: str, request: Request, _perm: dict[str, Any] = Depends(require_write_auth)) -> dict[str, Any]:
+    cfg = store.get_camera_config(camera_id)
+    _ensure_project_access(request, (cfg or {}).get("project_id"), need_write=True)
     stopped = await camera_manager.stop_camera(camera_id)
     store.set_camera_active(camera_id, False)
     return {"camera_id": camera_id, "stopped": stopped}
 
 
 @app.get("/api/cameras")
-def list_cameras() -> dict[str, Any]:
-    items = _merged_cameras()
-    return {"items": items, "count": len(items), "running": sum(1 for c in items if c.get("running"))}
+def list_cameras(project_id: str | None = None) -> dict[str, Any]:
+    items = _merged_cameras(project_id=project_id)
+    return {"items": items, "count": len(items), "running": sum(1 for c in items if c.get("running")),
+            "project_id": project_id or ""}
 
 
 @app.websocket("/api/cameras/{camera_id}/counts/ws")
@@ -1225,6 +1285,7 @@ def bim_ifc_import(payload: IfcImportPayload, request: Request, _auth: None = De
     """R-19 导入并解析真实 IFC STEP 文本，按项目替换当前 IFC 构件台账。"""
     if payload.project_id and payload.project_id != "default" and not store.get_project(payload.project_id):
         raise HTTPException(status_code=404, detail="项目不存在")
+    _ensure_project_access(request, payload.project_id, need_write=True)
     try:
         result = parse_ifc_text(payload.content)
     except ValueError as exc:
@@ -1256,8 +1317,15 @@ def bim_ifc_clear(project_id: str = "default", _auth: None = Depends(require_wri
 
 
 @app.get("/api/projects")
-def list_projects() -> dict[str, Any]:
+def list_projects(request: Request) -> dict[str, Any]:
     items = store.list_projects()
+    if _auth_configured():
+        ctx = resolve_auth_context(request.headers.get("authorization"), request.headers.get("x-api-key"), enforce=False)
+        if ctx.get("role") != "admin" or not ctx.get("authenticated"):
+            allowed = {"default"}
+            if ctx.get("authenticated"):
+                allowed |= store.member_project_ids(str(ctx.get("subject") or ""))
+            items = [p for p in items if p["id"] in allowed]
     summaries = {}
     for p in items:
         summaries[p["id"]] = store.project_summary(p["id"])
@@ -1265,7 +1333,7 @@ def list_projects() -> dict[str, Any]:
 
 
 @app.post("/api/projects")
-def create_project(payload: ProjectIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+def create_project(payload: ProjectIn, request: Request, _perm: dict[str, Any] = Depends(require_permission("admin"))) -> dict[str, Any]:
     try:
         item = store.upsert_project(payload.id, payload.name, code=payload.code, location=payload.location,
                                     owner=payload.owner, status=payload.status, meta=payload.meta)
@@ -1276,8 +1344,37 @@ def create_project(payload: ProjectIn, request: Request, _auth: None = Depends(r
     return {"ok": True, "item": item, "summary": store.project_summary(payload.id)}
 
 
+@app.get("/api/projects/{project_id}/members")
+def list_project_members(project_id: str, _perm: dict[str, Any] = Depends(require_permission("admin"))) -> dict[str, Any]:
+    if project_id != "default" and not store.get_project(project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    return {"project_id": project_id, "items": store.list_project_members(project_id)}
+
+
+@app.post("/api/projects/{project_id}/members")
+def upsert_project_member(project_id: str, payload: ProjectMemberIn, request: Request,
+                          _perm: dict[str, Any] = Depends(require_permission("admin"))) -> dict[str, Any]:
+    if project_id != "default" and not store.get_project(project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    try:
+        item = store.upsert_project_member(project_id, payload.subject, payload.role)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store.audit(str(_perm.get("subject") or "api"), "project.member.upsert", "project", project_id,
+                {"member": item["subject"], "role": item["role"]}, trace_id=getattr(request.state, "trace_id", ""))
+    return {"ok": True, "item": item, "items": store.list_project_members(project_id)}
+
+
+@app.delete("/api/projects/{project_id}/members/{subject}")
+def delete_project_member(project_id: str, subject: str, _perm: dict[str, Any] = Depends(require_permission("admin"))) -> dict[str, Any]:
+    if not store.delete_project_member(project_id, subject):
+        raise HTTPException(status_code=404, detail="成员不存在")
+    store.audit(str(_perm.get("subject") or "api"), "project.member.delete", "project", project_id, {"member": subject})
+    return {"ok": True, "items": store.list_project_members(project_id)}
+
+
 @app.delete("/api/projects/{project_id}")
-def delete_project(project_id: str, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+def delete_project(project_id: str, _perm: dict[str, Any] = Depends(require_permission("admin"))) -> dict[str, Any]:
     try:
         ok = store.delete_project(project_id)
     except ValueError as exc:
@@ -1299,6 +1396,7 @@ def list_gb28181_channels(project_id: str | None = None) -> dict[str, Any]:
 def upsert_gb28181_channel(payload: GB28181ChannelIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     if payload.project_id != "default" and not store.get_project(payload.project_id):
         raise HTTPException(status_code=404, detail="项目不存在")
+    _ensure_project_access(request, payload.project_id, need_write=True)
     try:
         item = store.upsert_gb28181_channel(payload.channel_id, payload.device_id, name=payload.name,
                                             project_id=payload.project_id, parent_id=payload.parent_id,
@@ -1313,18 +1411,23 @@ def upsert_gb28181_channel(payload: GB28181ChannelIn, request: Request, _auth: N
 
 
 @app.post("/api/gb28181/channels/{channel_id}/heartbeat")
-def heartbeat_gb28181_channel(channel_id: str, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    item = store.heartbeat_gb28181_channel(channel_id)
-    if not item:
+def heartbeat_gb28181_channel(channel_id: str, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    existing = store.get_gb28181_channel(channel_id)
+    if not existing:
         raise HTTPException(status_code=404, detail="通道不存在")
+    _ensure_project_access(request, existing.get("project_id"), need_write=True)
+    item = store.heartbeat_gb28181_channel(channel_id)
     return {"ok": True, "item": item}
 
 
 @app.delete("/api/gb28181/channels/{channel_id}")
-def delete_gb28181_channel(channel_id: str, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    if not store.delete_gb28181_channel(channel_id):
+def delete_gb28181_channel(channel_id: str, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    existing = store.get_gb28181_channel(channel_id)
+    if not existing:
         raise HTTPException(status_code=404, detail="通道不存在")
-    store.audit("api", "gb28181.delete", "gb28181_channel", channel_id, {})
+    _ensure_project_access(request, existing.get("project_id"), need_write=True)
+    store.delete_gb28181_channel(channel_id)
+    store.audit("api", "gb28181.delete", "gb28181_channel", channel_id, {"project_id": existing.get("project_id")})
     return {"ok": True}
 
 
@@ -1344,6 +1447,7 @@ def create_work_order(payload: WorkOrderCreate, request: Request, _auth: None = 
         raise HTTPException(status_code=404, detail="关联告警不存在")
     if payload.project_id and payload.project_id != "default" and not store.get_project(payload.project_id):
         raise HTTPException(status_code=404, detail="项目不存在")
+    _ensure_project_access(request, payload.project_id, need_write=True)
     order = store.create_work_order(payload.title, alert_id=payload.alert_id, project_id=payload.project_id,
                                     priority=payload.priority, assignee=payload.assignee,
                                     due_at=payload.due_at, notes=payload.notes)
@@ -1354,10 +1458,11 @@ def create_work_order(payload: WorkOrderCreate, request: Request, _auth: None = 
 
 
 @app.post("/api/work-orders/from-alert/{alert_id}")
-def create_work_order_from_alert(alert_id: str, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+def create_work_order_from_alert(alert_id: str, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     alert = store.get_alert(alert_id)
     if not alert:
         raise HTTPException(status_code=404, detail="告警不存在")
+    _ensure_project_access(request, alert.get("project_id"), need_write=True)
     existing = [w for w in store.list_work_orders(alert_id=alert_id) if w.get("status") != "closed"]
     if existing:
         return {"ok": True, "item": existing[0], "existing": True,
@@ -1373,6 +1478,12 @@ def create_work_order_from_alert(alert_id: str, _auth: None = Depends(require_wr
 @app.patch("/api/work-orders/{order_id}")
 def update_work_order(order_id: int, payload: WorkOrderUpdate, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     changes = payload.model_dump(exclude_unset=True)
+    existing = store.get_work_order(order_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="工单不存在")
+    _ensure_project_access(request, existing.get("project_id"), need_write=True)
+    if changes.get("project_id"):
+        _ensure_project_access(request, changes.get("project_id"), need_write=True)
     try:
         order = store.update_work_order(order_id, changes)
     except KeyError as exc:
@@ -1448,10 +1559,11 @@ def export_alerts_csv(
 
 
 @app.get("/api/alerts/{alert_id}")
-def get_alert(alert_id: str) -> dict[str, Any]:
+def get_alert(alert_id: str, request: Request) -> dict[str, Any]:
     alert = store.get_alert(alert_id)
     if alert is None:
         raise HTTPException(status_code=404, detail="告警不存在")
+    _ensure_project_access(request, alert.get("project_id"))
     return {"alert": alert}
 
 
@@ -1498,8 +1610,16 @@ def archive_alert_clips(
 
 
 @app.get("/api/alerts/{alert_id}/evidence")
-def alert_evidence(alert_id: str) -> dict[str, Any]:
+def alert_evidence(alert_id: str, request: Request) -> dict[str, Any]:
     """告警证据包：结构化证据、帧快照、生命周期时间线与关联监测时序。"""
+    alert = store.get_alert(alert_id)
+    if alert is None:
+        raise HTTPException(status_code=404, detail="告警不存在")
+    _ensure_project_access(request, alert.get("project_id"))
+    return _build_alert_evidence(alert_id)
+
+
+def _build_alert_evidence(alert_id: str) -> dict[str, Any]:
     alert = store.get_alert(alert_id)
     if alert is None:
         raise HTTPException(status_code=404, detail="告警不存在")
@@ -1559,7 +1679,7 @@ def archive_alert_evidence(
     alert = store.get_alert(alert_id)
     if alert is None:
         raise HTTPException(status_code=404, detail="告警不存在")
-    bundle = alert_evidence(alert_id)
+    bundle = _build_alert_evidence(alert_id)
     now = time.time()
     payload = {
         "archived_at": now, "archived_by": _perm.get("subject") or "api",
@@ -1589,7 +1709,12 @@ def list_alert_evidence_archives(alert_id: str | None = None, limit: int = 50) -
 
 
 @app.post("/api/alerts/{alert_id}/transition")
-def transition_alert(alert_id: str, body: AlertAction, _perm: dict[str, Any] = Depends(require_permission("alert.transition"))) -> dict[str, Any]:
+def transition_alert(alert_id: str, body: AlertAction, request: Request,
+                     _perm: dict[str, Any] = Depends(require_permission("alert.transition"))) -> dict[str, Any]:
+    existing = store.get_alert(alert_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="告警不存在")
+    _ensure_project_access(request, existing.get("project_id"), need_write=True)
     try:
         actor = body.actor if _perm.get("mode") == "open" else (_perm.get("subject") or body.actor)
         alert = store.transition(alert_id, body.action, actor=actor)
