@@ -1,6 +1,6 @@
 # 基坑哨兵 · 后续完善计划书
 
-> 当前版本：**v1.20.0**（基线 v1.17.0 commit `36fcc96` 136 项测试；v1.18.0 完成 R-05/R-06；v1.18.1 完成 R-09；v1.19.0 完成 R-02；v1.20.0 完成 R-03/R-04；R-01 因 AGPL 许可阻塞；共 145 项测试：144 常规 + 1 可选 Playwright E2E）
+> 当前版本：**v1.22.0**（全量收口版；基线 v1.17.0 commit `36fcc96` 136 项测试；v1.18.0 R-05/R-06；v1.18.1 R-09；v1.19.0 R-02；v1.20.0 R-03/R-04；v1.22.0 完成 R-07/R-08/R-11/R-12/R-14 与 R-13 台账；R-01 因 AGPL 许可阻塞、R-10 因无 GPU 阻塞；共 158 项测试：157 常规 + 1 可选 Playwright E2E）
 > 编制目的：把参考项目吸收后的剩余缺口、已有能力优化项和工程化补强统一列成可执行清单。后续按本计划书逐项推进，不需要再反复确认“还要加什么”。
 > **自主推进规则（用户不需要再回复“继续”）**：本文件是唯一全量待办入口，所有剩余事项都已写入第三节与第七节队列。后续每轮直接取「七、自主执行队列」第一个未完成项，执行到 DoD、标 `[x]` 并记录版本/提交号，再取下一项；遇到环境/许可硬阻塞标 `[!]` 并在同轮继续下一个可执行项，不把“再列一次清单”当结果。新发现必须当轮补进本文件对应优先级和队列，不在对话里另开待办；每轮结束后不需要问用户“是否继续”。
 > 配套文档：开源参考能力覆盖矩阵见仓库 `docs/CAPABILITY_MATRIX.md`；本文件同步保存在仓库 `docs/ROADMAP.md`。
@@ -99,20 +99,22 @@
 - 验收：本地开启 E2E 通过；默认测试不依赖浏览器仍全绿；CI 配置可选 E2E job。
 - **完成记录（v1.18.0，commit `2e90ed6`）**：新增 `tests/test_e2e_playwright.py`（`PITSENTINEL_E2E=1` 启用、默认 skip），启动临时 uvicorn + 临时 DB/数据目录 + 临时 AVI 视频，真实浏览器完成切视频巡检 → 填表启动文件摄像头 → 等待 MJPEG 首帧与计数 HUD → 截图 → 停止，并清理临时资源；`.github/workflows/ci.yml` 增加 `e2e` job（安装 playwright/chromium、下载 ONNX、`continue-on-error: true`）；本地 `PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 1 passed，默认套件 136 passed / 1 skipped，ruff 通过。
 
-#### [ ] R-07 传感器协议接入：MQTT
+#### [x] R-07 传感器协议接入：MQTT
 - 现状：传感器读数通过 `/api/frames` 和 `record_sensor_readings` 写入；参考项目没有 MQTT，但现场监测常用。
 - 要做：
   - 新增可选模块 `pitsentinel/mqtt_ingest.py`（依赖 `paho-mqtt` 放可选 requirements 或延迟导入）；
   - 配置 `PITSENTINEL_MQTT_URL/TOPIC`，消息 JSON 校验为 `SensorReading` 后写库并生成规则评估/告警；
   - 单测用 fake client/消息注入，不依赖真实 broker；文档写清启用方式。
 - 验收：假消息写入传感器时序与规则触发测试通过；未安装 paho-mqtt 时服务正常启动。
+- **完成记录（v1.22.0）**：新增 `pitsentinel/mqtt_ingest.py`（`parse_sensor_payload`/`MQTTIngestor`，paho-mqtt 延迟导入，`requirements-mqtt.txt`）、`tests/test_mqtt_ingest.py` 6 项（解析单条/数组/wrapper、非法消息拒绝、URL 脱敏、fake client 连接/订阅/回调/停止、统一帧入口生成 sensor 告警、无 URL 不启用）；app `_startup_tasks` 可选启动并接入 `_apply_mqtt_readings`；`/api/ready` 增加 `checks.mqtt`；文档 `docs/MQTT_INTEGRATION.md`。未用真实 broker，代码路径 fake client 覆盖。
 
-#### [ ] R-08 性能基准与并发压测报告
+#### [x] R-08 性能基准与并发压测报告
 - 现状：单帧同步规则引擎 + 摄像头异步线程池，未做并发/吞吐基准。
 - 要做：
   - `tools/benchmark.py`：规则引擎 QPS、`/api/frames` 50 并发、Dashboard/WS 响应、摄像头单路推理帧率；
   - 产出 `docs/BENCHMARK_REPORT.md`；发现瓶颈后优化（如索引、批处理、缓存）。
 - 验收：给出可复现数字与配置；无明显锁竞争/内存增长；优化项有前后对比。
+- **完成记录（v1.22.0）**：新增 `tools/benchmark.py` + `tests/test_benchmark_tool.py`（1 项纯函数测试）；实测规则引擎约 60 万 QPS（单次微秒级）、`/api/frames` 50 并发 150 请求 0 错误（吞吐约 450 req/s、p95 约 160ms，受本机负载波动）、`/api/dashboard` 并发约 1300 req/s、真实 PPE ONNX 单路 CPU 约 16 FPS（61ms/帧）；报告 `docs/BENCHMARK_REPORT.md` 含环境/数字/复现命令/边界。
 
 #### [x] R-09 生产安全加固收口
 - 现状：`CoreSettings.security_warnings` 对生产模式匿名管理员/CORS `*` 给告警；默认演示模式保持匿名便于评审。
@@ -122,6 +124,15 @@
   - README 生产部署安全章节。
 - 验收：严格模式配置缺失时启动报错清晰；演示默认不受影响；测试通过。
 - **完成记录（v1.18.1，commit `fb7be1b`）**：`CoreSettings.startup_security_errors()` 在 `PITSENTINEL_PRODUCTION=1` 时校验匿名管理员、CORS `*`、弱 JWT 密钥、鉴权配置错误并在 `_startup_tasks` 启动阶段抛出清晰 `RuntimeError`；新增 `.env.example` 生产配置模板与 README“生产部署安全配置”章节；补充 4 项配置/启动测试（`tests/test_config.py` 共 6 项）；默认演示模式不受影响。
+
+#### [x] R-14 前端界面降噪与信息密度优化
+- 现状：功能面板和说明性文本较多，默认页面信息密集；原主题面板只有舒适/紧凑两档，紧凑只是缩小间距不够解决“密集”。
+- 要做：
+  - 默认「简洁」信息密度：隐藏解释性长段落、note 提示、副标题、领域切换条、概览次要传感器面板与次要统计卡；场景触发条改横向滚动；保留核心动作与风险信息；
+  - 顶部「简洁视图 / 完整视图」一键切换；主题面板提供简洁/舒适/紧凑三档并持久化；移动端适配；
+  - 真实后端 + Playwright 桌面/移动截图验收，0 控制台错误/0 裂图。
+- 验收：默认简洁视图页面高度明显下降、关键动作仍可操作；切换完整视图后所有面板/功能重新显示；截图入库。
+- **完成记录（v1.22.0）**：`prototype/index.html` / `web/index.html` / 主原型同步更新：默认 `data-density=simple`，新增顶部 `#densityBtn` 与简洁/舒适/紧凑三档；隐藏 `.view-head p`/`.note-box`/`.scroll-hint`/`.footer-note`/`.domain-bar`/概览次要传感器面板与次要统计卡；`renderSparkCharts` 跳过隐藏容器避免 0 宽初始化；真实后端截图见 `docs/screenshots/acceptance-overview.png` 与 `acceptance-overview-mobile.png`（桌面文档高度由约 1430 降至约 1290）；`shot.py prototype/index.html` 0 错误 0 裂图。
 
 ### P2 · 受环境限制或长期项
 
@@ -134,22 +145,25 @@
 - 验收：真实训练日志 + 导出的 ONNX 可被通用检测器加载；模型不入库，只在文档记录命令/指标。
 - 备注：本机无法执行，标记 `[!]`，不阻塞其他条目。
 
-#### [ ] R-11 真实 OIDC 身份提供商联调
+#### [x] R-11 真实 OIDC 身份提供商联调
 - 现状：RBAC Key / HS256 JWT / OIDC RS256 验证代码已实现并有单测；没有接真实 IdP。
 - 要做：用本地 Keycloak/Authentik 或测试 OIDC 提供商配置 `PITSENTINEL_OIDC_*`，跑登录/权限映射测试；文档写配置步骤。
 - 验收：真实 OIDC token 可访问对应角色接口；无权限返回 403；写报告。
+- **完成记录（v1.22.0）**：新增 `tools/oidc_local_idp.py`（真实 RSA 密钥、`/.well-known/openid-configuration`、JWKS HTTP 服务）与 `tests/test_oidc_integration.py` 3 项：discovery→JWKS→RS256→角色/权限映射；错误 audience/issuer/篡改 token 拒绝；FastAPI 写接口匿名 401、viewer 403、admin 200；文档 `docs/OIDC_INTEGRATION.md` 含 Keycloak/Authentik 配置步骤。边界：本地测试 IdP 验证完整 OIDC 协议栈，未在真实 Keycloak/Authentik 登录页做浏览器 SSO。
 
-#### [ ] R-12 多 worker 状态外置（生产扩容）
+#### [x] R-12 多 worker 状态外置（生产扩容）
 - 现状：`LATEST`/SSE 状态在单进程内存；SQLite 支持多连接但实时状态不共享。
 - 要做：设计并实现可选 Redis/Postgres 状态后端（`PITSENTINEL_STATE_BACKEND`），单进程默认保持 SQLite；测试双实例共享状态。
 - 验收：双 worker 下 dashboard/SSE 一致；无 Redis 时默认本地模式不受影响。
+- **完成记录（v1.22.0）**：新增 `pitsentinel/state_backend.py`（memory/sqlite/redis，sqlite 用 runtime_state 表 + `BEGIN IMMEDIATE` 原子版本号，redis 延迟导入）；app 的 `_get_latest/_set_latest/_state_version/_bump_state` 统一读写，`/api/state`、`/api/dashboard`、`/api/events` 共享；`/api/ready` 增加 `checks.state_backend`；`tests/test_state_backend.py` 3 项；双 uvicorn 实例（8795/8796，同一 SQLite 文件）实测互相读到 `rain/cross` 最新场景与 version=2；文档 `docs/MULTI_WORKER_STATE.md`。边界：Redis 后端未在真实 Redis 服务实测（本机无 Redis），使用前需目标环境联调；摄像头实时帧缓存仍按 worker 本地管理。
 
-#### [ ] R-13 参考项目明确不吸收清单（台账维护）
+#### [x] R-13 参考项目明确不吸收清单（台账维护）
 - Frigate NVR 录像/FFmpeg/PTZ/多进程/GenAI 子系统；
 - Ultralytics `ppe.pt`（AGPL）权重；
 - RF-DETR 训练期 PyTorch 强依赖；
 - 模板前端框架与业务模型。
 - 每版更新 `docs/CAPABILITY_MATRIX.md` 保持边界透明。
+- **完成记录（v1.22.0）**：`docs/CAPABILITY_MATRIX.md` 更新至 v1.22.0，保留 Frigate NVR/FFmpeg/PTZ/GenAI、Ultralytics AGPL 权重、训练期 PyTorch、模板前端等不吸收边界；R-01/R-10 标注 `[!]` 阻塞原因与恢复条件。
 
 ---
 
@@ -161,9 +175,10 @@
 | v1.18.1 | R-09 生产安全加固收口 | ✅ 已完成（v1.18.1）：严格启动校验 + `.env.example` + README |
 | v1.19 | R-01 真实姿态（仅合规权重；找不到标记阻塞）+ R-02 PPE 精度报告 | ✅ R-01 `[!]` AGPL 阻塞；R-02 已完成（v1.19.0）：38 帧阈值扫描报告 |
 | v1.20 | R-03 RTSP 长时验收 + R-04 一键验收脚本 | ✅ 已完成（v1.20.0）：30 分钟真实 RTSP soak + 一键验收 8/8 场景 |
-| v1.21 | R-07 MQTT + R-08 性能基准（R-09 已在 v1.18.1 完成） | 下一阶段：产品化与现场适配 |
+| v1.21 | R-07 MQTT + R-08 性能基准 + R-14 前端简洁视图 | ✅ 已完成（v1.22.0） |
+| v1.22 | R-11 OIDC 联调 + R-12 多 worker 状态外置 + R-13 台账 | ✅ 已完成（v1.22.0 全量收口；R-10 保持 GPU 阻塞） |
 | 待 GPU | R-10 RF-DETR 训练 | 有 GPU 环境后单独执行 |
-| 按需 | R-11 OIDC 联调 + R-12 多 worker 状态外置 | 生产部署需要时启动 |
+| v1.22 | R-11 OIDC 联调 + R-12 多 worker 状态外置 | ✅ 已完成（v1.22.0） |
 
 ---
 
@@ -183,10 +198,10 @@
 | 优先级 | 数量 | 已完成 | 待做 | 环境阻塞 |
 |---|---|---|---|---|
 | P0 | 4 | 3 | R-01 阻塞；R-02/R-03/R-04 已完成 | R-01 需合规姿态权重 |
-| P1 | 5 | 3 | R-07、R-08 | 0 |
-| P2 | 4 | 0 | R-11、R-12；R-13 持续维护 | R-10 需 GPU |
+| P1 | 6 | 6 | 全部完成（新增 R-14 前端简洁视图） | 0 |
+| P2 | 4 | 3 | R-10（GPU 阻塞）；R-11/R-12/R-13 已完成 | R-10 需 GPU |
 
-> 说明：v1.20.0 已完成的 145 项测试（144 常规 + 1 可选 E2E）与核心开源能力见 `docs/CAPABILITY_MATRIX.md`；本计划书只列尚未完成的事项（已完成的 R-02/R-03/R-04/R-05/R-06/R-09 保留记录并标记 `[x]`，R-01 标 `[!]`）。后续每完成一项，将对应条目标 `[x]` 并记录版本/提交号。
+> 说明：v1.22.0 已完成的 158 项测试（157 常规 + 1 可选 E2E）与核心开源能力见 `docs/CAPABILITY_MATRIX.md`；除 R-01（AGPL 许可阻塞）与 R-10（无 GPU 环境阻塞）外，其余计划项全部完成并标记 `[x]`；本计划书转为回归清单与 R-13 边界台账，后续发现新缺口继续补入本文件。
 
 ---
 
@@ -198,10 +213,12 @@
 2. **v1.19 · R-02 PPE 精度评估**：`[x]` 已完成（v1.19.0）：`tools/eval_ppe_dataset.py` + 38 帧扩增扫描 + `docs/PPE_EVALUATION_REPORT.md`（推荐 conf=0.50，明确合成数据边界）。
 3. **v1.20 · R-03 RTSP/长时验收**：`[x]` 已完成（v1.20.0）：MediaMTX+ffmpeg 真实 RTSP 30 分钟、2 次断流恢复，修复重连首次失败直接退出 bug，`docs/RTSP_SOAK_REPORT.md`。
 4. **v1.20 · R-04 一键验收**：`[x]` 已完成（v1.20.0）：`tools/demo_acceptance.py` 生成 `docs/ACCEPTANCE_REPORT.md` / `docs/acceptance_result.json` + 桌面/移动端截图。
-5. **v1.21 · R-07 MQTT 接入（下一项）**：`pitsentinel/mqtt_ingest.py` 延迟导入 `paho-mqtt`，`PITSENTINEL_MQTT_URL/TOPIC` 配置，消息校验为 `SensorReading` 写库+规则评估；fake client 单测，未装依赖时服务正常启动。
-6. **v1.21 · R-08 性能基准**：`tools/benchmark.py` 测规则引擎 QPS、`/api/frames` 并发、dashboard/WS、摄像头单路帧率，产出 `docs/BENCHMARK_REPORT.md`；发现瓶颈即优化并复测。
-7. **v1.21 · R-09 已完成（v1.18.1）**：保持严格启动校验与 `.env.example`/README 同步，不重复做。
-8. **P2 · R-11 OIDC 联调**：本地 Keycloak/Authentik 或测试 IdP 配置 `PITSENTINEL_OIDC_*`，验证 token 到角色/403；写配置步骤与验收报告。无可用 IdP 时用本地 JWKS 测试服务器验证 RS256 全链路并标明边界。
-9. **P2 · R-12 多 worker 状态外置**：设计 `PITSENTINEL_STATE_BACKEND` 可选 Redis/Postgres 状态后端，单进程 SQLite 默认不变；双实例共享 dashboard/SSE 测试。
-10. **P2 · R-10 RF-DETR GPU 训练**：仅在有 GPU/标注集环境执行；否则保持 `[!]`，不伪造训练结果。
+5. **v1.21 · R-07 MQTT 接入**：`[x]` 已完成（v1.22.0）：`pitsentinel/mqtt_ingest.py` + fake client 测试 6 项 + `docs/MQTT_INTEGRATION.md`。
+6. **v1.21 · R-08 性能基准**：`[x]` 已完成（v1.22.0）：`tools/benchmark.py` + `docs/BENCHMARK_REPORT.md`。
+7. **v1.21 · R-14 前端简洁视图**：`[x]` 已完成（v1.22.0）：默认 simple 降噪 + 顶部一键切完整视图 + 桌面/移动端截图验收。
+8. **P2 · R-11 OIDC 联调**：`[x]` 已完成（v1.22.0）：本地 OIDC discovery/JWKS/RS256 全链路 + FastAPI 401/403/200 权限测试 3 项；`docs/OIDC_INTEGRATION.md`。
+9. **P2 · R-12 多 worker 状态外置**：`[x]` 已完成（v1.22.0）：`pitsentinel/state_backend.py` memory/sqlite/redis；双 uvicorn 共享 SQLite 互读实测；`docs/MULTI_WORKER_STATE.md`。
+10. **P2 · R-10 RF-DETR GPU 训练**：`[!]` 无 GPU/标注集环境保持阻塞，不伪造训练结果。
 11. **持续 · R-13 边界台账**：每版同步 `docs/CAPABILITY_MATRIX.md`，明确 Frigate NVR/FFmpeg/PTZ/GenAI、Ultralytics AGPL 权重、训练期 PyTorch、模板前端不吸收。
+
+> **收口状态（v1.22.0）**：队列中可执行项全部完成（R-02~R-09、R-11~R-14）；R-01 因合规姿态权重许可阻塞，R-10 因 GPU 环境阻塞；剩余仅 R-13 随版本持续维护边界台账。

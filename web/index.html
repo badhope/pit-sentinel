@@ -426,7 +426,7 @@ body.twin-world-open{overflow:hidden}
 .tp-section{margin-top:10px}
 .tp-label{font-size:10px;color:var(--muted);margin-bottom:5px}
 .tp-options{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
-#densityOptions{grid-template-columns:repeat(2,1fr)}
+#densityOptions{grid-template-columns:repeat(3,1fr)}
 .tp-options button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:7px 4px;font-size:10px}
 .tp-options button.active{background:var(--orange);border-color:var(--orange);color:#fff;font-weight:600}
 .tp-hint{margin-top:10px;font-size:10px;line-height:1.55;color:var(--muted)}
@@ -527,6 +527,24 @@ html[data-density="compact"] .btn{padding:6px 10px;font-size:11px}
 html[data-density="compact"] .nav button{padding:7px 10px;font-size:12px}
 html[data-density="compact"] .graph-canvas{height:520px}
 html[data-density="compact"] .topbar{height:54px}
+/* 简洁阅读模式（默认）：先给核心动作和信息，解释性长文/次要卡片一键切完整查看 */
+html[data-density="simple"] .view-head p,
+html[data-density="simple"] .view-head .eyebrow-extra,
+html[data-density="simple"] .note-box,
+html[data-density="simple"] .scroll-hint,
+html[data-density="simple"] .footer-note,
+html[data-density="simple"] .risk-foot small,
+html[data-density="simple"] .panel-head .sub:not(#activeCamName):not(#liveCamTag){display:none}
+html[data-density="simple"] .domain-bar{display:none}
+html[data-density="simple"] .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+html[data-density="simple"] .stats .stat:nth-child(n+3){display:none}
+html[data-density="simple"] #view-overview .grid-2 > .panel:first-child{display:none}
+html[data-density="simple"] #view-overview .grid-2{grid-template-columns:1fr}
+html[data-density="simple"] .trigger-row{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}
+html[data-density="simple"] .trigger-row .trigger{white-space:nowrap}
+html[data-density="simple"] .view-head{margin-bottom:18px}
+html[data-density="simple"] .view-head h1{margin-top:4px}
+html[data-density="simple"] #densityBtn{border-color:var(--orange);color:var(--orange)}
 @media (max-width:760px){
   .nav{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:4px!important}
   .nav-group{display:contents}
@@ -739,6 +757,7 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
       <div class="top-right">
         <span class="tag" id="apiStatus" title="后端连接状态">检测后端…</span>
         <div class="clock" id="clock">2026-12-28 14:32:08</div>
+        <button class="btn ghost icon-btn" id="densityBtn" type="button" title="切换简洁视图 / 完整视图" aria-pressed="true">简洁视图</button>
         <button class="btn ghost icon-btn" id="themeBtn" type="button" aria-haspopup="dialog" title="主题与界面设置">☾ 主题</button>
         <button class="btn ghost icon-btn" id="nightBtn" type="button" aria-pressed="false" title="切换三维/视频夜间工况演示">夜间工况</button>
       </div>
@@ -1237,10 +1256,11 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
     <button type="button" data-theme-mode="dark">夜间指挥</button>
   </div></div>
   <div class="tp-section"><div class="tp-label">信息密度</div><div class="tp-options" id="densityOptions">
+    <button type="button" data-density-mode="simple">简洁</button>
     <button type="button" data-density-mode="comfortable">舒适</button>
     <button type="button" data-density-mode="compact">紧凑</button>
   </div></div>
-  <div class="tp-hint">主题选择保存在本机浏览器；夜间工况（灯光模拟）在顶部单独切换。</div>
+  <div class="tp-hint">默认「简洁」只保留核心动作与风险信息，解释性长文和次要卡片点顶部「完整视图」展开；选择保存在本机浏览器。</div>
 </div>
 
 <div class="cmdk" id="cmdk" role="dialog" aria-modal="true" aria-label="命令面板" aria-hidden="true">
@@ -2524,6 +2544,7 @@ function renderSparkCharts(){
     window.addEventListener('resize', () => $$('.spark-chart').forEach(el => { const c = echarts.getInstanceByDom(el); if(c) c.resize(); }));
   }
   $$('.spark-chart').forEach(el => {
+    if(!el.clientWidth || !el.clientHeight) return;
     const id = el.dataset.sensor;
     const data = sensorSeries(id);
     const meta = state.sensors[id] || {};
@@ -2610,24 +2631,27 @@ document.addEventListener('click', e => {
 /* ================= 主题与界面设置 ================= */
 const ThemeUI = {
   themeKey: 'pitsentinel_theme', densityKey: 'pitsentinel_density',
-  mode: 'auto', density: 'comfortable',
+  mode: 'auto', density: 'simple',
   effective(){ return this.mode === 'auto' ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : this.mode; },
   apply(){
     document.documentElement.dataset.theme = this.effective();
     document.documentElement.dataset.density = this.density;
     const themeBtn = $('#themeBtn');
     if(themeBtn) themeBtn.textContent = (this.effective() === 'dark' ? '☀' : '☾') + ' 主题';
+    const densityBtn = $('#densityBtn');
+    if(densityBtn) { densityBtn.textContent = this.density === 'simple' ? '简洁视图' : '完整视图'; densityBtn.setAttribute('aria-pressed', String(this.density === 'simple')); }
     $$('#themeOptions [data-theme-mode]').forEach(b => b.classList.toggle('active', b.dataset.themeMode === this.mode));
     $$('#densityOptions [data-density-mode]').forEach(b => b.classList.toggle('active', b.dataset.densityMode === this.density));
     if(typeof renderSparkCharts === 'function') setTimeout(() => { try { renderSparkCharts(); } catch(e){} }, 30);
     if(typeof GraphUI !== 'undefined' && GraphUI.chart && GraphUI.data) setTimeout(() => GraphUI.render(), 30);
   },
   setTheme(mode){ this.mode = ['auto','light','dark'].includes(mode) ? mode : 'auto'; try { localStorage.setItem(this.themeKey, this.mode); } catch(e){} this.apply(); },
-  setDensity(d){ this.density = d === 'compact' ? 'compact' : 'comfortable'; try { localStorage.setItem(this.densityKey, this.density); } catch(e){} this.apply(); },
+  setDensity(d){ this.density = ['simple','comfortable','compact'].includes(d) ? d : 'simple'; try { localStorage.setItem(this.densityKey, this.density); } catch(e){} this.apply(); },
   init(){
-    try { this.mode = localStorage.getItem(this.themeKey) || 'auto'; this.density = localStorage.getItem(this.densityKey) || 'comfortable'; } catch(e){}
+    try { this.mode = localStorage.getItem(this.themeKey) || 'auto'; this.density = localStorage.getItem(this.densityKey) || 'simple'; } catch(e){}
     this.apply();
     const panel = $('#themePanel'), btn = $('#themeBtn');
+    $('#densityBtn')?.addEventListener('click', () => this.setDensity(this.density === 'simple' ? 'comfortable' : 'simple'));
     btn?.addEventListener('click', e => { e.stopPropagation(); const open = panel.classList.toggle('open'); panel.setAttribute('aria-hidden', open ? 'false' : 'true'); });
     $('#themeClose')?.addEventListener('click', () => { panel.classList.remove('open'); panel.setAttribute('aria-hidden','true'); });
     panel?.addEventListener('click', e => e.stopPropagation());

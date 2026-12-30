@@ -113,6 +113,14 @@ class FrontendE2ETests(unittest.TestCase):
         try:
             page.goto(self.base_url, wait_until="domcontentloaded", timeout=15000)
             page.wait_for_selector('.nav [data-view-btn="cameras"]', timeout=15000)
+            # R-14：默认简洁视图，可一键切完整视图再切回
+            self.assertEqual(page.evaluate("() => document.documentElement.dataset.density"), "simple")
+            self.assertEqual(page.inner_text("#densityBtn"), "简洁视图")
+            page.click("#densityBtn")
+            self.assertEqual(page.evaluate("() => document.documentElement.dataset.density"), "comfortable")
+            self.assertEqual(page.inner_text("#densityBtn"), "完整视图")
+            page.click("#densityBtn")
+            self.assertEqual(page.evaluate("() => document.documentElement.dataset.density"), "simple")
             page.click('.nav [data-view-btn="cameras"]')
             page.wait_for_timeout(500)
             self.assertFalse(page.eval_on_selector("#liveCamStartBtn", "e => e.disabled"))

@@ -144,6 +144,12 @@ start.bat
 54. **RTSP 真实流长时验收与断流重连（R-03）**：`CameraEntry.reconnects` 累计重连尝试次数并在 `GET /api/cameras` 暴露 `reconnects`；修复 RTSP `connect()` 首次重连失败直接 `break`、不按 `PITSENTINEL_RTSP_RECONNECT_ATTEMPTS` 连续重试的真实 bug（改为 while 循环重试）；本地 MediaMTX v1.9.3 + ffmpeg 真实 RTSP 流连续挂机 **30 分钟**、计划断流 2 次均自动恢复（8841 帧、平均 4.991 fps、稳态 RSS 约 337MB / 线程 30 无泄漏）；报告见 [`docs/RTSP_SOAK_REPORT.md`](docs/RTSP_SOAK_REPORT.md)；新增 `test_rtsp_reconnect_retries_after_failed_connect` 测试。
 55. **赛题 06 一键演示验收（R-04）**：新增 `tools/demo_acceptance.py`，一条命令启动临时 FastAPI + SQLite → 灌入并执行 8 个演示场景 → 抓取 dashboard/告警/证据/片段摘要 JSON → Playwright 桌面与移动端截图 → 生成 [`docs/ACCEPTANCE_REPORT.md`](docs/ACCEPTANCE_REPORT.md) 与 `docs/acceptance_result.json`；实测 8/8 场景全部返回、12 条告警/12 份证据包可读取、144 项测试收集；README 命令：`python3 tools/demo_acceptance.py`（可选 `--video /path/video.avi` 验证片段录制）。
 
+56. **MQTT 传感器接入（R-07，可选依赖）**：新增 `pitsentinel/mqtt_ingest.py`（延迟导入 `paho-mqtt`，`requirements-mqtt.txt`）；`PITSENTINEL_MQTT_URL/TOPIC` 配置后订阅 JSON 消息（单条/数组/`{"readings":[...]}`），校验为 `SensorReading` 后进入统一 `FrameIn` 入口写时序+规则评估+告警；未配置不启用、未装依赖不影响启动；`GET /api/ready` 的 `checks.mqtt` 暴露连接/消息/解析错误状态并脱敏 URL；fake client 测试 6 项；见 [`docs/MQTT_INTEGRATION.md`](docs/MQTT_INTEGRATION.md)。
+57. **性能基准与并发压测（R-08）**：新增 `tools/benchmark.py`：规则引擎单进程 QPS、`/api/frames` 50 并发、`/api/dashboard` 读取延迟、真实 PPE ONNX 单路推理 FPS；报告 [`docs/BENCHMARK_REPORT.md`](docs/BENCHMARK_REPORT.md)（本机 50 并发 p95 约百毫秒级、PPE 单路 CPU 约十几 FPS，报告里给复现命令与边界）。
+58. **前端简洁视图与信息降噪（R-14）**：默认信息密度改为「简洁」——隐藏解释性长段落、note 提示、副标题、领域切换条、概览次要传感器面板与次要统计卡，把 8 个场景触发收成横向滚动单行，页面高度明显降低；顶部「简洁视图 / 完整视图」一键切换，主题面板新增简洁/舒适/紧凑三档并持久化；E2E/静态检查 0 错，真实后端桌面与移动端截图见 `docs/screenshots/acceptance-overview*.png`。
+59. **真实 OIDC RS256 联调（R-11）**：新增本地测试 OIDC 提供商 `tools/oidc_local_idp.py`（真实 RSA 签名 + `/.well-known/openid-configuration` + JWKS HTTP 服务）与 `tests/test_oidc_integration.py` 3 项——验证 discovery→JWKS→RS256 验签、admin/viewer 角色映射、错误 audience/issuer/篡改 token 拒绝、FastAPI 写接口匿名 401 / viewer 403 / admin 200；配置步骤与 Keycloak/Authentik 生产配置见 [`docs/OIDC_INTEGRATION.md`](docs/OIDC_INTEGRATION.md)。边界：本地测试 IdP 验证完整 OIDC 协议栈，未在真实 Keycloak 登录页做浏览器 SSO。
+60. **多 worker 状态外置（R-12）**：新增 `pitsentinel/state_backend.py`（`memory` 默认 / `sqlite` 共享表原子版本号 / `redis` 可选延迟导入）；`app.py` 的 `/api/frames`、摄像头入库、演示场景、seed/reset、`/api/state`、`/api/dashboard`、`/api/events` 统一走共享最新态与版本号；`/api/ready` 暴露 `checks.state_backend`；`tests/test_state_backend.py` 3 项；双 uvicorn 实例共享 SQLite 实测互读最新场景与版本号；说明见 [`docs/MULTI_WORKER_STATE.md`](docs/MULTI_WORKER_STATE.md)。
+
 ## 深基坑 R1–R8 规则场景
 
 | 规则 | 场景 / 触发帧 | 判定与分级 | 前端与 3D 联动 |
@@ -200,7 +206,7 @@ start.bat
 │   ├── index.html          # 一体化前端（由 tools/build_web.py 生成）
 │   ├── assets/             # 8 类高清 PBR 贴图/法线/粗糙度、360° 环境全景、日/夜背景、监控底图、CC0 glTF 模型及授权文件
 │   └── vendor/             # three.module.js、addons/、cannon-es.js、echarts.min.js
-├── tests/                  # 145 项自动测试（144 常规 + 1 可选 Playwright E2E；含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
+├── tests/                  # 158 项自动测试（157 常规 + 1 可选 Playwright E2E；含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
 ├── tools/                  # 边缘视频入口、前端重建脚本、RF-DETR 训练/导出辅助
 ├── deploy/                 # PostGIS 初始化 SQL、OTel Collector 配置
 ├── docs/                   # 能力覆盖矩阵、现场旁路试点与评估方案、素材来源与许可清单
@@ -283,7 +289,7 @@ cd 基坑哨兵_后端
 python3 -m unittest discover -s tests -v
 ```
 
-当前 **145 项测试（144 常规 + 1 可选 Playwright E2E）**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑/姿态关键点区域、YOLOv5/v8、RF-DETR 与 YOLO-pose ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、告警分页过滤与字段级 diff、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、Alembic 初始迁移升级、应用 lifespan 启停、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 144 项常规测试全部通过（无 ONNX 模型时检测器相关用例自动跳过）；`PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 可运行真实浏览器 E2E（CI 已配置可选 `e2e` job）；
+当前 **158 项测试（157 常规 + 1 可选 Playwright E2E）**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑/姿态关键点区域、YOLOv5/v8、RF-DETR 与 YOLO-pose ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、告警分页过滤与字段级 diff、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、Alembic 初始迁移升级、应用 lifespan 启停、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 157 项常规测试全部通过（无 ONNX 模型时检测器相关用例自动跳过）；`PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 可运行真实浏览器 E2E（CI 已配置可选 `e2e` job）；
 
 ## 前端修改后的同步方式
 
@@ -336,6 +342,10 @@ PYTHONPATH=. python3 tools/run_edge_video.py /path/to/video.mp4 \
 | `PITSENTINEL_REVIEW` | 设为 `1` 启用静止目标过滤与事件复核分级（`result["review"]`） |
 | `PITSENTINEL_SMTP_HOST/PORT/USER/PASSWORD/TLS` | SMTP 邮件告警服务器配置（端口 465 自动 SSL，其余可用 STARTTLS） |
 | `PITSENTINEL_ALERT_EMAIL_FROM/TO` | 邮件发件人与收件人（多个逗号分隔）；未配置时邮件通道关闭 |
+| `PITSENTINEL_STATE_BACKEND` / `PITSENTINEL_REDIS_URL` | `memory`（默认）/ `sqlite`（多 worker 共享同库 runtime_state 表）/ `redis`（需 `pip install redis` + Redis URL）；多 worker 共享最新帧状态与 SSE 版本号 |
+| `PITSENTINEL_OIDC_ISSUER` / `PITSENTINEL_OIDC_AUDIENCE` / `PITSENTINEL_OIDC_JWKS_URL` | 真实 OIDC RS256 身份认证（discovery/JWKS/角色映射）；Keycloak/Authentik 配置见 `docs/OIDC_INTEGRATION.md` |
+| `PITSENTINEL_MQTT_URL` / `PITSENTINEL_MQTT_TOPIC` | 可选 MQTT 传感器接入（如 `mqtt://host:1883` / `pitsentinel/sensors/+`）；未设置不启用；需 `pip install -r requirements-mqtt.txt` |
+| `PITSENTINEL_MQTT_USERNAME` / `PITSENTINEL_MQTT_PASSWORD` / `PITSENTINEL_MQTT_CLIENT_ID` | MQTT 账号、密码、客户端 ID（可选；URL 凭据在 `/api/ready` 中脱敏） |
 | `PITSENTINEL_PRODUCTION` / `PITSENTINEL_ALLOW_OPEN_AUTH` | 生产模式严格启动校验：`PITSENTINEL_PRODUCTION=1` 时若仍为匿名管理员（未配置 RBAC/JWT/OIDC）、`PITSENTINEL_CORS_ORIGINS=*`、`PITSENTINEL_JWT_SECRET` 少于 32 字符或鉴权配置无效，启动直接报错并列出修复项；默认演示模式（未设置 PRODUCTION）不受影响，`/api/metrics` 的 `runtime.warnings` 仍保留提示 |
 
 ## 生产部署安全配置（R-09）

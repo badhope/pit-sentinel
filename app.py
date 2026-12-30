@@ -32,6 +32,7 @@ from pitsentinel.domains import DomainRegistry
 from pitsentinel.engine import RiskEngine
 from pitsentinel.edge_pipeline import EdgePipeline
 from pitsentinel.notify import EmailNotifier, WebhookNotifier
+from pitsentinel.mqtt_ingest import MQTTIngestor
 from pitsentinel.schemas import (
     DetectionIn,
     EnvironmentState,
@@ -43,6 +44,7 @@ from pitsentinel.object_store import ObjectStore
 from pitsentinel.observability import Observability
 from pitsentinel.pg_mirror import PgMirror
 from pitsentinel.store import AlertStore
+from pitsentinel.state_backend import make_state_backend
 
 # FastMCP 子应用：lifespan 需要交给父 FastAPI，否则 streamable HTTP 会话组未初始化。
 # fastmcp 缺失时核心程序仍可启动，只是不挂载 /mcp 只读工具面。
@@ -52,8 +54,33 @@ except Exception:  # noqa: BLE001
     _mcp_app = None
 
 
+def _apply_mqtt_readings(readings: list[SensorReading]) -> dict[str, Any]:
+    """MQTT 传感器消息进入统一帧入口：写时序 + 规则评估 + 告警/审计。"""
+    frame = FrameIn(
+        camera_id=os.environ.get("PITSENTINEL_MQTT_CAMERA_ID", "MQTT"),
+        timestamp=time.time(),
+        sensors=readings,
+    )
+    return ingest_frame(frame, None)
+
+
+def _start_mqtt_if_configured() -> None:
+    global MQTT_INGESTOR
+    if MQTT_INGESTOR is not None and MQTT_INGESTOR.started:
+        return
+    ingestor = MQTTIngestor.from_env(on_readings=_apply_mqtt_readings)
+    if ingestor is None:
+        return
+    try:
+        ingestor.start()
+        MQTT_INGESTOR = ingestor
+    except Exception as exc:  # noqa: BLE001 - MQTT 不可用不阻断演示/其他接口；状态可在 /api/ready 查看
+        ingestor.last_error = str(exc)
+        MQTT_INGESTOR = ingestor
+
+
 async def _startup_tasks() -> None:
-    """启动钩子：生产模式严格安全校验；PITSENTINEL_RESTORE_CAMERAS=1 时按台账恢复摄像头任务。"""
+    """启动钩子：生产安全校验 → 按台账恢复摄像头 → 启动可选 MQTT 传感器订阅。"""
     if CORE_SETTINGS.production:
         _st = auth.status()
         errors = CORE_SETTINGS.startup_security_errors(
@@ -62,21 +89,28 @@ async def _startup_tasks() -> None:
         )
         if errors:
             raise RuntimeError("生产模式安全配置检查未通过：\n- " + "\n- ".join(errors))
-    if os.environ.get("PITSENTINEL_RESTORE_CAMERAS", "1") not in {"1", "true", "True"}:
-        return
-    for cfg in store.list_camera_configs():
-        if not cfg.get("is_active"):
-            continue
-        try:
-            await camera_manager.start_camera(
-                cfg["camera_id"], cfg["source_type"], cfg["source_uri"],
-                environment=cfg.get("environment") or {},
-            )
-        except Exception:  # noqa: BLE001 - 单路摄像头失败不阻断服务启动
-            continue
+    if os.environ.get("PITSENTINEL_RESTORE_CAMERAS", "1") in {"1", "true", "True"}:
+        for cfg in store.list_camera_configs():
+            if not cfg.get("is_active"):
+                continue
+            try:
+                await camera_manager.start_camera(
+                    cfg["camera_id"], cfg["source_type"], cfg["source_uri"],
+                    environment=cfg.get("environment") or {},
+                )
+            except Exception:  # noqa: BLE001 - 单路摄像头失败不阻断服务启动
+                continue
+    _start_mqtt_if_configured()
 
 
 async def _shutdown_tasks() -> None:
+    global MQTT_INGESTOR
+    if MQTT_INGESTOR is not None:
+        try:
+            MQTT_INGESTOR.stop()
+        except Exception:  # noqa: BLE001
+            pass
+        MQTT_INGESTOR = None
     try:
         await camera_manager.stop_all()
     except Exception:  # noqa: BLE001
@@ -107,7 +141,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.20.0",
+    version="1.22.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -170,7 +204,11 @@ APP_STARTED_AT = time.time()
 DEMO_SCENARIOS = ("cross", "intrusion", "ramp", "sensor", "edge", "ppe", "surcharge", "rain")
 EVIDENCE_MIN_INTERVAL_S = float(CORE_SETTINGS.evidence_min_interval_s)
 STATE_VERSION = 0
+STATE_BACKEND = make_state_backend(
+    os.environ.get("PITSENTINEL_STATE_BACKEND", "memory"), str(DB_PATH), os.environ.get("PITSENTINEL_REDIS_URL", ""),
+)
 _agent_service: AgentService | None = None
+MQTT_INGESTOR: MQTTIngestor | None = None
 
 
 def get_agent_service() -> AgentService:
@@ -184,7 +222,7 @@ def get_agent_service() -> AgentService:
             dashboard=dashboard_payload,
             list_alerts=lambda status, limit: store.list_alerts(status)[: max(1, int(limit or 20))],
             get_alert=lambda alert_id: store.get_alert(alert_id),
-            latest=lambda: LATEST,
+            latest=lambda: _get_latest(),
             settings=settings,
             knowledge_dir=knowledge_dir,
             sensor_history=lambda sid, hours: store.sensor_history(sid, hours),
@@ -227,7 +265,7 @@ def _default_assets() -> list[dict[str, Any]]:
             "id": f"GW-{pid}", "name": f"{pack.name} · 边缘网关", "kind": "gateway", "domain": pid,
             "location": "现场边缘机房" if pid != "tunnel" else "隧道口弱电箱",
             "last_heartbeat": now - gateway_offsets.get(pid, 120),
-            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.20.0", "domains": pack.name},
+            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.22.0", "domains": pack.name},
         })
     return assets
 
@@ -246,9 +284,31 @@ def _ensure_default_config_version() -> None:
 _ensure_default_config_version()
 
 
+def _get_latest() -> dict[str, Any] | None:
+    """读取最新帧状态：memory 保持全局变量，sqlite/redis 从共享后端读取。"""
+    if getattr(STATE_BACKEND, "kind", "memory") == "memory":
+        return LATEST
+    return STATE_BACKEND.get_latest()
+
+
+def _set_latest(value: dict[str, Any] | None) -> None:
+    """写入最新帧状态：同时更新进程内缓存与可选外置后端。"""
+    global LATEST
+    LATEST = value
+    if getattr(STATE_BACKEND, "kind", "memory") != "memory":
+        STATE_BACKEND.set_latest(value)
+
+
+def _state_version() -> int:
+    return int(STATE_BACKEND.get_version()) if getattr(STATE_BACKEND, "kind", "memory") != "memory" else STATE_VERSION
+
+
 def _bump_state() -> None:
     global STATE_VERSION
-    STATE_VERSION += 1
+    if getattr(STATE_BACKEND, "kind", "memory") == "memory":
+        STATE_VERSION += 1
+    else:
+        STATE_VERSION = int(STATE_BACKEND.bump_version())
 
 # 将前端页面与本地贴图 / Three.js 打包为同源静态资源，方便本地或内网直接运行。
 if (WEB_DIR / "assets").is_dir():
@@ -445,6 +505,16 @@ def readiness() -> dict[str, Any]:
         ok = False
     checks["auth"] = {"ok": True, **auth.status()}
     checks["metrics"] = {"ok": True, "prometheus": "/metrics", "otel": obs.otel}
+    mqtt_status = MQTT_INGESTOR.status() if MQTT_INGESTOR is not None else {
+        "enabled": False, "started": False, "connected": False, "topic": "", "url": "",
+        "messages_received": 0, "readings_received": 0, "parse_errors": 0, "last_error": "",
+    }
+    checks["mqtt"] = {"ok": (not mqtt_status["enabled"]) or bool(mqtt_status["connected"]), **mqtt_status}
+    try:
+        checks["state_backend"] = {"ok": True, **STATE_BACKEND.status()}
+    except Exception as exc:  # noqa: BLE001
+        ok = False
+        checks["state_backend"] = {"ok": False, "error": type(exc).__name__}
     return {"status": "ok" if ok else "degraded", "service": "pitsentinel", "version": app.version, "checks": checks}
 
 
@@ -616,7 +686,7 @@ def _persist_camera_result(camera_id: str, result: dict[str, Any], frame: Any = 
         store.record_sensor_readings(camera_id, float(result.get("timestamp") or now), reads, domain="deep_pit")
     result["alerts"] = alerts
     result["stats"] = store.stats()
-    LATEST = result
+    _set_latest(result)
     _bump_state()
     return result
 
@@ -683,7 +753,7 @@ def ingest_frame(frame: FrameIn, _auth: None = Depends(require_write_auth)) -> d
     result["sensor_readings_persisted"] = readings
     result["alerts"] = alerts
     result["stats"] = store.stats()
-    LATEST = result
+    _set_latest(result)
     _bump_state()
     if alerts:
         store.audit("edge", "frame.alerts", "frame", frame.camera_id,
@@ -917,9 +987,10 @@ def camera_result(camera_id: str) -> dict[str, Any]:
 
 @app.get("/api/state")
 def latest_state() -> dict[str, Any]:
-    if LATEST is None:
+    latest = _get_latest()
+    if latest is None:
         return {"message": "尚未接收到视频检测帧", "alerts": store.list_alerts(), "stats": store.stats()}
-    return {**LATEST, "alerts": store.list_alerts(), "stats": store.stats()}
+    return {**latest, "alerts": store.list_alerts(), "stats": store.stats()}
 
 
 @app.get("/api/alerts")
@@ -1235,19 +1306,21 @@ def demo_frame(scenario: Literal["cross", "intrusion", "ramp", "sensor", "edge",
 
 def _run_demo_scenario(scenario: str) -> dict[str, Any]:
     """直接执行一次赛题 06 演示帧：规则引擎计算 -> SQLite 写入 -> 返回结果。"""
-    global LATEST
     frame = FrameIn.model_validate(demo_frame(scenario))  # type: ignore[arg-type]
     result = ingest_frame(frame)
     result["scenario"] = scenario
-    if LATEST is not None:
-        LATEST["scenario"] = scenario
+    cur = _get_latest()
+    if cur is not None:
+        cur["scenario"] = scenario
+        _set_latest(cur)
     return result
 
 
 def dashboard_payload() -> dict[str, Any]:
     latest = None
-    if LATEST is not None:
-        latest = {**LATEST}
+    raw_latest = _get_latest()
+    if raw_latest is not None:
+        latest = {**raw_latest}
         if "scenario" not in latest:
             rules = {e.get("rule") for e in latest.get("events", [])}
             for name, rule in (("edge", "edge"), ("ppe", "ppe"), ("surcharge", "surcharge"), ("rain", "rain"), ("sensor", "sensor"), ("intrusion", "intrusion"), ("ramp", "ramp"), ("cross", "cross")):
@@ -1280,7 +1353,7 @@ async def events(request: Request) -> EventSourceResponse:
         while True:
             if await request.is_disconnected():
                 break
-            current = STATE_VERSION
+            current = _state_version()
             if current != last_version:
                 last_version = current
                 yield {"event": "dashboard", "data": json.dumps(dashboard_payload(), ensure_ascii=False)}
@@ -1318,9 +1391,8 @@ def _seed_demo_sensor_series() -> None:
 
 
 def _seed_demo_data() -> None:
-    global LATEST, STATE_VERSION
     store.clear()
-    LATEST = None
+    _set_latest(None)
     if _agent_service is not None and _agent_service.db_path == str(store.path):
         _agent_service.store.reset_agent_data()
     # 先补齐四测点历史小时序，再灌入四个场景；最后一个场景作为最新画面。
@@ -1345,7 +1417,7 @@ def _seed_demo_data() -> None:
     if ramp:
         store.transition(ramp["id"], "confirm")
         store.transition(ramp["id"], "start")
-    STATE_VERSION += 1
+    _bump_state()
 
 
 @app.post("/api/demo/seed")
