@@ -1,6 +1,6 @@
 # 基坑哨兵 · 后续完善计划书
 
-> 基线版本：**v1.17.0**（commit `36fcc96`，136 项测试通过）
+> 当前版本：**v1.18.0**（基线 v1.17.0 commit `36fcc96` 136 项测试；v1.18.0 完成 R-05/R-06，共 137 项测试含 1 项可选 Playwright E2E）
 > 编制目的：把参考项目吸收后的剩余缺口、已有能力优化项和工程化补强统一列成可执行清单。后续按本计划书逐项推进，不需要再反复确认“还要加什么”。
 > 配套文档：开源参考能力覆盖矩阵见仓库 `docs/CAPABILITY_MATRIX.md`；本文件同步保存在仓库 `docs/ROADMAP.md`。
 
@@ -73,7 +73,7 @@
 
 ### P1 · 产品体验与工程化
 
-#### [ ] R-05 告警详情页展示证据片段与快照
+#### [x] R-05 告警详情页展示证据片段与快照
 - 现状：`/api/alerts/{id}/clips`、`/api/alerts/{id}/evidence` 已提供片段元数据与 URL；前端告警页面尚未展示片段/快照链接（仅摄像头面板显示最近片段）。
 - 要做：
   - 告警详情面板增加“证据片段/触发帧快照”区域，调用 `/api/alerts/{id}/clips`；
@@ -81,14 +81,16 @@
   - 静态演示模式隐藏或显示说明；移动端适配；
   - Playwright 截图验收（桌面 + 移动端）并更新 README 截图。
 - 验收：真实后端 + 测试片段可点击下载；前端静态检查 0 错；截图入库。
+- **完成记录（v1.18.0）**：证据回放弹窗右侧新增「证据片段与触发帧」面板，读取 `/api/alerts/{id}/evidence` 的 `clips`（缺失时回退 `/api/alerts/{id}/clips`），展示触发帧缩略图、事件键、摄像头、时间、帧数、体积与 MP4/JPEG 下载链接；无片段给出明确空态。真实后端 + CC-BY-4.0 PPE 模型生成 41 帧本地片段并验证缩略图加载（1280×720）与下载链接；截图 `docs/screenshots/alert-clips.png`（桌面）、`alert-clips-mobile.png`（移动端）；`shot.py prototype/index.html` 0 错 0 裂图。
 
-#### [ ] R-06 Playwright 自动化 E2E 纳入测试/CI
+#### [x] R-06 Playwright 自动化 E2E 纳入测试/CI
 - 现状：已用 Playwright 手工验收截图；测试套件是 Python unittest，CI 未跑浏览器。
 - 要做：
   - 新增 `tests/test_e2e_playwright.py`（可用环境变量 `PITSENTINEL_E2E=1` 启用，CI 单独 job 安装 chromium）；
   - 覆盖：加载首页 → 切视频巡检 → 填表启动临时文件摄像头 → 截图 → 停止；
   - 清理临时数据库/视频/数据目录。
 - 验收：本地开启 E2E 通过；默认测试不依赖浏览器仍全绿；CI 配置可选 E2E job。
+- **完成记录（v1.18.0）**：新增 `tests/test_e2e_playwright.py`（`PITSENTINEL_E2E=1` 启用、默认 skip），启动临时 uvicorn + 临时 DB/数据目录 + 临时 AVI 视频，真实浏览器完成切视频巡检 → 填表启动文件摄像头 → 等待 MJPEG 首帧与计数 HUD → 截图 → 停止，并清理临时资源；`.github/workflows/ci.yml` 增加 `e2e` job（安装 playwright/chromium、下载 ONNX、`continue-on-error: true`）；本地 `PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 1 passed，默认套件 136 passed / 1 skipped，ruff 通过。
 
 #### [ ] R-07 传感器协议接入：MQTT
 - 现状：传感器读数通过 `/api/frames` 和 `record_sensor_readings` 写入；参考项目没有 MQTT，但现场监测常用。
@@ -147,8 +149,8 @@
 
 | 版本 | 内容 | 说明 |
 |---|---|---|
-| v1.18 | R-05 告警详情片段 UI + R-06 Playwright E2E | 纯本地可完成，直接补 UI 与 CI 验收 |
-| v1.19 | R-01 真实姿态（有合规权重时）+ R-02 PPE 精度报告 | 真实素材与评估报告，需要准备本地测试集 |
+| v1.18 | R-05 告警详情片段 UI + R-06 Playwright E2E | ✅ 已完成（v1.18.0）：证据片段面板 + 可选 E2E job |
+| v1.19 | R-01 真实姿态（有合规权重时）+ R-02 PPE 精度报告 | 下一阶段：真实素材与评估报告，需要准备本地测试集 |
 | v1.20 | R-03 RTSP 长时验收 + R-04 一键验收脚本 | 真实长跑与可复现验收 |
 | v1.21 | R-07 MQTT + R-08 性能基准 + R-09 安全加固 | 产品化与现场适配 |
 | 待 GPU | R-10 RF-DETR 训练 | 有 GPU 环境后单独执行 |
@@ -172,7 +174,7 @@
 | 优先级 | 数量 | 已完成 | 待做 | 环境阻塞 |
 |---|---|---|---|---|
 | P0 | 4 | 0 | R-01~R-04（R-02 部分有真实 PPE 实测基础） | 0 |
-| P1 | 5 | 0 | R-05~R-09 | 0 |
+| P1 | 5 | 2 | R-07~R-09 | 0 |
 | P2 | 4 | 0 | R-11、R-12；R-13 持续维护 | R-10 需 GPU |
 
-> 说明：v1.17.0 已完成的 136 项测试与核心开源能力见 `docs/CAPABILITY_MATRIX.md`；本计划书只列**尚未完成**的事项，避免重复记录已完成项。后续每完成一项，将对应条目标 `[x]` 并记录版本/提交号。
+> 说明：v1.18.0 已完成的 137 项测试（136 常规 + 1 可选 E2E）与核心开源能力见 `docs/CAPABILITY_MATRIX.md`；本计划书只列尚未完成的事项（已完成的 R-05/R-06 保留记录并标记 `[x]`）。后续每完成一项，将对应条目标 `[x]` 并记录版本/提交号。

@@ -617,6 +617,18 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
 .ev-tl-body{font-size:11px;line-height:1.5}
 .ev-tl-body b{font-weight:600}
 .ev-tl-body span{display:block;color:var(--muted);font-size:10px;word-break:break-word}
+
+/* ===== 告警证据片段 ===== */
+.ev-clips{display:flex;flex-direction:column;gap:8px;padding:10px 12px;max-height:240px;overflow:auto}
+.ev-clip-row{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--panel-2);display:flex;gap:10px;align-items:center}
+.ev-clip-thumb{width:72px;height:54px;object-fit:cover;border-radius:6px;border:1px solid var(--line);flex:0 0 72px;background:#0b171e}
+.ev-clip-info{min-width:0;flex:1;font-size:11px;line-height:1.55}
+.ev-clip-info b{display:block;font-size:12px;color:var(--ink);word-break:break-all}
+.ev-clip-info span{display:block;color:var(--muted)}
+.ev-clip-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.ev-clip-links a{font-size:11px;color:var(--blue);text-decoration:none}
+.ev-clip-links a:hover{text-decoration:underline}
+
 .ev-side{display:flex;flex-direction:column;gap:12px;min-width:0}
 .ev-snapshots{padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px;max-height:180px;overflow:auto}
 .ev-snap-btn{display:flex;gap:8px;align-items:center;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);border-radius:8px;padding:7px 8px;text-align:left;font-size:10px}
@@ -1263,6 +1275,7 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
         </div>
       </div>
       <aside class="ev-side">
+        <div class="panel"><div class="panel-head"><h3>证据片段与触发帧</h3><span class="tag" id="evClipCount">0 个</span></div><div id="evClips" class="ev-clips"><div class="empty">加载中…</div></div></div>
         <div class="panel"><div class="panel-head"><h3>证据快照</h3><span class="tag" id="evSnapshotCount">0 帧</span></div><div id="evSnapshots" class="ev-snapshots"></div></div>
         <div class="panel"><div class="panel-head"><h3>关联监测曲线</h3><span class="tag" id="evSensorLabel"></span></div><div id="evSensorChart" class="ev-sensor-chart"><div class="empty">加载中…</div></div></div>
         <div class="panel"><div class="panel-head"><h3>结构化证据 JSON</h3></div><pre id="evJson" class="ev-json"></pre></div>
@@ -3285,12 +3298,16 @@ const EvidenceUI = {
     $('#evTitle').textContent = '告警证据回放'; $('#evMeta').textContent = '加载证据包…';
     const ab = $('#evArchiveBtn'); if(ab){ ab.disabled = false; ab.textContent = '归档证据'; }
     $('#evTimeline').innerHTML = '<div class="empty">加载中…</div>';
+    $('#evClips').innerHTML = '<div class="empty">加载中…</div>'; $('#evClipCount').textContent = '0 个';
     $('#evSnapshots').innerHTML = '<div class="empty">加载中…</div>';
     $('#evStats').innerHTML = ''; $('#evJson').textContent = '{}';
     $('#evSensorChart').innerHTML = '<div class="empty">加载中…</div>';
     try {
       const d = await API.request('/api/alerts/' + encodeURIComponent(alertId) + '/evidence');
       if(this.alertId !== alertId) return;
+      if(!Array.isArray(d.clips)){
+        try { const c = await API.request('/api/alerts/' + encodeURIComponent(alertId) + '/clips'); d.clips = c.items || []; } catch(e){ d.clips = []; }
+      }
       this.data = d;
       this.snapIndex = Math.max(0, (d.snapshots || []).length - 1);
       this.render();
@@ -3368,8 +3385,25 @@ const EvidenceUI = {
       return `<button type="button" class="ev-snap-btn ${i === this.snapIndex ? 'active' : ''}" data-ev-snap="${i}"><b>${esc(p.camera_id || a.camera_id || 'CAM')} · ${esc(sn.kind || 'frame')}</b><span>${esc(ts)}</span></button>`;
     }).join('') : '<div class="empty">该告警没有帧快照，仅显示结构化证据</div>';
     $('#evJson').textContent = JSON.stringify({ alert: {id:a.id, title:a.title, rule:a.rule, severity:a.severity, status:a.status, camera_id:a.camera_id, created_at:a.created_at}, evidence: ev, snapshots: snaps.map(x => ({ts:x.ts, kind:x.kind, payload:x.payload})) }, null, 2);
+    this.renderClips(d);
     this.renderSensorChart(d);
     this.setProgress(0);
+  },
+  renderClips(d){
+    const box = $('#evClips'), count = $('#evClipCount'); if(!box) return;
+    const clips = Array.isArray(d.clips) ? d.clips : [];
+    if(count) count.textContent = `${clips.length} 个`;
+    if(!clips.length){ box.innerHTML = '<div class="empty">该告警暂无本地证据片段（摄像头触发事件后自动录制，或片段文件已清理）</div>'; return; }
+    box.innerHTML = clips.map(c => {
+      const ts = c.started_at ? new Date(Number(c.started_at) * 1000).toLocaleTimeString('zh-CN', {hour12:false}) : '--:--:--';
+      const kb = c.size_bytes ? Math.round(Number(c.size_bytes) / 1024) + ' KB' : '';
+      const snap = c.snapshot_url ? `<img class="ev-clip-thumb" src="${esc(c.snapshot_url)}" alt="触发帧快照" loading="lazy">` : '';
+      const links = [
+        c.clip_url ? `<a href="${esc(c.clip_url)}" target="_blank" rel="noopener">下载 MP4 片段</a>` : '',
+        c.snapshot_url ? `<a href="${esc(c.snapshot_url)}" target="_blank" rel="noopener">查看触发帧</a>` : ''
+      ].filter(Boolean).join('');
+      return `<div class="ev-clip-row">${snap}<div class="ev-clip-info"><b>${esc(String(c.event_key || c.clip_id || '证据片段'))}</b><span>${esc(c.camera_id || '')} · ${ts} · ${c.frames || 0} 帧${kb ? ' · ' + kb : ''}</span><div class="ev-clip-links">${links || '<span>暂无可下载文件</span>'}</div></div></div>`;
+    }).join('');
   },
   renderSensorChart(d){
     const host = $('#evSensorChart'); if(!host) return;

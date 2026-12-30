@@ -23,6 +23,10 @@
 |---|---|
 | ![告警证据回放](docs/screenshots/evidence-replay.png) | ![设备资产与心跳](docs/screenshots/asset-ledger.png) |
 
+| 告警证据片段与触发帧（桌面） | 告警证据片段与触发帧（移动端） |
+|---|---|
+| ![告警证据片段](docs/screenshots/alert-clips.png) | ![告警证据片段移动端](docs/screenshots/alert-clips-mobile.png) |
+
 | 监测数据与异常趋势 | 三路视频巡检 |
 |---|---|
 | ![监测数据](docs/screenshots/sensors-monitoring.png) | ![视频巡检](docs/screenshots/video-inspection.png) |
@@ -92,7 +96,7 @@ start.bat
 13. **可选写入鉴权与安全响应头**：设置 `PITSENTINEL_API_KEY` 后写接口需 `X-API-Key` 或 Bearer；`/api/health` 等只读接口仍可访问；响应统一带 `X-Trace-Id`、`X-Process-Time-Ms`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`。
 14. **工业级主题与交互降噪**：昼间工地 / 夜间指挥 / 跟随系统三档主题与舒适 / 紧凑两档密度；导航按“态势感知 / 风险研判 / 系统治理”三组八视图分级；总览页低频操作收进「更多」菜单；告警页支持搜索、状态筛选、工程域筛选与一键复制摘要；`Ctrl / ⌘ + K` 打开命令面板；系统中心在移动端提供运行概览 / 基础设施 / 阈值配置 / 审计日志 / 版本记录分区标签，避免长页面堆叠。
 15. **安全知识图谱与系统中心**：`pitsentinel/graph.py` 用 networkx 把工程场景域、风险规则、告警事件、监测点位、派单任务连成有向图并计算度中心性和 PageRank；前端用 ECharts 力导向图展示，工程域标签常显、告警/测点标签悬停显示并启用 `hideOverlap` 防重叠，点击告警节点跳转告警闭环并自动筛选，点击工程域节点切换图谱范围；系统中心汇总 `/api/ready`、`/api/metrics`、最近审计日志和阈值配置版本。
-16. **告警证据回放与可追溯证据链**：`GET /api/alerts/{alert_id}/evidence` 返回结构化证据、帧快照、生命周期时间线与关联传感器近 6 小时时序；前端证据回放弹窗支持快照切换、10 秒时间轴回放、写实监控底图上的检测框/回转半径示意、生命周期时间线、关联监测曲线、证据归档/PNG 导出和证据 JSON 一键复制。
+16. **告警证据回放与可追溯证据链**：`GET /api/alerts/{alert_id}/evidence` 返回结构化证据、帧快照、生命周期时间线与关联传感器近 6 小时时序；前端证据回放弹窗支持快照切换、10 秒时间轴回放、写实监控底图上的检测框/回转半径示意、生命周期时间线、关联监测曲线、证据片段与触发帧缩略图（MP4/JPEG 下载）、证据归档/PNG 导出和证据 JSON 一键复制。
 17. **阈值在线治理与设备资产心跳**：系统中心支持 12 项阈值在线编辑、校验、版本回滚（`POST /api/config/thresholds/rollback/{version_id}`），首次修改前自动保存默认基线；设备台账 `GET /api/assets` 管理 3 台摄像头、4 个监测点、8 个边缘网关共 15 台资产，`POST /api/assets/{asset_id}/heartbeat` 按 300s / 900s TTL 判定在线 / 心跳延迟 / 离线并写入审计。
 18. **PostgreSQL/PostGIS 可选镜像**：配置 `PITSENTINEL_PG_DSN` 后，告警、传感器读数、审计、配置版本、设备心跳、证据快照与评估样本自动镜像写入 PostgreSQL，告警/设备表带 `geometry(Point, 4326)` 空间列；未配置或连接异常自动降级 SQLite 主链路。`docker-compose.infra.yml` 提供 PostGIS 16 服务。
 19. **证据对象存储归档**：`POST /api/alerts/{alert_id}/evidence/archive` 将完整证据包归档为 JSON 对象，`GET /api/evidence/archives` 查询；配置 S3 兼容存储（MinIO/OSS/COS）时走 S3，未配置落本地 `data/objects/`；前端证据弹窗支持「归档证据」与「导出证据图」。
@@ -185,7 +189,7 @@ start.bat
 │   ├── index.html          # 一体化前端（由 tools/build_web.py 生成）
 │   ├── assets/             # 8 类高清 PBR 贴图/法线/粗糙度、360° 环境全景、日/夜背景、监控底图、CC0 glTF 模型及授权文件
 │   └── vendor/             # three.module.js、addons/、cannon-es.js、echarts.min.js
-├── tests/                  # 136 项自动测试（含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
+├── tests/                  # 137 项自动测试（136 常规 + 1 可选 Playwright E2E；含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
 ├── tools/                  # 边缘视频入口、前端重建脚本、RF-DETR 训练/导出辅助
 ├── deploy/                 # PostGIS 初始化 SQL、OTel Collector 配置
 ├── docs/                   # 能力覆盖矩阵、现场旁路试点与评估方案、素材来源与许可清单
@@ -268,7 +272,7 @@ cd 基坑哨兵_后端
 python3 -m unittest discover -s tests -v
 ```
 
-当前 **136 项测试**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑/姿态关键点区域、YOLOv5/v8、RF-DETR 与 YOLO-pose ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、告警分页过滤与字段级 diff、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、Alembic 初始迁移升级、应用 lifespan 启停、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 136 项全部通过（无 ONNX 模型时检测器相关用例自动跳过）；
+当前 **137 项测试（136 常规 + 1 可选 Playwright E2E）**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑/姿态关键点区域、YOLOv5/v8、RF-DETR 与 YOLO-pose ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、告警分页过滤与字段级 diff、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、Alembic 初始迁移升级、应用 lifespan 启停、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 136 项常规测试全部通过（无 ONNX 模型时检测器相关用例自动跳过）；`PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 可运行真实浏览器 E2E（CI 已配置可选 `e2e` job）；
 
 ## 前端修改后的同步方式
 
