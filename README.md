@@ -461,3 +461,10 @@ Apache License 2.0，详见 [LICENSE](LICENSE)。
 - **多项目深化**：`sensor_readings` 增 `project_id` 并自动迁移；BIM 台账、周期报告、风险预测、诊断与最新态势按项目贯穿；告警生成工单继承项目。
 - **界面优化与截图验收**：移动端顶栏改换行布局、三维画质栏窄屏自适应；Playwright 覆盖 9 视图桌面+移动端，0 pageerror、0 文档溢出；截图见 `docs/screenshots/v126-*.png`。
 - 全量测试 173 passed / 1 skipped；计划书仅 R-01（AGPL 姿态权重许可）与 R-10（无 GPU 训练环境）保持外部阻塞。
+
+
+## v1.27.0 现实工程化 IV（IFC 构件绑定台账 / 数据保留清理）
+
+- **IFC 构件绑定**：`GET /api/bim/bindings`、`PUT/DELETE /api/bim/bindings/{component_id}` 将真实 IFC/配置构件绑定到监测点、摄像头与风险规则；BIM 台账即时显示绑定结果与实时风险。
+- **数据保留清理**：`POST /api/admin/retention/cleanup` 与 `python3 tools/retention_cleanup.py --db data/pitsentinel.db --apply` 按告警 90 天、监测 180 天、审计/证据 365/90 天清理历史数据；默认 dry-run 只统计不删除，并清理孤儿证据。
+- 测试 175 passed / 1 skipped；ruff 通过。

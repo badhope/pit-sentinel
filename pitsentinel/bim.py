@@ -40,6 +40,19 @@ def build_bim_ledger(
         comp.setdefault("sensor_ids", [])
         comp.setdefault("camera_ids", [])
         comp.setdefault("risk_rules", [])
+    bindings: dict[str, dict[str, Any]] = {}
+    if hasattr(store, "list_bim_bindings"):
+        try:
+            bindings = {str(b["component_id"]): b for b in store.list_bim_bindings()}
+        except Exception:  # noqa: BLE001
+            bindings = {}
+    for comp in comps:
+        b = bindings.get(str(comp.get("component_id")))
+        if b:
+            comp["sensor_ids"] = list(b.get("sensor_ids") or [])
+            comp["camera_ids"] = list(b.get("camera_ids") or [])
+            comp["risk_rules"] = list(b.get("risk_rules") or [])
+            comp["binding_updated_at"] = b.get("updated_at")
     sensors = {str(s.get("sensor_id")): s for s in store.sensor_overview(hours=24, project_id=project_id)}
     alerts = [a for a in store.list_alerts(project_id=project_id) if str(a.get("status")) not in {"closed"}]
     cams = {str(c.get("camera_id")): c for c in (camera_list or [])}

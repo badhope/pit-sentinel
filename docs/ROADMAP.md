@@ -277,3 +277,15 @@
 - **前端与截图验收**：修复移动端顶栏按钮溢出（换行布局）与三维画质栏在窄屏的裁切；Playwright 覆盖 9 个视图桌面/移动端，0 pageerror、0 文档横向溢出；截图保存于 `docs/screenshots/v126-*.png`。
 - **收口状态**：全量测试 173 passed / 1 skipped（收集 174 项，含 1 项可选 E2E）；ruff 通过；`node --check` 通过。仅 R-01（AGPL 姿态权重许可）与 R-10（无 GPU 训练环境）保持 `[!]` 外部阻塞，不伪造。
 - **补充修复**：多项目共享 worker 最新帧缓存时，若当前项目没有匹配的最新帧，风险预测按本项目未闭环告警级别回退估算当前风险分，避免“界面风险 76 / 预测当前风险 0”的割裂。
+
+
+---
+
+## 十二、v1.27.0 现实工程化 IV（R-24 ~ R-25，已完成）
+
+| 编号 | 条目 | 状态 | 完成内容 |
+|---|---|---|---|
+| R-24 | IFC 构件—监测点/摄像头/风险规则绑定台账 | `[x]` | `bim_bindings` 表 + `GET /api/bim/bindings` + `PUT/DELETE /api/bim/bindings/{component_id}`；校验构件存在与风险规则合法性；绑定写入后 `GET /api/bim/components` 台账即时生效（合并传感器/摄像头/告警匹配） |
+| R-25 | 历史数据保留清理 | `[x]` | `AlertStore.cleanup_retention()` 按告警/监测/审计/证据四类保留天数清理；默认 dry-run；`POST /api/admin/retention/cleanup` 与 `tools/retention_cleanup.py --apply`；清理已关闭告警孤儿证据 |
+
+完成记录（v1.27.0）：新增 `tests/test_engineering_v127.py` 2 项；全量 175 passed / 1 skipped；ruff 通过；只读与破坏性操作分离（API/CLI 默认 dry-run）。仍仅 R-01（AGPL 姿态权重许可）、R-10（无 GPU 训练环境）保持 `[!]` 外部阻塞。

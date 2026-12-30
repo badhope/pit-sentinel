@@ -53,7 +53,7 @@ class StorageHardeningTests(unittest.TestCase):
         from pitsentinel.store import AlertStore
         with tempfile.TemporaryDirectory() as d:
             st = AlertStore(os.path.join(d, "m.db"))
-            self.assertEqual(st.schema_version(), "0006_v125_projects_gb28181")
+            self.assertEqual(st.schema_version(), "0007_v127_bim_bindings_retention")
             rows = st.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()
             self.assertGreaterEqual(len(rows), 3)
 

@@ -147,7 +147,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.26.0",
+    version="1.27.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -740,6 +740,20 @@ class WorkOrderUpdate(BaseModel):
     notes: str | None = None
 
 
+class BimBindingIn(BaseModel):
+    sensor_ids: list[str] = Field(default_factory=list)
+    camera_ids: list[str] = Field(default_factory=list)
+    risk_rules: list[str] = Field(default_factory=list)
+
+
+class RetentionIn(BaseModel):
+    days_alerts: int = Field(default=90, ge=1, le=3650)
+    days_sensors: int = Field(default=180, ge=1, le=3650)
+    days_audit: int = Field(default=365, ge=1, le=3650)
+    days_evidence: int = Field(default=90, ge=1, le=3650)
+    dry_run: bool = True
+
+
 class ProjectIn(BaseModel):
     id: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=120)
@@ -1137,8 +1151,53 @@ def bim_components(project_id: str = "default") -> dict[str, Any]:
     return build_bim_ledger(store, camera_list=camera_manager.list_cameras(), project_id=project_id or "default")
 
 
+@app.get("/api/bim/bindings")
+def list_bim_bindings() -> dict[str, Any]:
+    return {"items": store.list_bim_bindings(), "ts": time.time()}
+
+
+@app.put("/api/bim/bindings/{component_id}")
+def put_bim_binding(component_id: str, payload: BimBindingIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    """绑定 IFC/配置构件到监测点、摄像头与风险规则；写入后 BIM 台账生效。"""
+    # 校验构件存在于当前台账（IFC 导入或配置）
+    current = build_bim_ledger(store, camera_list=[])
+    ids = {str(i.get("component_id")) for i in current.get("items", [])}
+    if component_id not in ids:
+        raise HTTPException(status_code=404, detail="构件不存在于当前 BIM 台账")
+    if payload.risk_rules:
+        allowed_rules = {"cross", "intrusion", "ramp", "sensor", "edge", "ppe", "surcharge", "rain"}
+        bad = [r for r in payload.risk_rules if r not in allowed_rules]
+        if bad:
+            raise HTTPException(status_code=400, detail=f"未知风险规则：{', '.join(bad)}")
+    binding = store.set_bim_binding(component_id, payload.sensor_ids, payload.camera_ids, payload.risk_rules)
+    store.audit("api", "bim.binding.upsert", "bim_binding", component_id,
+                {"sensor_ids": payload.sensor_ids, "camera_ids": payload.camera_ids, "risk_rules": payload.risk_rules},
+                trace_id=getattr(request.state, "trace_id", ""))
+    return {"ok": True, "item": binding}
+
+
+@app.delete("/api/bim/bindings/{component_id}")
+def delete_bim_binding(component_id: str, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    if not store.delete_bim_binding(component_id):
+        raise HTTPException(status_code=404, detail="绑定不存在")
+    store.audit("api", "bim.binding.delete", "bim_binding", component_id, {})
+    return {"ok": True}
+
+
+@app.post("/api/admin/retention/cleanup")
+def retention_cleanup(payload: RetentionIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    """按保留策略清理历史数据；dry_run 默认 true，只统计不删除。"""
+    result = store.cleanup_retention(days_alerts=payload.days_alerts, days_sensors=payload.days_sensors,
+                                     days_audit=payload.days_audit, days_evidence=payload.days_evidence,
+                                     dry_run=payload.dry_run)
+    if not payload.dry_run:
+        store.audit("api", "retention.cleanup", "retention", "", {"counts": result.get("counts", {}),
+                    "days": payload.model_dump()}, trace_id=getattr(request.state, "trace_id", ""))
+    return {"ok": True, **result}
+
+
 @app.post("/api/bim/ifc/import")
-def bim_ifc_import(payload: IfcImportPayload, request: Request) -> dict[str, Any]:
+def bim_ifc_import(payload: IfcImportPayload, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     """R-19 导入并解析真实 IFC STEP 文本，替换当前 IFC 构件台账。"""
     try:
         result = parse_ifc_text(payload.content)
@@ -1160,7 +1219,7 @@ def bim_ifc_imports(limit: int = 20) -> dict[str, Any]:
 
 
 @app.delete("/api/bim/ifc/imports")
-def bim_ifc_clear() -> dict[str, Any]:
+def bim_ifc_clear(_auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     store.clear_ifc_imports()
     store.audit("api", "ifc.clear", "ifc_import", "", {})
     return {"ok": True}
@@ -1176,7 +1235,7 @@ def list_projects() -> dict[str, Any]:
 
 
 @app.post("/api/projects")
-def create_project(payload: ProjectIn, request: Request) -> dict[str, Any]:
+def create_project(payload: ProjectIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     try:
         item = store.upsert_project(payload.id, payload.name, code=payload.code, location=payload.location,
                                     owner=payload.owner, status=payload.status, meta=payload.meta)
@@ -1188,7 +1247,7 @@ def create_project(payload: ProjectIn, request: Request) -> dict[str, Any]:
 
 
 @app.delete("/api/projects/{project_id}")
-def delete_project(project_id: str) -> dict[str, Any]:
+def delete_project(project_id: str, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     try:
         ok = store.delete_project(project_id)
     except ValueError as exc:
@@ -1207,7 +1266,7 @@ def list_gb28181_channels(project_id: str | None = None) -> dict[str, Any]:
 
 
 @app.post("/api/gb28181/channels")
-def upsert_gb28181_channel(payload: GB28181ChannelIn, request: Request) -> dict[str, Any]:
+def upsert_gb28181_channel(payload: GB28181ChannelIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     if payload.project_id != "default" and not store.get_project(payload.project_id):
         raise HTTPException(status_code=404, detail="项目不存在")
     try:
@@ -1224,7 +1283,7 @@ def upsert_gb28181_channel(payload: GB28181ChannelIn, request: Request) -> dict[
 
 
 @app.post("/api/gb28181/channels/{channel_id}/heartbeat")
-def heartbeat_gb28181_channel(channel_id: str) -> dict[str, Any]:
+def heartbeat_gb28181_channel(channel_id: str, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     item = store.heartbeat_gb28181_channel(channel_id)
     if not item:
         raise HTTPException(status_code=404, detail="通道不存在")
@@ -1232,7 +1291,7 @@ def heartbeat_gb28181_channel(channel_id: str) -> dict[str, Any]:
 
 
 @app.delete("/api/gb28181/channels/{channel_id}")
-def delete_gb28181_channel(channel_id: str) -> dict[str, Any]:
+def delete_gb28181_channel(channel_id: str, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     if not store.delete_gb28181_channel(channel_id):
         raise HTTPException(status_code=404, detail="通道不存在")
     store.audit("api", "gb28181.delete", "gb28181_channel", channel_id, {})
@@ -1241,14 +1300,16 @@ def delete_gb28181_channel(channel_id: str) -> dict[str, Any]:
 
 @app.get("/api/work-orders")
 def list_work_orders(status: str | None = None, alert_id: str | None = None,
-                     project_id: str | None = None, limit: int = 200) -> dict[str, Any]:
-    rows = store.list_work_orders(status=status, alert_id=alert_id, project_id=project_id,
+                     project_id: str = "default", limit: int = 200) -> dict[str, Any]:
+    if project_id and project_id != "default" and not store.get_project(project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    rows = store.list_work_orders(status=status, alert_id=alert_id, project_id=project_id or "default",
                                   limit=max(1, min(limit, 500)))
-    return {"items": rows, "stats": store.work_order_stats(), "ts": time.time()}
+    return {"items": rows, "stats": store.work_order_stats(project_id=project_id or "default"), "ts": time.time()}
 
 
 @app.post("/api/work-orders")
-def create_work_order(payload: WorkOrderCreate, request: Request) -> dict[str, Any]:
+def create_work_order(payload: WorkOrderCreate, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     if payload.alert_id and not store.get_alert(payload.alert_id):
         raise HTTPException(status_code=404, detail="关联告警不存在")
     if payload.project_id and payload.project_id != "default" and not store.get_project(payload.project_id):
@@ -1259,26 +1320,28 @@ def create_work_order(payload: WorkOrderCreate, request: Request) -> dict[str, A
     store.audit("api", "work_order.create", "work_order", str(order["id"]),
                 {"title": order["title"], "alert_id": order["alert_id"]},
                 trace_id=getattr(request.state, "trace_id", ""))
-    return {"ok": True, "item": order, "stats": store.work_order_stats()}
+    return {"ok": True, "item": order, "stats": store.work_order_stats(project_id=order.get("project_id") or "default")}
 
 
 @app.post("/api/work-orders/from-alert/{alert_id}")
-def create_work_order_from_alert(alert_id: str) -> dict[str, Any]:
+def create_work_order_from_alert(alert_id: str, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     alert = store.get_alert(alert_id)
     if not alert:
         raise HTTPException(status_code=404, detail="告警不存在")
     existing = [w for w in store.list_work_orders(alert_id=alert_id) if w.get("status") != "closed"]
     if existing:
-        return {"ok": True, "item": existing[0], "existing": True, "stats": store.work_order_stats()}
+        return {"ok": True, "item": existing[0], "existing": True,
+                "stats": store.work_order_stats(project_id=existing[0].get("project_id") or "default")}
     title = f"处置告警：{alert.get('title') or alert_id}"
     order = store.create_work_order(title, alert_id=alert_id, project_id=str(alert.get("project_id") or "default"),
                                     priority="high" if alert.get("severity") == "high" else "medium")
     store.audit("api", "work_order.from_alert", "work_order", str(order["id"]), {"alert_id": alert_id})
-    return {"ok": True, "item": order, "existing": False, "stats": store.work_order_stats()}
+    return {"ok": True, "item": order, "existing": False,
+            "stats": store.work_order_stats(project_id=order.get("project_id") or "default")}
 
 
 @app.patch("/api/work-orders/{order_id}")
-def update_work_order(order_id: int, payload: WorkOrderUpdate, request: Request) -> dict[str, Any]:
+def update_work_order(order_id: int, payload: WorkOrderUpdate, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     changes = payload.model_dump(exclude_unset=True)
     try:
         order = store.update_work_order(order_id, changes)
@@ -1662,11 +1725,11 @@ def dashboard_payload(project_id: str = "default") -> dict[str, Any]:
         "version": app.version,
         "latest": latest,
         "alerts": store.list_alerts(project_id=project_id),
-        "stats": store.project_summary(project_id)["alerts"] if project_id != "default" else store.stats(),
+        "stats": store.project_summary(project_id)["alerts"],
         "scenarios": list(DEMO_SCENARIOS),
         "domains": [{"id": p["id"], "name": p["name"], "category": p["category"]} for p in domain_registry.list()],
         "forecast": _risk_forecast(1.0, project_id=project_id),
-        "work_orders": (store.project_summary(project_id)["work_orders"] if project_id != "default" else store.work_order_stats()),
+        "work_orders": store.work_order_stats(project_id=project_id),
         "projects": store.list_projects(),
         "active_project": project_id,
         "project_summary": store.project_summary(project_id),

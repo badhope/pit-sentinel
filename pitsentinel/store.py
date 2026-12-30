@@ -184,6 +184,14 @@ class AlertStore:
                 created_at REAL NOT NULL,
                 updated_at REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS bim_bindings (
+                component_id TEXT PRIMARY KEY,
+                sensor_ids TEXT NOT NULL DEFAULT '[]',
+                camera_ids TEXT NOT NULL DEFAULT '[]',
+                risk_rules TEXT NOT NULL DEFAULT '[]',
+                updated_at REAL NOT NULL,
+                actor TEXT NOT NULL DEFAULT 'api'
+            );
             CREATE TABLE IF NOT EXISTS gb28181_channels (
                 channel_id TEXT PRIMARY KEY,
                 project_id TEXT NOT NULL DEFAULT 'default',
@@ -225,6 +233,7 @@ class AlertStore:
             ("0004_v20_cameras", "摄像头注册表 CRUD 与激活状态持久化"),
             ("0005_v124_ifc_work_orders", "IFC 解析导入台账与隐患工单闭环"),
             ("0006_v125_projects_gb28181", "项目台账/多项目过滤与 GB/T 28181 通道登记"),
+            ("0007_v127_bim_bindings_retention", "IFC 构件绑定台账与数据保留清理"),
         ]
         now_mig = time.time()
         for version, description in migrations:
@@ -731,13 +740,22 @@ class AlertStore:
             self.conn.commit()
         return self.get_work_order(order_id)  # type: ignore[return-value]
 
-    def work_order_stats(self) -> dict[str, Any]:
+    def work_order_stats(self, project_id: str | None = None) -> dict[str, Any]:
+        where, args = "", []
+        if project_id:
+            where = " WHERE project_id=?"
+            args = [project_id]
         with self._lock:
-            rows = self.conn.execute("SELECT status, COUNT(*) AS n FROM work_orders GROUP BY status").fetchall()
+            rows = self.conn.execute(
+                "SELECT status, COUNT(*) AS n FROM work_orders" + where + " GROUP BY status", tuple(args)
+            ).fetchall()
             counts = {r["status"]: r["n"] for r in rows}
-            overdue = self.conn.execute(
-                "SELECT COUNT(*) AS n FROM work_orders WHERE status!='closed' AND due_at IS NOT NULL AND due_at<?", (time.time(),)
-            ).fetchone()["n"]
+            overdue_sql = "SELECT COUNT(*) AS n FROM work_orders WHERE status!='closed' AND due_at IS NOT NULL AND due_at<?"
+            oargs: list[Any] = [time.time()]
+            if project_id:
+                overdue_sql += " AND project_id=?"
+                oargs.append(project_id)
+            overdue = self.conn.execute(overdue_sql, tuple(oargs)).fetchone()["n"]
         return {"open": counts.get("open", 0), "in_progress": counts.get("in_progress", 0),
                 "closed": counts.get("closed", 0), "active": counts.get("open", 0) + counts.get("in_progress", 0),
                 "total": sum(counts.values()), "overdue": int(overdue)}
@@ -855,6 +873,112 @@ class AlertStore:
             cur = self.conn.execute("DELETE FROM gb28181_channels WHERE channel_id=?", (channel_id,))
             self.conn.commit()
             return cur.rowcount > 0
+
+    # ---------------- v1.27.0 IFC 构件绑定 ----------------
+
+    @staticmethod
+    def _json_list(raw: Any) -> list[str]:
+        try:
+            v = json.loads(raw or "[]")
+            return [str(x) for x in v] if isinstance(v, list) else []
+        except Exception:  # noqa: BLE001
+            return []
+
+    def list_bim_bindings(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self.conn.execute("SELECT * FROM bim_bindings ORDER BY component_id").fetchall()
+            out = []
+            for r in rows:
+                d = dict(r)
+                d["sensor_ids"] = self._json_list(d.get("sensor_ids"))
+                d["camera_ids"] = self._json_list(d.get("camera_ids"))
+                d["risk_rules"] = self._json_list(d.get("risk_rules"))
+                out.append(d)
+            return out
+
+    def get_bim_binding(self, component_id: str) -> dict[str, Any] | None:
+        for b in self.list_bim_bindings():
+            if b["component_id"] == component_id:
+                return b
+        return None
+
+    def set_bim_binding(self, component_id: str, sensor_ids: list[str] | None = None,
+                        camera_ids: list[str] | None = None, risk_rules: list[str] | None = None,
+                        actor: str = "api") -> dict[str, Any]:
+        if not component_id or len(component_id) > 200:
+            raise ValueError("component_id 非法")
+        def clean(xs: list[str] | None) -> list[str]:
+            out: list[str] = []
+            for x in xs or []:
+                sx = str(x).strip()
+                if sx and sx not in out:
+                    out.append(sx[:120])
+            if len(out) > 100:
+                raise ValueError("绑定项数量超过 100")
+            return out
+        now = time.time()
+        vals = (json.dumps(clean(sensor_ids), ensure_ascii=False), json.dumps(clean(camera_ids), ensure_ascii=False),
+                json.dumps(clean(risk_rules), ensure_ascii=False), now, actor)
+        with self._lock:
+            self.conn.execute(
+                "INSERT INTO bim_bindings(component_id, sensor_ids, camera_ids, risk_rules, updated_at, actor) "
+                "VALUES(?,?,?,?,?,?) ON CONFLICT(component_id) DO UPDATE SET sensor_ids=excluded.sensor_ids, "
+                "camera_ids=excluded.camera_ids, risk_rules=excluded.risk_rules, updated_at=excluded.updated_at, actor=excluded.actor",
+                (component_id, *vals),
+            )
+            self.conn.commit()
+        return self.get_bim_binding(component_id)  # type: ignore[return-value]
+
+    def delete_bim_binding(self, component_id: str) -> bool:
+        with self._lock:
+            cur = self.conn.execute("DELETE FROM bim_bindings WHERE component_id=?", (component_id,))
+            self.conn.commit()
+            return cur.rowcount > 0
+
+    # ---------------- v1.27.0 数据保留清理 ----------------
+
+    def cleanup_retention(self, days_alerts: int = 90, days_sensors: int = 180, days_audit: int = 365,
+                          days_evidence: int = 90, dry_run: bool = True) -> dict[str, Any]:
+        """按保留天数清理历史数据；默认 dry-run 只统计不删除。"""
+        now = time.time()
+        cut_alerts = max(0, now - max(1, int(days_alerts)) * 86400)
+        cut_sensors = max(0, now - max(1, int(days_sensors)) * 86400)
+        cut_audit = max(0, now - max(1, int(days_audit)) * 86400)
+        cut_evidence = max(0, now - max(1, int(days_evidence)) * 86400)
+        plan = [
+            ("alerts_closed", cut_alerts, "SELECT COUNT(*) AS n FROM alerts WHERE status='closed' AND updated_at<?",
+             "DELETE FROM alerts WHERE status='closed' AND updated_at<?", (cut_alerts,)),
+            ("sensor_readings", cut_sensors, "SELECT COUNT(*) AS n FROM sensor_readings WHERE timestamp<?",
+             "DELETE FROM sensor_readings WHERE timestamp<?", (cut_sensors,)),
+            ("audit_log", cut_audit, "SELECT COUNT(*) AS n FROM audit_log WHERE ts<?",
+             "DELETE FROM audit_log WHERE ts<?", (cut_audit,)),
+            ("alert_evidence", cut_evidence, "SELECT COUNT(*) AS n FROM alert_evidence WHERE ts<?",
+             "DELETE FROM alert_evidence WHERE ts<?", (cut_evidence,)),
+        ]
+        out: dict[str, Any] = {"dry_run": bool(dry_run),
+                               "cutoffs": {"alerts_closed": cut_alerts, "sensor_readings": cut_sensors,
+                                           "audit_log": cut_audit, "alert_evidence": cut_evidence},
+                               "counts": {}, "deleted": False}
+        with self._lock:
+            for key, _cutoff, count_sql, del_sql, params in plan:
+                cnt = int(self.conn.execute(count_sql, params).fetchone()["n"])
+                out["counts"][key] = cnt
+                if not dry_run and cnt:
+                    self.conn.execute(del_sql, params)
+            if not dry_run:
+                # 清理已关闭告警的孤儿证据，保证引用一致性。
+                self.conn.execute("DELETE FROM alert_evidence WHERE alert_id NOT IN (SELECT id FROM alerts)")
+                self.conn.commit()
+                out["deleted"] = True
+            else:
+                extra = self.conn.execute(
+                    "SELECT COUNT(*) AS n FROM alert_evidence WHERE alert_id NOT IN (SELECT id FROM alerts)").fetchone()["n"]
+                out["counts"]["orphan_evidence"] = int(extra)
+        return out
+
+    def _table_exists(self, name: str) -> bool:
+        row = self.conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()
+        return row is not None
 
     def audit(self, actor: str, action: str, resource_type: str = "", resource_id: str = "",
               detail: Any = None, trace_id: str = "") -> int:
