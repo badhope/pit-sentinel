@@ -289,3 +289,38 @@
 | R-25 | 历史数据保留清理 | `[x]` | `AlertStore.cleanup_retention()` 按告警/监测/审计/证据四类保留天数清理；默认 dry-run；`POST /api/admin/retention/cleanup` 与 `tools/retention_cleanup.py --apply`；清理已关闭告警孤儿证据 |
 
 完成记录（v1.27.0）：新增 `tests/test_engineering_v127.py` 2 项；全量 175 passed / 1 skipped；ruff 通过；只读与破坏性操作分离（API/CLI 默认 dry-run）。仍仅 R-01（AGPL 姿态权重许可）、R-10（无 GPU 训练环境）保持 `[!]` 外部阻塞。
+
+
+---
+
+## 十三、v1.28.0 细看审计：修正“已完成”口径 + 外部对标缺口（未完成项保留）
+
+> **口径修正**：前文“计划全量收口”只代表当时内部 ROADMAP 的条目已落地，不代表产品对标外部 HSE/智慧工地平台没有缺口。以下 10 项真实缺陷已在本版修复，其余外部差距保留为 `[ ]`，进入后续队列。
+
+### 13.1 本版修复（已落地，均有测试）
+
+- IFC 构件绑定按 `(component_id, project_id)` 隔离（旧表自动迁移）；`GET/PUT/DELETE /api/bim/bindings`、`/api/bim/components` 与台账全部按项目。
+- 最新帧 `LATEST` 按项目存储（memory/sqlite/redis 后端统一支持 `project_id` key），SSE 与 `/api/dashboard?project_id=` 不再跨项目串台。
+- `/api/demo/reset|seed` 只清指定项目的告警/监测/证据/工单，不再清空其他项目；前端“恢复初始态势”携带当前项目。
+- `DELETE /api/projects/{id}` 有关联数据时返回 400 并列出数量，空项目可删，避免孤儿数据。
+- 工单 `due_at` 可用 `null` 清空；`/api/alerts/export.csv` 支持 `project_id/status/domain` 过滤；前端 API 模式导出改为后端 CSV。
+- 真实后端模式下无测点显示“未接入”，无最新帧/告警显示 0 分“暂无实时数据”，移除 `applyRemoteDashboard` 的硬编码监测值；上传 IFC 带当前 `project_id`。
+- 保留清理 dry-run 的孤儿证据预估补全；新增/更新 `tests/test_audit_v128.py` 等测试。
+
+### 13.2 外部对标缺口（仍未完成，`[ ]` 保留，禁止口头宣称完成）
+
+| 编号 | 条目 | 状态 | 对标依据与验收要点 |
+|---|---|---|---|
+| R-26 | 项目成员权限与多租户 | `[ ]` | 对标 BeaconHS RLS / YFConstruction 按钮级权限；项目成员表 + API 按项目校验 + OIDC/JWT 项目 claim；单测覆盖跨项目 403 |
+| R-27 | 人员实名/考勤/培训证书/安全员台账 | `[ ]` | 对标 DB34/T 5175—2025、DBJ04/T 528—2026、YFConstruction；人员台账、证书到期预警、三级安全教育记录，不虚构人脸考勤 |
+| R-28 | HSE 完整闭环（巡检/危险源/事故/作业票/整改复核） | `[ ]` | 对标 BeaconHS：巡检表模板、逐项不符合项与签名、危险源风险矩阵、整改前后照片与复核、事故调查时间线、作业许可证 |
+| R-29 | 监管隐患编码映射与标准上报 | `[ ]` | 对标浙江“智安工兵”18 类 RSK-001~018；规则→编码映射表、导出/上报接口与样例，不伪造对接成功 |
+| R-30 | 摄像头按项目归属 + 真实视频链路 | `[ ]` | `cameras` 加 `project_id`、`/api/cameras?project_id=`、按项目启动/恢复；真实 RTSP 与 GB/T 28181 网关联调报告后再宣称视频纳管 |
+| R-31 | 安全行为模型扩展（抽烟/明火/临时用电/周界） | `[ ]` | 对标 DB34/T 5175 安全防范要求；需合规权重/公开数据集与实测报告，不用合成结果冒充实测 |
+| R-32 | 证据/审计按项目分区与到期提醒 | `[ ]` | `audit_log`/对象存储 key 带项目维度，工单逾期/证书到期 Webhook 或站内提醒；保留策略按项目可配 |
+
+### 13.3 当前真实状态
+
+- 自动测试：`182 passed / 1 skipped`（含本轮 4 项审计回归）；ruff 通过；前端脚本 `node --check` 通过；空项目移动端/桌面端实测风险 0、测点为空、0 overflow、0 pageerror。
+- 仍阻塞（`[!]`）：R-01 AGPL 姿态权重许可、R-10 无 GPU 训练环境。
+- 仍缺（`[ ]`）：R-26 ~ R-32 如上；真实工地数据/摄像头/GB28181 网关尚未联调，对外材料必须如实写“演示/试点数据”。

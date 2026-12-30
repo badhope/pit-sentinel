@@ -43,7 +43,7 @@ def build_bim_ledger(
     bindings: dict[str, dict[str, Any]] = {}
     if hasattr(store, "list_bim_bindings"):
         try:
-            bindings = {str(b["component_id"]): b for b in store.list_bim_bindings()}
+            bindings = {str(b["component_id"]): b for b in store.list_bim_bindings(project_id=project_id or "default")}
         except Exception:  # noqa: BLE001
             bindings = {}
     for comp in comps:

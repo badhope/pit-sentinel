@@ -147,7 +147,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.27.0",
+    version="1.28.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -206,6 +206,7 @@ object_store = ObjectStore()
 pg_mirror = PgMirror()
 store.mirror = pg_mirror if pg_mirror.configured else None
 LATEST: dict[str, Any] | None = None
+LATEST_BY_PROJECT: dict[str, dict[str, Any]] = {}
 APP_STARTED_AT = time.time()
 DEMO_SCENARIOS = ("cross", "intrusion", "ramp", "sensor", "edge", "ppe", "surcharge", "rain")
 EVIDENCE_MIN_INTERVAL_S = float(CORE_SETTINGS.evidence_min_interval_s)
@@ -290,19 +291,35 @@ def _ensure_default_config_version() -> None:
 _ensure_default_config_version()
 
 
-def _get_latest() -> dict[str, Any] | None:
-    """读取最新帧状态：memory 保持全局变量，sqlite/redis 从共享后端读取。"""
+def _get_latest(project_id: str = "default") -> dict[str, Any] | None:
+    """读取指定项目最新帧状态（memory 按项目缓存；sqlite/redis 从共享后端按项目键读取）。"""
+    pid = project_id or "default"
     if getattr(STATE_BACKEND, "kind", "memory") == "memory":
-        return LATEST
-    return STATE_BACKEND.get_latest()
+        if pid == "default":
+            return LATEST
+        cur = LATEST_BY_PROJECT.get(pid)
+        return dict(cur) if cur is not None else None
+    try:
+        return STATE_BACKEND.get_latest(pid)
+    except TypeError:
+        return STATE_BACKEND.get_latest()
 
 
-def _set_latest(value: dict[str, Any] | None) -> None:
-    """写入最新帧状态：同时更新进程内缓存与可选外置后端。"""
+def _set_latest(value: dict[str, Any] | None, project_id: str = "default") -> None:
+    """写入指定项目最新帧状态：同时更新进程内缓存与可选外置后端。"""
     global LATEST
-    LATEST = value
+    pid = project_id or "default"
+    if pid == "default":
+        LATEST = value
+    elif value is None:
+        LATEST_BY_PROJECT.pop(pid, None)
+    else:
+        LATEST_BY_PROJECT[pid] = dict(value)
     if getattr(STATE_BACKEND, "kind", "memory") != "memory":
-        STATE_BACKEND.set_latest(value)
+        try:
+            STATE_BACKEND.set_latest(value, pid)
+        except TypeError:
+            STATE_BACKEND.set_latest(value)
 
 
 def _state_version() -> int:
@@ -832,7 +849,7 @@ def ingest_frame(frame: FrameIn, _auth: None = Depends(require_write_auth)) -> d
     result["project_id"] = getattr(frame, "project_id", "default") or "default"
     result["stats"] = (store.project_summary(frame.project_id)["alerts"]
                        if getattr(frame, "project_id", "default") not in ("", "default") else store.stats())
-    _set_latest(result)
+    _set_latest(result, getattr(frame, "project_id", "default") or "default")
     _bump_state()
     if alerts:
         store.audit("edge", "frame.alerts", "frame", frame.camera_id,
@@ -1153,15 +1170,18 @@ def bim_components(project_id: str = "default") -> dict[str, Any]:
 
 
 @app.get("/api/bim/bindings")
-def list_bim_bindings() -> dict[str, Any]:
-    return {"items": store.list_bim_bindings(), "ts": time.time()}
+def list_bim_bindings(project_id: str | None = None) -> dict[str, Any]:
+    return {"items": store.list_bim_bindings(project_id=project_id), "project_id": project_id or "", "ts": time.time()}
 
 
 @app.put("/api/bim/bindings/{component_id}")
-def put_bim_binding(component_id: str, payload: BimBindingIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    """绑定 IFC/配置构件到监测点、摄像头与风险规则；写入后 BIM 台账生效。"""
-    # 校验构件存在于当前台账（IFC 导入或配置）
-    current = build_bim_ledger(store, camera_list=[])
+def put_bim_binding(component_id: str, payload: BimBindingIn, request: Request, project_id: str = "default",
+                    _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    """绑定 IFC/配置构件到监测点、摄像头与风险规则（按项目隔离）；写入后 BIM 台账生效。"""
+    pid = project_id or "default"
+    if pid != "default" and not store.get_project(pid):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    current = build_bim_ledger(store, camera_list=[], project_id=pid)
     ids = {str(i.get("component_id")) for i in current.get("items", [])}
     if component_id not in ids:
         raise HTTPException(status_code=404, detail="构件不存在于当前 BIM 台账")
@@ -1170,18 +1190,21 @@ def put_bim_binding(component_id: str, payload: BimBindingIn, request: Request, 
         bad = [r for r in payload.risk_rules if r not in allowed_rules]
         if bad:
             raise HTTPException(status_code=400, detail=f"未知风险规则：{', '.join(bad)}")
-    binding = store.set_bim_binding(component_id, payload.sensor_ids, payload.camera_ids, payload.risk_rules)
+    binding = store.set_bim_binding(component_id, payload.sensor_ids, payload.camera_ids, payload.risk_rules,
+                                    project_id=pid)
     store.audit("api", "bim.binding.upsert", "bim_binding", component_id,
-                {"sensor_ids": payload.sensor_ids, "camera_ids": payload.camera_ids, "risk_rules": payload.risk_rules},
-                trace_id=getattr(request.state, "trace_id", ""))
+                {"project_id": pid, "sensor_ids": payload.sensor_ids, "camera_ids": payload.camera_ids,
+                 "risk_rules": payload.risk_rules}, trace_id=getattr(request.state, "trace_id", ""))
     return {"ok": True, "item": binding}
 
 
 @app.delete("/api/bim/bindings/{component_id}")
-def delete_bim_binding(component_id: str, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    if not store.delete_bim_binding(component_id):
+def delete_bim_binding(component_id: str, project_id: str = "default",
+                       _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    pid = project_id or "default"
+    if not store.delete_bim_binding(component_id, project_id=pid):
         raise HTTPException(status_code=404, detail="绑定不存在")
-    store.audit("api", "bim.binding.delete", "bim_binding", component_id, {})
+    store.audit("api", "bim.binding.delete", "bim_binding", component_id, {"project_id": pid})
     return {"ok": True}
 
 
@@ -1393,10 +1416,10 @@ def list_alerts(
 def export_alerts_csv(
     status: str | None = None, domain: str | None = None,
     camera_id: str | None = None, severity: str | None = None,
-    since: float | None = None, until: float | None = None,
+    since: float | None = None, until: float | None = None, project_id: str | None = None,
 ) -> StreamingResponse:
     """服务端导出告警台账 CSV（UTF-8 BOM，Excel 可直接打开；对应参考项目 violations/export）。"""
-    rows = store.list_alerts(status)
+    rows = store.list_alerts(status, project_id=project_id)
     if domain:
         rows = [a for a in rows if a.get("domain") == domain]
     if camera_id:
@@ -1680,19 +1703,19 @@ def _run_demo_scenario(scenario: str, project_id: str = "default") -> dict[str, 
     frame = FrameIn.model_validate(payload)  # type: ignore[arg-type]
     result = ingest_frame(frame)
     result["scenario"] = scenario
-    cur = _get_latest()
+    pid = project_id or "default"
+    cur = _get_latest(pid)
     if cur is not None:
         cur["scenario"] = scenario
-        _set_latest(cur)
+        cur["project_id"] = pid
+        _set_latest(cur, pid)
     return result
 
 
 def _latest_for_project(project_id: str | None) -> dict[str, Any] | None:
-    raw = _get_latest()
-    if not raw:
-        return None
     pid = project_id or "default"
-    if str(raw.get("project_id") or "default") != pid:
+    raw = _get_latest(pid)
+    if not raw:
         return None
     return {**raw}
 
@@ -1777,7 +1800,7 @@ def run_demo(scenario: Literal["cross", "intrusion", "ramp", "sensor", "edge", "
     return _run_demo_scenario(scenario, project_id=project_id)
 
 
-def _seed_demo_sensor_series() -> None:
+def _seed_demo_sensor_series(project_id: str = "default") -> None:
     """给演示态势补齐四个深基坑测点的历史小时序，统一写入 SQLite，由前端通过 API 读取。"""
     now = time.time()
     specs = [
@@ -1796,21 +1819,20 @@ def _seed_demo_sensor_series() -> None:
                 "threshold": threshold, "rate_1h_pct": rate_pct,
                 "rate_1h_abs": rate_abs, "timestamp": ts, "quality": "good",
             })
-        store.record_sensor_readings("CAM-01", now, readings, domain="deep_pit")
+        store.record_sensor_readings("CAM-01", now, readings, domain="deep_pit", project_id=project_id)
 
 
-def _seed_demo_data() -> None:
-    store.clear()
-    _set_latest(None)
-    if _agent_service is not None and _agent_service.db_path == str(store.path):
-        _agent_service.store.reset_agent_data()
-    # 先补齐四测点历史小时序，再灌入四个场景；最后一个场景作为最新画面。
-    _seed_demo_sensor_series()
+def _seed_demo_data(project_id: str = "default") -> None:
+    pid = project_id or "default"
+    store.clear(project_id=pid)
+    _set_latest(None, pid)
+    # 先补齐四测点历史小时序，再灌入四个场景；最后一个场景作为最新画面（仅作用于指定项目）。
+    _seed_demo_sensor_series(project_id=pid)
     for sc in ("sensor", "cross", "intrusion", "ramp"):
-        _run_demo_scenario(sc)
+        _run_demo_scenario(sc, project_id=pid)
     # 初始化台账状态：待确认 / 已确认 / 处置中 / 已销项 各一条，贴近演示初始态势。
     by_rule: dict[str, list[dict[str, Any]]] = {}
-    for item in store.list_alerts():
+    for item in store.list_alerts(project_id=pid):
         by_rule.setdefault(item["rule"], []).append(item)
     def _one(rule: str) -> dict[str, Any] | None:
         return by_rule.get(rule, [None])[0]
@@ -1830,17 +1852,23 @@ def _seed_demo_data() -> None:
 
 
 @app.post("/api/demo/seed")
-def seed_demo(_auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    """重置并灌入初始演示数据（供前端首次打开或演示复位使用）。"""
-    _seed_demo_data()
-    return dashboard_payload()
+def seed_demo(project_id: str = "default", _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    """重置并灌入初始演示数据（按项目隔离，仅影响指定项目）。"""
+    pid = project_id or "default"
+    if pid != "default" and not store.get_project(pid):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    _seed_demo_data(project_id=pid)
+    return dashboard_payload(pid)
 
 
 @app.post("/api/demo/reset")
-def reset_demo(_auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    """恢复初始演示态势。"""
-    _seed_demo_data()
-    return dashboard_payload()
+def reset_demo(project_id: str = "default", _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    """恢复指定项目的初始演示态势；不会清空其他项目的告警/监测/工单数据。"""
+    pid = project_id or "default"
+    if pid != "default" and not store.get_project(pid):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    _seed_demo_data(project_id=pid)
+    return dashboard_payload(pid)
 
 
 # ---------- 多工程场景域 / 传感器时序 / 审计 / 工业级可观测接口 ----------

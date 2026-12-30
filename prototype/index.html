@@ -1470,8 +1470,13 @@ const riskMap = {
 };
 function currentRiskInfo(){
   const base = riskMap[state.scenario] || riskMap.mixed;
-  if(state.apiEnabled && state.remoteRisk){
-    return { ...base, score: state.remoteRisk.score, label: state.remoteRisk.label, headline: state.remoteRisk.headline || base.headline };
+  if(state.apiEnabled){
+    if(state.remoteRisk){
+      return { ...base, score: state.remoteRisk.score, label: state.remoteRisk.label, headline: state.remoteRisk.headline || base.headline };
+    }
+    // 真实后端模式：当前项目没有最新帧/告警时，不能拿内置演示场景的 76 分冒充现场风险。
+    return { score: 0, label: '暂无实时数据', headline: '当前项目暂无最新识别帧',
+      narrative: '该项目尚未接入视频帧或触发检测；请启动真实摄像头、提交 /api/frames 或先触发一次演示场景。' };
   }
   return base;
 }
@@ -1526,7 +1531,7 @@ function sortedAlerts(){
 function renderStats(){
   const info = currentRiskInfo();
   $('#statRisk').innerHTML = info.score + '<em>/100</em>';
-  $('#statRiskSub').textContent = info.label + ' · 需现场确认';
+  $('#statRiskSub').textContent = (state.apiEnabled && !state.remoteRisk) ? info.label : (info.label + ' · 需现场确认');
   $('#statAlerts').innerHTML = activeAlerts().length + '<em>条</em>';
   $('#statRisk').style.color = info.score >= 75 ? 'var(--red)' : (info.score >= 55 ? 'var(--orange)' : 'var(--green)');
 }
@@ -1625,8 +1630,9 @@ const SENSOR_KEYS = ['axial','water','settle','anchor'];
 function sensorToneClass(tone){ return tone === 'danger' ? 'danger' : tone === 'warn' ? 'warn' : 'ok'; }
 function sensorDisplayRows(){
   const items = (state.apiEnabled && Array.isArray(state.sensorApiItems) && state.sensorApiItems.length) ? state.sensorApiItems : null;
-  if(items){
-    return items.map(it => {
+  if(state.apiEnabled){
+    // 真实后端模式：没有监测读数就是没有，不能回退到内置演示数值冒充现场数据。
+    return (items || []).map(it => {
       const key = SENSOR_KEYS.find(k => SENSOR_META[k].id === it.sensor_id) || '';
       const meta = key ? SENSOR_META[key] : { label: (it.kind || '监测点') + ' ' + it.sensor_id, limit: '—', cond: it.domain || '监测' };
       const raw = Number(it.value);
@@ -1849,10 +1855,11 @@ const SensorsUI = {
         if(tag) tag.textContent = `后端 API · ${d.count || items.length} 测点 · 24h`;
       } else {
         state.sensorApiItems = [];
-        if(state.activeProject && state.activeProject !== 'default'){
-          SENSOR_KEYS.forEach(k => { const x = state.sensors[k]; x.value = '—'; x.delta = '—'; x.status = '未接入'; x.tone = 'ok'; state.sensorSeriesApi[k] = []; });
-        }
-        const tag = $('#sensorSourceTag'); if(tag) tag.textContent = '后端暂无监测读数 · 显示本地演示';
+        SENSOR_KEYS.forEach(k => {
+          const x = state.sensors[k];
+          x.value = '—'; x.delta = '—'; x.status = '未接入'; x.tone = 'ok'; state.sensorSeriesApi[k] = [];
+        });
+        const tag = $('#sensorSourceTag'); if(tag) tag.textContent = '后端暂无监测读数 · 未接入实时测点';
       }
       renderSensors();
     } catch(e){
@@ -2124,8 +2131,7 @@ const API = {
     return this.request(this.withProject('/api/dashboard'));
   },
   async reset(){
-    state.activeProject = 'default';
-    return this.request('/api/demo/reset', { method:'POST' });
+    return this.request(this.withProject('/api/demo/reset'), { method:'POST' });
   },
   async domainDemo(id){
     return this.request('/api/domains/' + encodeURIComponent(id) + '/demo', { method:'POST' });
@@ -2225,21 +2231,9 @@ function applyRemoteDashboard(d){
       label: latest.risk_level || '低风险',
       headline: topEvent && topEvent.title ? topEvent.title : undefined
     };
-    const ss = state.sensors;
-    if(sc === 'sensor'){
-      ss.axial.value = 3920; ss.axial.delta = '+11.8% / 1h'; ss.axial.status = '超限'; ss.axial.tone = 'danger';
-    } else {
-      ss.axial.value = 3420; ss.axial.delta = '+8.2% / 1h'; ss.axial.status = '关注'; ss.axial.tone = 'warn';
-    }
-    if(sc === 'surcharge'){
-      ss.settle.value = 24.0; ss.settle.delta = '+2.6 mm / 1h'; ss.settle.limit = 20; ss.settle.status = '超限'; ss.settle.tone = 'danger';
-    }
-    if(sc === 'rain'){
-      ss.water.value = -4.82; ss.water.delta = '+0.62 m / 1h'; ss.water.status = '超限'; ss.water.tone = 'danger';
-      ss.settle.value = 21.5; ss.settle.delta = '+2.2 mm / 1h'; ss.settle.limit = 20; ss.settle.status = '超限'; ss.settle.tone = 'danger';
-    }
   } else {
     state.remoteRisk = null;
+    if(state.apiEnabled && !state.alerts.some(a => a.status !== '已销项')) state.scenario = 'mixed';
     const active = state.alerts.find(a => a.status !== '已销项');
     if(active && active.sim) state.scenario = active.sim;
   }
@@ -2250,10 +2244,30 @@ function applyRemoteDashboard(d){
 $('#projectSelect')?.addEventListener('change', e => ProjectSelect.switchTo(e.target.value));
 $('#nightBtn').addEventListener('click', () => { state.night = !state.night; $('#nightBtn').classList.toggle('primary', state.night); $('#nightBtn').setAttribute('aria-pressed', String(state.night)); renderAll(); toast(state.night ? '已切换：夜间工况与夜间 HDRI 环境' : '已恢复：日间工况'); });
 $('#resetBtn').addEventListener('click', resetAll);
-$('#exportAlertsBtn').addEventListener('click', () => {
+$('#exportAlertsBtn').addEventListener('click', async () => {
   const d = new Date();
   const p = n => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+  if(state.apiEnabled){
+    try {
+      const qs = new URLSearchParams();
+      const stMap = { '待确认':'pending', '已确认':'confirmed', '处置中':'in_progress', '已销项':'closed' };
+      if(state.alertStatus && stMap[state.alertStatus]) qs.set('status', stMap[state.alertStatus]);
+      if(state.alertDomain) qs.set('domain', state.alertDomain);
+      if(state.activeProject && state.activeProject !== 'default') qs.set('project_id', state.activeProject);
+      const url = '/api/alerts/export.csv' + (qs.toString() ? '?' + qs.toString() : '');
+      const r = await fetch(url);
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      const blob = await r.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `基坑哨兵_告警台账_${stamp}.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      toast('后端告警台账 CSV 已导出');
+    } catch(e){ toast('告警导出失败：' + (e.message || '请重试')); }
+    return;
+  }
   const payload = {
     project: '基坑哨兵——深基坑施工现场安全智能检测系统',
     scenario: state.scenario,
@@ -2908,7 +2922,7 @@ const WOUI = {
     if(file.size > 5 * 1024 * 1024){ toast('IFC 文件超过 5MB 限制'); input.value=''; return; }
     try {
       const text = await file.text();
-      const res = await API.request('/api/bim/ifc/import', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({filename:file.name, content:text}) });
+      const res = await API.request('/api/bim/ifc/import', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({filename:file.name, content:text, project_id: state.activeProject || 'default'}) });
       toast(`已导入 ${res.component_count || 0} 个 IFC 构件`); BIMUI.load(true);
     } catch(e){ toast('IFC 导入失败：' + e.message); }
     input.value = '';

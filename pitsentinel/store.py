@@ -188,12 +188,14 @@ class AlertStore:
                 updated_at REAL NOT NULL
             );
             CREATE TABLE IF NOT EXISTS bim_bindings (
-                component_id TEXT PRIMARY KEY,
+                component_id TEXT NOT NULL,
+                project_id TEXT NOT NULL DEFAULT 'default',
                 sensor_ids TEXT NOT NULL DEFAULT '[]',
                 camera_ids TEXT NOT NULL DEFAULT '[]',
                 risk_rules TEXT NOT NULL DEFAULT '[]',
                 updated_at REAL NOT NULL,
-                actor TEXT NOT NULL DEFAULT 'api'
+                actor TEXT NOT NULL DEFAULT 'api',
+                PRIMARY KEY (component_id, project_id)
             );
             CREATE TABLE IF NOT EXISTS gb28181_channels (
                 channel_id TEXT PRIMARY KEY,
@@ -252,6 +254,19 @@ class AlertStore:
         if "project_id" not in sr_cols:
             self.conn.execute("ALTER TABLE sensor_readings ADD COLUMN project_id TEXT NOT NULL DEFAULT 'default'")
         self.conn.execute("CREATE INDEX IF NOT EXISTS idx_sensor_project ON sensor_readings(project_id, sensor_id, timestamp)")
+        bb_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(bim_bindings)").fetchall()}
+        if "project_id" not in bb_cols:
+            self.conn.execute("ALTER TABLE bim_bindings RENAME TO bim_bindings_old")
+            self.conn.execute(
+                "CREATE TABLE bim_bindings (component_id TEXT NOT NULL, project_id TEXT NOT NULL DEFAULT 'default', "
+                "sensor_ids TEXT NOT NULL DEFAULT '[]', camera_ids TEXT NOT NULL DEFAULT '[]', risk_rules TEXT NOT NULL DEFAULT '[]', "
+                "updated_at REAL NOT NULL, actor TEXT NOT NULL DEFAULT 'api', PRIMARY KEY (component_id, project_id))"
+            )
+            self.conn.execute(
+                "INSERT OR IGNORE INTO bim_bindings(component_id, project_id, sensor_ids, camera_ids, risk_rules, updated_at, actor) "
+                "SELECT component_id, 'default', sensor_ids, camera_ids, risk_rules, updated_at, actor FROM bim_bindings_old"
+            )
+            self.conn.execute("DROP TABLE bim_bindings_old")
         now_seed = time.time()
         self.conn.execute(
             "INSERT OR IGNORE INTO projects(id, name, code, location, owner, status, meta, created_at, updated_at) "
@@ -269,6 +284,7 @@ class AlertStore:
             ("0005_v124_ifc_work_orders", "IFC 解析导入台账与隐患工单闭环"),
             ("0006_v125_projects_gb28181", "项目台账/多项目过滤与 GB/T 28181 通道登记"),
             ("0007_v127_bim_bindings_retention", "IFC 构件绑定台账与数据保留清理"),
+            ("0008_v128_project_bindings", "IFC 构件绑定按项目隔离"),
         ]
         now_mig = time.time()
         for version, description in migrations:
@@ -769,7 +785,7 @@ class AlertStore:
         if status is not None and status not in {"open", "in_progress", "closed"}:
             raise ValueError("invalid work order status")
         for k, v in changes.items():
-            if k in allowed and v is not None:
+            if k in allowed and (v is not None or k == "due_at"):
                 sets.append(f"{k}=?")
                 args.append(v)
         if not sets:
@@ -852,6 +868,16 @@ class AlertStore:
         if project_id == "default":
             raise ValueError("不能删除默认项目")
         with self._lock:
+            refs = {}
+            for table in ("alerts", "work_orders", "sensor_readings", "gb28181_channels", "ifc_components"):
+                try:
+                    refs[table] = int(self.conn.execute(
+                        f"SELECT COUNT(*) AS n FROM {table} WHERE project_id=?", (project_id,)).fetchone()["n"])
+                except Exception:  # noqa: BLE001
+                    refs[table] = 0
+            if any(refs.values()):
+                detail = "、".join(f"{k} {v} 条" for k, v in refs.items() if v)
+                raise ValueError(f"项目仍有关联数据（{detail}），请先归档/清理后再删除")
             cur = self.conn.execute("DELETE FROM projects WHERE id=?", (project_id,))
             self.conn.commit()
             return cur.rowcount > 0
@@ -936,9 +962,12 @@ class AlertStore:
         except Exception:  # noqa: BLE001
             return []
 
-    def list_bim_bindings(self) -> list[dict[str, Any]]:
+    def list_bim_bindings(self, project_id: str | None = None) -> list[dict[str, Any]]:
         with self._lock:
-            rows = self.conn.execute("SELECT * FROM bim_bindings ORDER BY component_id").fetchall()
+            if project_id:
+                rows = self.conn.execute("SELECT * FROM bim_bindings WHERE project_id=? ORDER BY component_id", (project_id,)).fetchall()
+            else:
+                rows = self.conn.execute("SELECT * FROM bim_bindings ORDER BY project_id, component_id").fetchall()
             out = []
             for r in rows:
                 d = dict(r)
@@ -948,17 +977,18 @@ class AlertStore:
                 out.append(d)
             return out
 
-    def get_bim_binding(self, component_id: str) -> dict[str, Any] | None:
-        for b in self.list_bim_bindings():
+    def get_bim_binding(self, component_id: str, project_id: str = "default") -> dict[str, Any] | None:
+        for b in self.list_bim_bindings(project_id=project_id or "default"):
             if b["component_id"] == component_id:
                 return b
         return None
 
     def set_bim_binding(self, component_id: str, sensor_ids: list[str] | None = None,
                         camera_ids: list[str] | None = None, risk_rules: list[str] | None = None,
-                        actor: str = "api") -> dict[str, Any]:
+                        actor: str = "api", project_id: str = "default") -> dict[str, Any]:
         if not component_id or len(component_id) > 200:
             raise ValueError("component_id 非法")
+        project_id = str(project_id or "default")
         def clean(xs: list[str] | None) -> list[str]:
             out: list[str] = []
             for x in xs or []:
@@ -973,17 +1003,18 @@ class AlertStore:
                 json.dumps(clean(risk_rules), ensure_ascii=False), now, actor)
         with self._lock:
             self.conn.execute(
-                "INSERT INTO bim_bindings(component_id, sensor_ids, camera_ids, risk_rules, updated_at, actor) "
-                "VALUES(?,?,?,?,?,?) ON CONFLICT(component_id) DO UPDATE SET sensor_ids=excluded.sensor_ids, "
+                "INSERT INTO bim_bindings(component_id, project_id, sensor_ids, camera_ids, risk_rules, updated_at, actor) "
+                "VALUES(?,?,?,?,?,?,?) ON CONFLICT(component_id, project_id) DO UPDATE SET sensor_ids=excluded.sensor_ids, "
                 "camera_ids=excluded.camera_ids, risk_rules=excluded.risk_rules, updated_at=excluded.updated_at, actor=excluded.actor",
-                (component_id, *vals),
+                (component_id, project_id, *vals),
             )
             self.conn.commit()
-        return self.get_bim_binding(component_id)  # type: ignore[return-value]
+        return self.get_bim_binding(component_id, project_id=project_id)  # type: ignore[return-value]
 
-    def delete_bim_binding(self, component_id: str) -> bool:
+    def delete_bim_binding(self, component_id: str, project_id: str = "default") -> bool:
         with self._lock:
-            cur = self.conn.execute("DELETE FROM bim_bindings WHERE component_id=?", (component_id,))
+            cur = self.conn.execute("DELETE FROM bim_bindings WHERE component_id=? AND project_id=?",
+                                    (component_id, project_id or "default"))
             self.conn.commit()
             return cur.rowcount > 0
 
@@ -1023,9 +1054,13 @@ class AlertStore:
                 self.conn.commit()
                 out["deleted"] = True
             else:
-                extra = self.conn.execute(
-                    "SELECT COUNT(*) AS n FROM alert_evidence WHERE alert_id NOT IN (SELECT id FROM alerts)").fetchone()["n"]
-                out["counts"]["orphan_evidence"] = int(extra)
+                # 预估 apply 后会变成孤儿的证据：当前已孤儿 + 本次将被删除的已关闭告警所带证据。
+                existing_orphans = int(self.conn.execute(
+                    "SELECT COUNT(*) AS n FROM alert_evidence WHERE alert_id NOT IN (SELECT id FROM alerts)").fetchone()["n"])
+                doomed_evidence = int(self.conn.execute(
+                    "SELECT COUNT(*) AS n FROM alert_evidence WHERE alert_id IN "
+                    "(SELECT id FROM alerts WHERE status='closed' AND updated_at<?)", (cut_alerts,)).fetchone()["n"])
+                out["counts"]["orphan_evidence"] = existing_orphans + doomed_evidence
         return out
 
     def _table_exists(self, name: str) -> bool:
@@ -1322,9 +1357,17 @@ class AlertStore:
             pass
         return d
 
-    def clear(self) -> None:
+    def clear(self, project_id: str | None = None) -> None:
+        """清空运行态数据；指定 project_id 时只清该项目的告警/监测/证据/工单，不影响其他项目。"""
         with self._lock:
-            self.conn.execute("DELETE FROM alerts")
-            self.conn.execute("DELETE FROM sensor_readings")
-            self.conn.execute("DELETE FROM alert_evidence")
+            if project_id:
+                pid = str(project_id)
+                self.conn.execute("DELETE FROM alert_evidence WHERE alert_id IN (SELECT id FROM alerts WHERE project_id=?)", (pid,))
+                self.conn.execute("DELETE FROM alerts WHERE project_id=?", (pid,))
+                self.conn.execute("DELETE FROM sensor_readings WHERE project_id=?", (pid,))
+                self.conn.execute("DELETE FROM work_orders WHERE project_id=?", (pid,))
+            else:
+                self.conn.execute("DELETE FROM alerts")
+                self.conn.execute("DELETE FROM sensor_readings")
+                self.conn.execute("DELETE FROM alert_evidence")
             self.conn.commit()

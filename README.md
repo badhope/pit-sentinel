@@ -468,3 +468,11 @@ Apache License 2.0，详见 [LICENSE](LICENSE)。
 - **IFC 构件绑定**：`GET /api/bim/bindings`、`PUT/DELETE /api/bim/bindings/{component_id}` 将真实 IFC/配置构件绑定到监测点、摄像头与风险规则；BIM 台账即时显示绑定结果与实时风险。
 - **数据保留清理**：`POST /api/admin/retention/cleanup` 与 `python3 tools/retention_cleanup.py --db data/pitsentinel.db --apply` 按告警 90 天、监测 180 天、审计/证据 365/90 天清理历史数据；默认 dry-run 只统计不删除，并清理孤儿证据。
 - 测试 175 passed / 1 skipped；ruff 通过。
+
+
+## v1.28.0 细看审计（内部缺陷修复 + 外部对标缺口）
+
+- 修复多项目串台：IFC 构件绑定按项目隔离、`LATEST` 按项目存储、`/api/demo/reset|seed` 只影响指定项目、项目删除有数据时拦截、工单期限可清空。
+- 修复导出：`/api/alerts/export.csv` 支持 `project_id/status/domain` 过滤，API 模式前端改为下载后端 CSV。
+- 修复数据真实性：真实后端模式下无测点显示“未接入”，空项目风险显示 0 分“暂无实时数据”，不再回退内置演示数值；IFC 上传带当前项目。
+- 详细审计与外部对标（YFConstruction、BeaconHS、浙江智安工兵导则、DB34/T 5175—2025、DBJ04/T 528—2026）见 [`docs/AUDIT_V1.28_EXTERNAL_GAP.md`](docs/AUDIT_V1.28_EXTERNAL_GAP.md)；未完成项 R-26 ~ R-32 已写入 ROADMAP，测试 182 passed / 1 skipped。

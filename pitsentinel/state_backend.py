@@ -21,10 +21,10 @@ from typing import Any
 class StateBackend:
     kind = "memory"
 
-    def get_latest(self) -> dict[str, Any] | None:  # pragma: no cover - interface
+    def get_latest(self, project_id: str = "default") -> dict[str, Any] | None:  # pragma: no cover - interface
         raise NotImplementedError
 
-    def set_latest(self, latest: dict[str, Any] | None) -> None:  # pragma: no cover
+    def set_latest(self, latest: dict[str, Any] | None, project_id: str = "default") -> None:  # pragma: no cover
         raise NotImplementedError
 
     def get_version(self) -> int:  # pragma: no cover
@@ -42,13 +42,24 @@ class MemoryStateBackend:
 
     def __init__(self) -> None:
         self._latest: dict[str, Any] | None = None
+        self._latest_by_project: dict[str, dict[str, Any]] = {}
         self._version = 0
 
-    def get_latest(self) -> dict[str, Any] | None:
-        return dict(self._latest) if self._latest is not None else None
+    def get_latest(self, project_id: str = "default") -> dict[str, Any] | None:
+        pid = project_id or "default"
+        if pid == "default":
+            return dict(self._latest) if self._latest is not None else None
+        cur = self._latest_by_project.get(pid)
+        return dict(cur) if cur is not None else None
 
-    def set_latest(self, latest: dict[str, Any] | None) -> None:
-        self._latest = dict(latest) if latest is not None else None
+    def set_latest(self, latest: dict[str, Any] | None, project_id: str = "default") -> None:
+        pid = project_id or "default"
+        if pid == "default":
+            self._latest = dict(latest) if latest is not None else None
+        elif latest is None:
+            self._latest_by_project.pop(pid, None)
+        else:
+            self._latest_by_project[pid] = dict(latest)
 
     def get_version(self) -> int:
         return self._version
@@ -107,8 +118,13 @@ class SqliteStateBackend:
         finally:
             conn.close()
 
-    def get_latest(self) -> dict[str, Any] | None:
-        raw = self._read("latest")
+    @staticmethod
+    def _latest_key(project_id: str = "default") -> str:
+        pid = project_id or "default"
+        return "latest" if pid == "default" else f"latest:{pid}"
+
+    def get_latest(self, project_id: str = "default") -> dict[str, Any] | None:
+        raw = self._read(self._latest_key(project_id))
         if not raw:
             return None
         try:
@@ -117,8 +133,9 @@ class SqliteStateBackend:
         except Exception:  # noqa: BLE001
             return None
 
-    def set_latest(self, latest: dict[str, Any] | None) -> None:
-        self._write("latest", json.dumps(latest, ensure_ascii=False, default=str) if latest is not None else "")
+    def set_latest(self, latest: dict[str, Any] | None, project_id: str = "default") -> None:
+        self._write(self._latest_key(project_id),
+                    json.dumps(latest, ensure_ascii=False, default=str) if latest is not None else "")
 
     def get_version(self) -> int:
         try:
@@ -162,8 +179,13 @@ class RedisStateBackend:
         self.client = redis.Redis.from_url(url, decode_responses=True, socket_timeout=3.0)
         self.client.ping()
 
-    def get_latest(self) -> dict[str, Any] | None:
-        raw = self.client.get(self.prefix + "latest")
+    @staticmethod
+    def _latest_key(project_id: str = "default") -> str:
+        pid = project_id or "default"
+        return "latest" if pid == "default" else f"latest:{pid}"
+
+    def get_latest(self, project_id: str = "default") -> dict[str, Any] | None:
+        raw = self.client.get(self.prefix + self._latest_key(project_id))
         if not raw:
             return None
         try:
@@ -172,11 +194,12 @@ class RedisStateBackend:
         except Exception:  # noqa: BLE001
             return None
 
-    def set_latest(self, latest: dict[str, Any] | None) -> None:
+    def set_latest(self, latest: dict[str, Any] | None, project_id: str = "default") -> None:
+        key = self.prefix + self._latest_key(project_id)
         if latest is None:
-            self.client.delete(self.prefix + "latest")
+            self.client.delete(key)
         else:
-            self.client.set(self.prefix + "latest", json.dumps(latest, ensure_ascii=False, default=str))
+            self.client.set(key, json.dumps(latest, ensure_ascii=False, default=str))
 
     def get_version(self) -> int:
         raw = self.client.get(self.prefix + "version")

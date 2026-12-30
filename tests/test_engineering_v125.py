@@ -52,8 +52,13 @@ class EngineeringV125Tests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/work-orders", json={"title": "x", "project_id": "nope"}).status_code, 404)
         summaries = self.client.get("/api/projects").json()["summaries"]
         self.assertEqual(summaries["p-sh-01"]["work_orders"]["open"], 1)
-        self.assertEqual(self.client.delete("/api/projects/p-sh-01").status_code, 200)
-        self.assertEqual(self.client.delete("/api/projects/p-sh-01").status_code, 404)
+        # 有历史数据（告警/工单/监测/通道）的项目禁止直接删除，避免孤儿数据
+        blocked = self.client.delete("/api/projects/p-sh-01")
+        self.assertEqual(blocked.status_code, 400)
+        self.assertIn("关联数据", blocked.json()["detail"])
+        self.assertEqual(self.client.post("/api/projects", json={"id": "p-empty", "name": "空项目"}).status_code, 200)
+        self.assertEqual(self.client.delete("/api/projects/p-empty").status_code, 200)
+        self.assertEqual(self.client.delete("/api/projects/p-empty").status_code, 404)
 
     def test_gb28181_channel_registry_and_validation(self):
         self.assertEqual(self.client.get("/api/gb28181/channels").json()["signaling"], "registry_only")
