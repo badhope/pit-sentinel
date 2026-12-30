@@ -107,6 +107,7 @@ class CameraEntry:
     latest_result: dict[str, Any] | None = None
     latest_counts: dict[str, int] = field(default_factory=dict)
     frames: int = 0
+    reconnects: int = 0
     last_error: str = ""
 
 
@@ -192,6 +193,7 @@ class CameraManager:
                 "source_uri": entry.source_uri,
                 "running": running,
                 "frames": entry.frames,
+                "reconnects": entry.reconnects,
                 "started_at": entry.started_at,
                 "latest_counts": dict(entry.latest_counts),
                 "last_error": entry.last_error,
@@ -382,12 +384,18 @@ class CameraManager:
                 frame = await entry.source.read_frame()
                 if frame is None:
                     if not entry.source.is_open:
-                        # RTSP 断流重连：参考监控值守场景，按配置重试并保持同一 camera_id 台账
+                        # RTSP 断流重连：参考监控值守场景，按配置连续重试（单次 connect 失败继续下一轮）
                         if isinstance(entry.source, RTSPSource) and reconnects < self.rtsp_reconnect_attempts:
-                            reconnects += 1
-                            await entry.source.release()
-                            await asyncio.sleep(self.rtsp_reconnect_delay_s)
-                            if await entry.source.connect():
+                            recovered = False
+                            while reconnects < self.rtsp_reconnect_attempts:
+                                reconnects += 1
+                                entry.reconnects += 1
+                                await entry.source.release()
+                                await asyncio.sleep(self.rtsp_reconnect_delay_s)
+                                if await entry.source.connect():
+                                    recovered = True
+                                    break
+                            if recovered:
                                 continue
                         break
                     await asyncio.sleep(0.05)

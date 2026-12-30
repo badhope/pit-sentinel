@@ -164,8 +164,59 @@ class CameraClipIntegrationTests(unittest.IsolatedAsyncioTestCase):
         entry = manager.get("cam-rtsp")
         self.assertGreaterEqual(entry.frames, 2)
         self.assertGreaterEqual(entry.source.connects, 2)
+        self.assertGreaterEqual(entry.reconnects, 1)
+        self.assertGreaterEqual(manager.list_cameras()[0]["reconnects"], 1)
         await manager.stop_camera("cam-rtsp")
 
+
+    async def test_rtsp_reconnect_retries_after_failed_connect(self):
+        """首次重连 connect 失败时不能直接 break，应继续下一轮重连并恢复。"""
+        from pitsentinel.camera_manager import RTSPSource
+        from tests.test_camera_manager import FakePipeline, _frames
+        import asyncio
+
+        class FlakyRTSP(RTSPSource):
+            def __init__(self):
+                super().__init__("rtsp://fake/stream")
+                self.connects = 0
+                self.frames = []
+                self.open = False
+            async def connect(self):
+                self.connects += 1
+                if self.connects == 2:
+                    self.open = False
+                    return False  # 模拟断流后第一次重连仍不可达
+                self.open = True
+                if self.connects >= 3:
+                    self.frames = _frames(2)
+                return True
+            async def read_frame(self):
+                if self.frames:
+                    return self.frames.pop(0)
+                self.open = False
+                return None
+            async def release(self):
+                self.open = False
+            @property
+            def is_open(self):
+                return self.open
+
+        manager = CameraManager(
+            pipeline_factory=lambda cid: FakePipeline(),
+            source_factory=lambda kind, uri: FlakyRTSP(),
+            rtsp_reconnect_attempts=3, rtsp_reconnect_delay_s=0.01,
+        )
+        self.assertTrue(await manager.start_camera("cam-flaky", "rtsp", "rtsp://fake/stream"))
+        for _ in range(100):
+            entry = manager.get("cam-flaky")
+            if entry and entry.frames >= 2:
+                break
+            await asyncio.sleep(0.02)
+        entry = manager.get("cam-flaky")
+        self.assertGreaterEqual(entry.frames, 2)
+        self.assertGreaterEqual(entry.source.connects, 3)
+        self.assertGreaterEqual(entry.reconnects, 2)
+        await manager.stop_camera("cam-flaky")
 
 if __name__ == "__main__":
     unittest.main()

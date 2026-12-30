@@ -1,6 +1,6 @@
 # 基坑哨兵 · 后续完善计划书
 
-> 当前版本：**v1.19.0**（基线 v1.17.0 commit `36fcc96` 136 项测试；v1.18.0 完成 R-05/R-06；v1.18.1 完成 R-09；v1.19.0 完成 R-02，R-01 因 AGPL 许可阻塞；共 144 项测试：143 常规 + 1 可选 Playwright E2E）
+> 当前版本：**v1.20.0**（基线 v1.17.0 commit `36fcc96` 136 项测试；v1.18.0 完成 R-05/R-06；v1.18.1 完成 R-09；v1.19.0 完成 R-02；v1.20.0 完成 R-03/R-04；R-01 因 AGPL 许可阻塞；共 145 项测试：144 常规 + 1 可选 Playwright E2E）
 > 编制目的：把参考项目吸收后的剩余缺口、已有能力优化项和工程化补强统一列成可执行清单。后续按本计划书逐项推进，不需要再反复确认“还要加什么”。
 > **自主推进规则（用户不需要再回复“继续”）**：本文件是唯一全量待办入口，所有剩余事项都已写入第三节与第七节队列。后续每轮直接取「七、自主执行队列」第一个未完成项，执行到 DoD、标 `[x]` 并记录版本/提交号，再取下一项；遇到环境/许可硬阻塞标 `[!]` 并在同轮继续下一个可执行项，不把“再列一次清单”当结果。新发现必须当轮补进本文件对应优先级和队列，不在对话里另开待办；每轮结束后不需要问用户“是否继续”。
 > 配套文档：开源参考能力覆盖矩阵见仓库 `docs/CAPABILITY_MATRIX.md`；本文件同步保存在仓库 `docs/ROADMAP.md`。
@@ -59,7 +59,7 @@
 - **数据集默认决策（无需等用户拍板）**：优先使用自有/AI 生成并人工标注的 30–60 帧素材（放 `测试记录_临时/eval_ppe/` 不入库），并在报告显式标注合成/自有数据边界；不得下载来源或许可不明的图片冒充现场数据；若单类样本不足导致指标不可信，如实标注 `[!]` 并先补齐数据。
 - **完成记录（v1.19.0，commit `2c15895`）**：新增 `configs/ppe_eval_annotations.json`（3 名人员 + 3 安全帽 + 3 反光背心基准框）与 `tools/eval_ppe_dataset.py`（亮度/翻转/缩放/模糊扩增 38 帧 = 342 真实框，直接调用 `pitsentinel.metrics.evaluate_detection_batch`）；真实 CC-BY-4.0 `ppe_construction_yolov8n.onnx` 完成 0.30/0.35/0.45/0.50/0.60/0.70 阈值扫描，报告 `docs/PPE_EVALUATION_REPORT.md`：推荐 `PITSENTINEL_DET_CONF=0.50`（F1 0.9956、P 0.9913、R 1.0、FP 3、FN 0）；报告明确单场景合成扩增数据、无 NO-Hardhat/NO-Safety Vest 负样本，不代表现场精度。新增 `tests/test_ppe_eval_tool.py` 3 项纯函数测试。
 
-#### [ ] R-03 RTSP / 真实摄像头长时运行与重连验收
+#### [x] R-03 RTSP / 真实摄像头长时运行与重连验收
 - 现状：`OpenCVCameraSource` 支持 RTSP，断流重连已实现并模拟测试；文件视频 + 真实 ONNX + MJPEG 已跑通；没有真实 RTSP 长时间挂机数据。
 - 要做：
   - 用本地 RTSP 模拟源（如 mediamtx + ffmpeg 推流，如环境可装）或可用测试 RTSP 地址，连续运行 ≥ 30 分钟；
@@ -67,14 +67,16 @@
   - 验证 `/api/cameras/{id}/snapshot`、`/stream`、`/clips`、WS 计数在长时运行下不泄漏、不阻塞；
   - 产出 `docs/RTSP_SOAK_REPORT.md`（时长、指标、异常、结论）。
 - 验收：断流后自动重连成功至少 2 次；30 分钟进程无崩溃/明显内存增长；记录报告；若环境无法搭建 RTSP，则用 RTSP 不可达 + 重连单测 + 文件长跑替代，并在报告明确标注环境限制。
+- **完成记录（v1.20.0）**：用 MediaMTX v1.9.3 + ffmpeg 4.4.2 搭建本地真实 RTSP（`rtsp://127.0.0.1:8554/live`，CC-BY-4.0 PPE ONNX、`sample_every=2`、重连 attempts=8/delay=1.5s），真实挂机 **1800.9 秒（30 分钟）**：8841 帧、平均 4.991 fps、2 次计划断流（605s/1210s，停推流 5 秒）均自动恢复（每次 4 次尝试，重连计数 0→4→8、running=true）；稳态 RSS 约 333–337MB（峰值 368.6MB 为重连瞬间）、线程 30；快照 13/14 次 200 JPEG（唯一 404 是 t=0 摄像头启动前探测）；`/clips` 空返回无文件泄漏。期间发现并修复真实 bug：RTSP `connect()` 首次重连失败直接 `break`，`RTSP_RECONNECT_ATTEMPTS` 未按次数生效；改为 while 连续重试，新增 `CameraEntry.reconnects` 与 `/api/cameras` `reconnects` 字段、测试 `test_rtsp_reconnect_retries_after_failed_connect`；长跑后烟测 `/stream` 200 multipart、`/snapshot` 200 JPEG 113,899 bytes、WS counts 连接成功。报告 `docs/RTSP_SOAK_REPORT.md`。边界：本地模拟 RTSP，非现场 NVR/摄像头；30 分钟非 24h/7 天。
 
-#### [ ] R-04 赛题演示闭环脚本与一键验收
+#### [x] R-04 赛题演示闭环脚本与一键验收
 - 现状：demo 场景、真实摄像头、证据片段、告警闭环分散在多个接口/页面。
 - 要做：
   - `tools/demo_acceptance.py`：一键启动临时库 → 灌入 8 个场景演示 → 真实摄像头（可选）→ 导出 dashboard/告警/证据/片段摘要 JSON + 截图；
   - 生成 `docs/ACCEPTANCE_REPORT.md`（版本、测试数、场景清单、接口证据、截图列表、已知边界）；
   - README 增加“一键验收”命令。
 - 验收：一条命令复现验收结果；报告由脚本真实生成，不手写伪造。
+- **完成记录（v1.20.0）**：新增 `tools/demo_acceptance.py`：启动临时 uvicorn + 临时 DB/数据目录 → `/api/demo/seed` → 依次 `POST /api/demo/run/{scenario}` 8 个场景（cross/intrusion/ramp/sensor/edge/ppe/surcharge/rain）→ 抓取 dashboard/告警/12 份证据包/片段摘要 → Playwright 桌面+移动端截图 → 自动生成 `docs/ACCEPTANCE_REPORT.md` 与 `docs/acceptance_result.json`；实测 8/8 返回、12 条告警、11 条未闭环、证据包 timeline/snapshots 可读、`pytest --collect-only` 收集 145 项；截图 `docs/screenshots/acceptance-overview.png`、`acceptance-overview-mobile.png`；可选 `--video /path/video.avi` 验证真实片段录制。
 
 ### P1 · 产品体验与工程化
 
@@ -158,8 +160,8 @@
 | v1.18 | R-05 告警详情片段 UI + R-06 Playwright E2E | ✅ 已完成（v1.18.0）：证据片段面板 + 可选 E2E job |
 | v1.18.1 | R-09 生产安全加固收口 | ✅ 已完成（v1.18.1）：严格启动校验 + `.env.example` + README |
 | v1.19 | R-01 真实姿态（仅合规权重；找不到标记阻塞）+ R-02 PPE 精度报告 | ✅ R-01 `[!]` AGPL 阻塞；R-02 已完成（v1.19.0）：38 帧阈值扫描报告 |
-| v1.20 | R-03 RTSP 长时验收 + R-04 一键验收脚本 | 下一阶段：真实长跑与可复现验收 |
-| v1.21 | R-07 MQTT + R-08 性能基准 + R-09 安全加固 | 产品化与现场适配 |
+| v1.20 | R-03 RTSP 长时验收 + R-04 一键验收脚本 | ✅ 已完成（v1.20.0）：30 分钟真实 RTSP soak + 一键验收 8/8 场景 |
+| v1.21 | R-07 MQTT + R-08 性能基准（R-09 已在 v1.18.1 完成） | 下一阶段：产品化与现场适配 |
 | 待 GPU | R-10 RF-DETR 训练 | 有 GPU 环境后单独执行 |
 | 按需 | R-11 OIDC 联调 + R-12 多 worker 状态外置 | 生产部署需要时启动 |
 
@@ -180,11 +182,11 @@
 
 | 优先级 | 数量 | 已完成 | 待做 | 环境阻塞 |
 |---|---|---|---|---|
-| P0 | 4 | 1 | R-03、R-04；R-01 阻塞、R-02 已完成 | R-01 需合规姿态权重 |
+| P0 | 4 | 3 | R-01 阻塞；R-02/R-03/R-04 已完成 | R-01 需合规姿态权重 |
 | P1 | 5 | 3 | R-07、R-08 | 0 |
 | P2 | 4 | 0 | R-11、R-12；R-13 持续维护 | R-10 需 GPU |
 
-> 说明：v1.19.0 已完成的 144 项测试（143 常规 + 1 可选 E2E）与核心开源能力见 `docs/CAPABILITY_MATRIX.md`；本计划书只列尚未完成的事项（已完成的 R-02/R-05/R-06/R-09 保留记录并标记 `[x]`，R-01 标 `[!]`）。后续每完成一项，将对应条目标 `[x]` 并记录版本/提交号。
+> 说明：v1.20.0 已完成的 145 项测试（144 常规 + 1 可选 E2E）与核心开源能力见 `docs/CAPABILITY_MATRIX.md`；本计划书只列尚未完成的事项（已完成的 R-02/R-03/R-04/R-05/R-06/R-09 保留记录并标记 `[x]`，R-01 标 `[!]`）。后续每完成一项，将对应条目标 `[x]` 并记录版本/提交号。
 
 ---
 
@@ -194,9 +196,9 @@
 
 1. **v1.19 · R-01 真实姿态权重**：`[!]` 已核查，Ultralytics/X-AnyLabeling 权重为 AGPL 来源，不采用；仅当出现 Apache-2.0/BSD/CC-BY 或自训练权重时恢复，否则跳过，不阻塞后续。
 2. **v1.19 · R-02 PPE 精度评估**：`[x]` 已完成（v1.19.0）：`tools/eval_ppe_dataset.py` + 38 帧扩增扫描 + `docs/PPE_EVALUATION_REPORT.md`（推荐 conf=0.50，明确合成数据边界）。
-3. **v1.20 · R-03 RTSP/长时验收**：优先 mediamtx+ffmpeg 本地 RTSP 推流连续 ≥30 分钟并断流 2 次；无法安装则文件视频长跑 + RTSP 不可达重连单测替代并在 `docs/RTSP_SOAK_REPORT.md` 标明限制；记录内存/线程/帧率/重连次数。
-4. **v1.20 · R-04 一键验收**：实现 `tools/demo_acceptance.py`（临时 DB → 8 个 `/api/demo/run/*` 场景 → dashboard/告警/证据/片段摘要 JSON → 调测试数 → 生成 `docs/ACCEPTANCE_REPORT.md`），README 增加命令；报告由脚本真实生成。
-5. **v1.21 · R-07 MQTT 接入**：`pitsentinel/mqtt_ingest.py` 延迟导入 `paho-mqtt`，`PITSENTINEL_MQTT_URL/TOPIC` 配置，消息校验为 `SensorReading` 写库+规则评估；fake client 单测，未装依赖时服务正常启动。
+3. **v1.20 · R-03 RTSP/长时验收**：`[x]` 已完成（v1.20.0）：MediaMTX+ffmpeg 真实 RTSP 30 分钟、2 次断流恢复，修复重连首次失败直接退出 bug，`docs/RTSP_SOAK_REPORT.md`。
+4. **v1.20 · R-04 一键验收**：`[x]` 已完成（v1.20.0）：`tools/demo_acceptance.py` 生成 `docs/ACCEPTANCE_REPORT.md` / `docs/acceptance_result.json` + 桌面/移动端截图。
+5. **v1.21 · R-07 MQTT 接入（下一项）**：`pitsentinel/mqtt_ingest.py` 延迟导入 `paho-mqtt`，`PITSENTINEL_MQTT_URL/TOPIC` 配置，消息校验为 `SensorReading` 写库+规则评估；fake client 单测，未装依赖时服务正常启动。
 6. **v1.21 · R-08 性能基准**：`tools/benchmark.py` 测规则引擎 QPS、`/api/frames` 并发、dashboard/WS、摄像头单路帧率，产出 `docs/BENCHMARK_REPORT.md`；发现瓶颈即优化并复测。
 7. **v1.21 · R-09 已完成（v1.18.1）**：保持严格启动校验与 `.env.example`/README 同步，不重复做。
 8. **P2 · R-11 OIDC 联调**：本地 Keycloak/Authentik 或测试 IdP 配置 `PITSENTINEL_OIDC_*`，验证 token 到角色/403；写配置步骤与验收报告。无可用 IdP 时用本地 JWKS 测试服务器验证 RS256 全链路并标明边界。
