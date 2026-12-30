@@ -67,7 +67,7 @@
   - 验证 `/api/cameras/{id}/snapshot`、`/stream`、`/clips`、WS 计数在长时运行下不泄漏、不阻塞；
   - 产出 `docs/RTSP_SOAK_REPORT.md`（时长、指标、异常、结论）。
 - 验收：断流后自动重连成功至少 2 次；30 分钟进程无崩溃/明显内存增长；记录报告；若环境无法搭建 RTSP，则用 RTSP 不可达 + 重连单测 + 文件长跑替代，并在报告明确标注环境限制。
-- **完成记录（v1.20.0）**：用 MediaMTX v1.9.3 + ffmpeg 4.4.2 搭建本地真实 RTSP（`rtsp://127.0.0.1:8554/live`，CC-BY-4.0 PPE ONNX、`sample_every=2`、重连 attempts=8/delay=1.5s），真实挂机 **1800.9 秒（30 分钟）**：8841 帧、平均 4.991 fps、2 次计划断流（605s/1210s，停推流 5 秒）均自动恢复（每次 4 次尝试，重连计数 0→4→8、running=true）；稳态 RSS 约 333–337MB（峰值 368.6MB 为重连瞬间）、线程 30；快照 13/14 次 200 JPEG（唯一 404 是 t=0 摄像头启动前探测）；`/clips` 空返回无文件泄漏。期间发现并修复真实 bug：RTSP `connect()` 首次重连失败直接 `break`，`RTSP_RECONNECT_ATTEMPTS` 未按次数生效；改为 while 连续重试，新增 `CameraEntry.reconnects` 与 `/api/cameras` `reconnects` 字段、测试 `test_rtsp_reconnect_retries_after_failed_connect`；长跑后烟测 `/stream` 200 multipart、`/snapshot` 200 JPEG 113,899 bytes、WS counts 连接成功。报告 `docs/RTSP_SOAK_REPORT.md`。边界：本地模拟 RTSP，非现场 NVR/摄像头；30 分钟非 24h/7 天。
+- **完成记录（v1.20.0，commit `458a18d`）**：用 MediaMTX v1.9.3 + ffmpeg 4.4.2 搭建本地真实 RTSP（`rtsp://127.0.0.1:8554/live`，CC-BY-4.0 PPE ONNX、`sample_every=2`、重连 attempts=8/delay=1.5s），真实挂机 **1800.9 秒（30 分钟）**：8841 帧、平均 4.991 fps、2 次计划断流（605s/1210s，停推流 5 秒）均自动恢复（每次 4 次尝试，重连计数 0→4→8、running=true）；稳态 RSS 约 333–337MB（峰值 368.6MB 为重连瞬间）、线程 30；快照 13/14 次 200 JPEG（唯一 404 是 t=0 摄像头启动前探测）；`/clips` 空返回无文件泄漏。期间发现并修复真实 bug：RTSP `connect()` 首次重连失败直接 `break`，`RTSP_RECONNECT_ATTEMPTS` 未按次数生效；改为 while 连续重试，新增 `CameraEntry.reconnects` 与 `/api/cameras` `reconnects` 字段、测试 `test_rtsp_reconnect_retries_after_failed_connect`；长跑后烟测 `/stream` 200 multipart、`/snapshot` 200 JPEG 113,899 bytes、WS counts 连接成功。报告 `docs/RTSP_SOAK_REPORT.md`。边界：本地模拟 RTSP，非现场 NVR/摄像头；30 分钟非 24h/7 天。
 
 #### [x] R-04 赛题演示闭环脚本与一键验收
 - 现状：demo 场景、真实摄像头、证据片段、告警闭环分散在多个接口/页面。
@@ -76,7 +76,7 @@
   - 生成 `docs/ACCEPTANCE_REPORT.md`（版本、测试数、场景清单、接口证据、截图列表、已知边界）；
   - README 增加“一键验收”命令。
 - 验收：一条命令复现验收结果；报告由脚本真实生成，不手写伪造。
-- **完成记录（v1.20.0）**：新增 `tools/demo_acceptance.py`：启动临时 uvicorn + 临时 DB/数据目录 → `/api/demo/seed` → 依次 `POST /api/demo/run/{scenario}` 8 个场景（cross/intrusion/ramp/sensor/edge/ppe/surcharge/rain）→ 抓取 dashboard/告警/12 份证据包/片段摘要 → Playwright 桌面+移动端截图 → 自动生成 `docs/ACCEPTANCE_REPORT.md` 与 `docs/acceptance_result.json`；实测 8/8 返回、12 条告警、11 条未闭环、证据包 timeline/snapshots 可读、`pytest --collect-only` 收集 145 项；截图 `docs/screenshots/acceptance-overview.png`、`acceptance-overview-mobile.png`；可选 `--video /path/video.avi` 验证真实片段录制。
+- **完成记录（v1.20.0，commit `458a18d`）**：新增 `tools/demo_acceptance.py`：启动临时 uvicorn + 临时 DB/数据目录 → `/api/demo/seed` → 依次 `POST /api/demo/run/{scenario}` 8 个场景（cross/intrusion/ramp/sensor/edge/ppe/surcharge/rain）→ 抓取 dashboard/告警/12 份证据包/片段摘要 → Playwright 桌面+移动端截图 → 自动生成 `docs/ACCEPTANCE_REPORT.md` 与 `docs/acceptance_result.json`；实测 8/8 返回、12 条告警、11 条未闭环、证据包 timeline/snapshots 可读、`pytest --collect-only` 收集 145 项；截图 `docs/screenshots/acceptance-overview.png`、`acceptance-overview-mobile.png`；可选 `--video /path/video.avi` 验证真实片段录制。
 
 ### P1 · 产品体验与工程化
 
