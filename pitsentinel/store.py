@@ -139,6 +139,7 @@ class AlertStore:
             );
             CREATE TABLE IF NOT EXISTS ifc_imports (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id TEXT NOT NULL DEFAULT 'default',
                 filename TEXT NOT NULL DEFAULT '',
                 schema_name TEXT NOT NULL DEFAULT '',
                 project_name TEXT NOT NULL DEFAULT '',
@@ -148,14 +149,16 @@ class AlertStore:
                 created_at REAL NOT NULL
             );
             CREATE TABLE IF NOT EXISTS ifc_components (
-                component_id TEXT PRIMARY KEY,
+                component_id TEXT NOT NULL,
+                project_id TEXT NOT NULL DEFAULT 'default',
                 import_id INTEGER NOT NULL,
                 global_id TEXT NOT NULL DEFAULT '',
                 name TEXT NOT NULL DEFAULT '',
                 ifc_class TEXT NOT NULL DEFAULT '',
                 category TEXT NOT NULL DEFAULT '',
                 storey TEXT NOT NULL DEFAULT '',
-                data TEXT NOT NULL DEFAULT '{}'
+                data TEXT NOT NULL DEFAULT '{}',
+                PRIMARY KEY (component_id, project_id)
             );
             CREATE TABLE IF NOT EXISTS work_orders (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -213,6 +216,38 @@ class AlertStore:
         if "project_id" not in cols:
             self.conn.execute("ALTER TABLE alerts ADD COLUMN project_id TEXT NOT NULL DEFAULT 'default'")
         self.conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_project ON alerts(project_id, status, created_at DESC)")
+        # v1.26.1: IFC 导入按项目隔离；旧表自动补 project_id 并把 ifc_components 主键改为 (component_id, project_id)
+        ifc_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(ifc_imports)").fetchall()}
+        if ifc_cols and "project_id" not in ifc_cols:
+            self.conn.execute("ALTER TABLE ifc_imports ADD COLUMN project_id TEXT NOT NULL DEFAULT 'default'")
+        comp_info = self.conn.execute("PRAGMA table_info(ifc_components)").fetchall()
+        comp_cols = {r[1] for r in comp_info}
+        comp_pk = [r[1] for r in sorted(comp_info, key=lambda r: r[5]) if r[5]] if comp_info else []
+        if comp_cols and ("project_id" not in comp_cols or comp_pk != ["component_id", "project_id"]):
+            self.conn.executescript("""
+                CREATE TABLE IF NOT EXISTS ifc_components_v2 (
+                    component_id TEXT NOT NULL,
+                    project_id TEXT NOT NULL DEFAULT 'default',
+                    import_id INTEGER NOT NULL,
+                    global_id TEXT NOT NULL DEFAULT '',
+                    name TEXT NOT NULL DEFAULT '',
+                    ifc_class TEXT NOT NULL DEFAULT '',
+                    category TEXT NOT NULL DEFAULT '',
+                    storey TEXT NOT NULL DEFAULT '',
+                    data TEXT NOT NULL DEFAULT '{}',
+                    PRIMARY KEY (component_id, project_id)
+                );
+            """)
+            pcol = "project_id" if "project_id" in comp_cols else "'default'"
+            self.conn.execute(
+                f"INSERT OR REPLACE INTO ifc_components_v2(component_id, project_id, import_id, global_id, name, ifc_class, category, storey, data) "
+                f"SELECT component_id, {pcol}, import_id, global_id, name, ifc_class, category, storey, data FROM ifc_components"
+            )
+            self.conn.execute("DROP TABLE ifc_components")
+            self.conn.execute("ALTER TABLE ifc_components_v2 RENAME TO ifc_components")
+            self.conn.commit()
+        if comp_cols:
+            self.conn.execute("CREATE INDEX IF NOT EXISTS idx_ifc_components_project ON ifc_components(project_id, import_id)")
         sr_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(sensor_readings)").fetchall()}
         if "project_id" not in sr_cols:
             self.conn.execute("ALTER TABLE sensor_readings ADD COLUMN project_id TEXT NOT NULL DEFAULT 'default'")
@@ -612,34 +647,40 @@ class AlertStore:
 
     # ---------------- v1.24.0 IFC 导入台账 ----------------
 
-    def save_ifc_import(self, result: dict[str, Any], filename: str = "") -> dict[str, Any]:
+    def save_ifc_import(self, result: dict[str, Any], filename: str = "", project_id: str = "default") -> dict[str, Any]:
         now = time.time()
         components = result.get("components") or []
+        project_id = str(project_id or "default")
         with self._lock:
             cur = self.conn.execute(
-                "INSERT INTO ifc_imports(filename, schema_name, project_name, entity_count, component_count, meta, created_at) "
-                "VALUES(?,?,?,?,?,?,?)",
-                (filename[:255], str(result.get("schema") or ""), str(result.get("project_name") or ""),
+                "INSERT INTO ifc_imports(project_id, filename, schema_name, project_name, entity_count, component_count, meta, created_at) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                (project_id, filename[:255], str(result.get("schema") or ""), str(result.get("project_name") or ""),
                  int(result.get("entity_count") or 0), len(components),
                  json.dumps({"storeys": result.get("storeys") or [], "counts": result.get("counts") or {},
                              "building_name": result.get("building_name") or ""}, ensure_ascii=False), now),
             )
             import_id = int(cur.lastrowid)
-            self.conn.execute("DELETE FROM ifc_components")
+            self.conn.execute("DELETE FROM ifc_components WHERE project_id=?", (project_id,))
             for c in components:
                 self.conn.execute(
-                    "INSERT OR REPLACE INTO ifc_components(component_id, import_id, global_id, name, ifc_class, category, storey, data) "
-                    "VALUES(?,?,?,?,?,?,?,?)",
-                    (str(c.get("component_id")), import_id, str(c.get("global_id") or ""), str(c.get("name") or ""),
+                    "INSERT OR REPLACE INTO ifc_components(component_id, project_id, import_id, global_id, name, ifc_class, category, storey, data) "
+                    "VALUES(?,?,?,?,?,?,?,?,?)",
+                    (str(c.get("component_id")), project_id, import_id, str(c.get("global_id") or ""), str(c.get("name") or ""),
                      str(c.get("ifc_class") or ""), str(c.get("category") or ""), str(c.get("storey") or ""),
                      json.dumps(c, ensure_ascii=False)),
                 )
             self.conn.commit()
-        return {"import_id": import_id, "filename": filename, "component_count": len(components), "created_at": now}
+        return {"import_id": import_id, "filename": filename, "component_count": len(components),
+                "created_at": now, "project_id": project_id}
 
-    def list_ifc_imports(self, limit: int = 20) -> list[dict[str, Any]]:
+    def list_ifc_imports(self, limit: int = 20, project_id: str | None = None) -> list[dict[str, Any]]:
         with self._lock:
-            rows = self.conn.execute("SELECT * FROM ifc_imports ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
+            if project_id:
+                rows = self.conn.execute("SELECT * FROM ifc_imports WHERE project_id=? ORDER BY id DESC LIMIT ?",
+                                         (project_id, int(limit))).fetchall()
+            else:
+                rows = self.conn.execute("SELECT * FROM ifc_imports ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
             out = []
             for r in rows:
                 d = dict(r)
@@ -650,9 +691,13 @@ class AlertStore:
                 out.append(d)
             return out
 
-    def list_ifc_components(self) -> list[dict[str, Any]]:
+    def list_ifc_components(self, project_id: str | None = None) -> list[dict[str, Any]]:
         with self._lock:
-            rows = self.conn.execute("SELECT * FROM ifc_components ORDER BY category, name").fetchall()
+            if project_id:
+                rows = self.conn.execute("SELECT * FROM ifc_components WHERE project_id=? ORDER BY category, name",
+                                         (project_id,)).fetchall()
+            else:
+                rows = self.conn.execute("SELECT * FROM ifc_components ORDER BY category, name").fetchall()
             out = []
             for r in rows:
                 try:
@@ -665,13 +710,18 @@ class AlertStore:
                 data.setdefault("ifc_class", r["ifc_class"])
                 data.setdefault("category", r["category"])
                 data.setdefault("storey", r["storey"])
+                data.setdefault("project_id", r["project_id"])
                 out.append(data)
             return out
 
-    def clear_ifc_imports(self) -> None:
+    def clear_ifc_imports(self, project_id: str | None = None) -> None:
         with self._lock:
-            self.conn.execute("DELETE FROM ifc_components")
-            self.conn.execute("DELETE FROM ifc_imports")
+            if project_id:
+                self.conn.execute("DELETE FROM ifc_components WHERE project_id=?", (project_id,))
+                self.conn.execute("DELETE FROM ifc_imports WHERE project_id=?", (project_id,))
+            else:
+                self.conn.execute("DELETE FROM ifc_components")
+                self.conn.execute("DELETE FROM ifc_imports")
             self.conn.commit()
 
     # ---------------- v1.24.0 隐患工单闭环 ----------------
@@ -812,9 +862,11 @@ class AlertStore:
                 "SELECT status, COUNT(*) AS n FROM alerts WHERE project_id=? GROUP BY status", (project_id,)).fetchall()}
             w = {r["status"]: r["n"] for r in self.conn.execute(
                 "SELECT status, COUNT(*) AS n FROM work_orders WHERE project_id=? GROUP BY status", (project_id,)).fetchall()}
+            domains = {r["domain"]: r["n"] for r in self.conn.execute(
+                "SELECT domain, COUNT(*) AS n FROM alerts WHERE project_id=? GROUP BY domain", (project_id,)).fetchall()}
         return {"project_id": project_id, "alerts": {"pending": a.get("pending", 0), "confirmed": a.get("confirmed", 0),
                 "in_progress": a.get("in_progress", 0), "closed": a.get("closed", 0), "active": sum(v for k, v in a.items() if k != "closed"),
-                "total": sum(a.values())},
+                "total": sum(a.values()), "domains": domains},
                 "work_orders": {"open": w.get("open", 0), "in_progress": w.get("in_progress", 0), "closed": w.get("closed", 0),
                 "active": w.get("open", 0) + w.get("in_progress", 0), "total": sum(w.values())}}
 

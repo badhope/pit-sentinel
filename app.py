@@ -718,6 +718,7 @@ camera_manager = CameraManager(
 class IfcImportPayload(BaseModel):
     filename: str = ""
     content: str = Field(min_length=1)
+    project_id: str = "default"
 
 
 class WorkOrderCreate(BaseModel):
@@ -1198,12 +1199,15 @@ def retention_cleanup(payload: RetentionIn, request: Request, _auth: None = Depe
 
 @app.post("/api/bim/ifc/import")
 def bim_ifc_import(payload: IfcImportPayload, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    """R-19 导入并解析真实 IFC STEP 文本，替换当前 IFC 构件台账。"""
+    """R-19 导入并解析真实 IFC STEP 文本，按项目替换当前 IFC 构件台账。"""
+    if payload.project_id and payload.project_id != "default" and not store.get_project(payload.project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
     try:
         result = parse_ifc_text(payload.content)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    info = store.save_ifc_import(result, filename=payload.filename or "upload.ifc")
+    info = store.save_ifc_import(result, filename=payload.filename or "upload.ifc",
+                                 project_id=payload.project_id or "default")
     store.audit("api", "ifc.import", "ifc_import", str(info["import_id"]),
                 {"filename": info["filename"], "components": info["component_count"], "schema": result.get("schema")},
                 trace_id=getattr(request.state, "trace_id", ""))
@@ -1213,16 +1217,19 @@ def bim_ifc_import(payload: IfcImportPayload, request: Request, _auth: None = De
 
 
 @app.get("/api/bim/ifc/imports")
-def bim_ifc_imports(limit: int = 20) -> dict[str, Any]:
-    return {"imports": store.list_ifc_imports(limit=max(1, min(limit, 100))),
-            "component_count": len(store.list_ifc_components())}
+def bim_ifc_imports(limit: int = 20, project_id: str = "default") -> dict[str, Any]:
+    pid = project_id or "default"
+    return {"project_id": pid,
+            "imports": store.list_ifc_imports(limit=max(1, min(limit, 100)), project_id=pid),
+            "component_count": len(store.list_ifc_components(project_id=pid))}
 
 
 @app.delete("/api/bim/ifc/imports")
-def bim_ifc_clear(_auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    store.clear_ifc_imports()
-    store.audit("api", "ifc.clear", "ifc_import", "", {})
-    return {"ok": True}
+def bim_ifc_clear(project_id: str = "default", _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    pid = project_id or "default"
+    store.clear_ifc_imports(pid)
+    store.audit("api", "ifc.clear", "ifc_import", pid, {"project_id": pid})
+    return {"ok": True, "project_id": pid}
 
 
 @app.get("/api/projects")

@@ -27,7 +27,7 @@ def build_bim_ledger(
     comps: list[dict[str, Any]] = []
     if path is None and hasattr(store, "list_ifc_components"):
         try:
-            comps = store.list_ifc_components()
+            comps = store.list_ifc_components(project_id=project_id or "default")
             if comps:
                 source = "ifc"
         except Exception:  # noqa: BLE001
@@ -105,6 +105,6 @@ def build_bim_ledger(
               "warn": sum(1 for i in items if i["risk_tone"] == "warn"), "ok": sum(1 for i in items if i["risk_tone"] == "ok")}
     return {
         "items": items, "summary": counts, "source": source, "project_id": project_id or "default",
-        "imports": store.list_ifc_imports(5) if hasattr(store, "list_ifc_imports") else [],
+        "imports": store.list_ifc_imports(5, project_id=project_id or "default") if hasattr(store, "list_ifc_imports") else [],
         "note": "当前台账来自真实 IFC 解析导入" if source == "ifc" else "BIM 构件映射台账（配置台账；可导入真实 IFC 文件替换）",
     }

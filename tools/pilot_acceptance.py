@@ -117,7 +117,7 @@ def run_pilot(pilot_dir: str | Path, out_dir: str | Path | None = None, db_path:
             ifc_path = pdir / str(ifc_rel)
             try:
                 parsed = parse_ifc_text(ifc_path.read_text(encoding="utf-8"))
-                info = store.save_ifc_import(parsed, filename=ifc_path.name)
+                info = store.save_ifc_import(parsed, filename=ifc_path.name, project_id=project_id)
                 add("ifc", True, f"解析 {parsed['entity_count']} 个实体，导入 {info['component_count']} 个构件，schema {parsed['schema']}")
                 result["ifc"] = {"file": ifc_path.name, "schema": parsed["schema"], "entity_count": parsed["entity_count"],
                                  "component_count": info["component_count"], "project_name": parsed["project_name"]}
@@ -166,7 +166,7 @@ def run_pilot(pilot_dir: str | Path, out_dir: str | Path | None = None, db_path:
             add("gb28181", False, "清单未提供 channels_file")
 
         overview = store.sensor_overview(hours=24 * 365 * 20, project_id=project_id)
-        ledger = build_bim_ledger(store)
+        ledger = build_bim_ledger(store, project_id=project_id)
         summary = store.project_summary(project_id)
         add("ledger", ledger["summary"]["total"] > 0, f"BIM 台账 {ledger['summary']['total']} 个构件，来源 {ledger.get('source')}")
         add("sensors_query", len(overview) > 0, f"按项目可查询到 {len(overview)} 个测点")

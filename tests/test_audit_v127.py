@@ -66,6 +66,37 @@ class AuditV127Tests(unittest.TestCase):
         self.assertEqual(wo_def["stats"]["total"], 1)
         self.assertEqual(self.client.get("/api/work-orders?project_id=nope").status_code, 404)
 
+    def test_ifc_imports_are_project_scoped(self):
+        ifc = """ISO-10303-21;
+HEADER;
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCPROJECT('P1',$,'A',$,$,$,$,$,$);
+#4=IFCBUILDINGSTOREY('S1',$,'L1',$,$,$,$,$,$,0.);
+#5=IFCWALL('WPROJ',$,'项目墙',$,$,$,$,$);
+#23=IFCRELCONTAINEDINSPATIALSTRUCTURE('R',$,$,$,(#5),#4);
+ENDSEC;
+END-ISO-10303-21;"""
+        self.client.post("/api/projects", json={"id": "p-a", "name": "项目A"})
+        self.client.post("/api/projects", json={"id": "p-b", "name": "项目B"})
+        r = self.client.post("/api/bim/ifc/import", json={"filename": "a.ifc", "content": ifc, "project_id": "p-a"})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["project_id"], "p-a")
+        a = self.client.get("/api/bim/components?project_id=p-a").json()
+        b = self.client.get("/api/bim/components?project_id=p-b").json()
+        self.assertEqual(a["source"], "ifc")
+        self.assertEqual(a["summary"]["total"], 1)
+        self.assertNotEqual(b["source"], "ifc")
+        self.assertNotIn("WPROJ", [i["component_id"] for i in b["items"]])
+        self.assertEqual(self.client.get("/api/bim/ifc/imports?project_id=p-b").json()["component_count"], 0)
+        self.client.post("/api/bim/ifc/import", json={"filename": "b.ifc", "content": ifc.replace("WALL", "WALL"), "project_id": "p-b"})
+        self.assertEqual(self.client.delete("/api/bim/ifc/imports?project_id=p-b").status_code, 200)
+        a2 = self.client.get("/api/bim/components?project_id=p-a").json()
+        self.assertEqual(a2["source"], "ifc")
+        self.assertEqual(a2["summary"]["total"], 1)
+        self.assertEqual(self.client.post("/api/bim/ifc/import", json={"filename": "x.ifc", "content": ifc, "project_id": "nope"}).status_code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()
