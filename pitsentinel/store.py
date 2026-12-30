@@ -197,6 +197,117 @@ class AlertStore:
                 actor TEXT NOT NULL DEFAULT 'api',
                 PRIMARY KEY (component_id, project_id)
             );
+            CREATE TABLE IF NOT EXISTS personnel (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id TEXT NOT NULL DEFAULT 'default',
+                name TEXT NOT NULL,
+                role_type TEXT NOT NULL DEFAULT 'worker',
+                team TEXT NOT NULL DEFAULT '',
+                phone TEXT NOT NULL DEFAULT '',
+                id_card_last4 TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS certificates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id TEXT NOT NULL DEFAULT 'default',
+                personnel_id INTEGER NOT NULL,
+                cert_type TEXT NOT NULL DEFAULT 'other',
+                cert_no TEXT NOT NULL DEFAULT '',
+                issued_at REAL,
+                expires_at REAL,
+                status TEXT NOT NULL DEFAULT 'valid',
+                note TEXT NOT NULL DEFAULT '',
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS training_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id TEXT NOT NULL DEFAULT 'default',
+                personnel_id INTEGER NOT NULL,
+                training_type TEXT NOT NULL DEFAULT 'three_level',
+                title TEXT NOT NULL,
+                trained_at REAL NOT NULL,
+                trainer TEXT NOT NULL DEFAULT '',
+                hours REAL NOT NULL DEFAULT 0,
+                evidence_note TEXT NOT NULL DEFAULT '',
+                created_at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS inspections (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id TEXT NOT NULL DEFAULT 'default',
+                template_code TEXT NOT NULL DEFAULT 'general',
+                title TEXT NOT NULL,
+                inspector TEXT NOT NULL DEFAULT '',
+                location TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'submitted',
+                signature TEXT NOT NULL DEFAULT '',
+                findings_count INTEGER NOT NULL DEFAULT 0,
+                inspected_at REAL NOT NULL,
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS inspection_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                inspection_id INTEGER NOT NULL,
+                criterion TEXT NOT NULL,
+                severity TEXT NOT NULL DEFAULT 'minor',
+                result TEXT NOT NULL DEFAULT 'pass',
+                action_taken TEXT NOT NULL DEFAULT '',
+                corrected_at REAL,
+                note TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS hazards (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id TEXT NOT NULL DEFAULT 'default',
+                title TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT '',
+                likelihood INTEGER NOT NULL DEFAULT 3,
+                severity INTEGER NOT NULL DEFAULT 3,
+                risk_score INTEGER NOT NULL DEFAULT 9,
+                risk_level TEXT NOT NULL DEFAULT 'medium',
+                controls TEXT NOT NULL DEFAULT '',
+                residual_likelihood INTEGER,
+                residual_severity INTEGER,
+                residual_score INTEGER,
+                residual_level TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'open',
+                source_type TEXT NOT NULL DEFAULT 'manual',
+                source_id TEXT NOT NULL DEFAULT '',
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS work_permits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id TEXT NOT NULL DEFAULT 'default',
+                permit_type TEXT NOT NULL,
+                title TEXT NOT NULL,
+                location TEXT NOT NULL DEFAULT '',
+                applicant TEXT NOT NULL DEFAULT '',
+                approver TEXT NOT NULL DEFAULT '',
+                valid_from REAL NOT NULL,
+                valid_to REAL NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                conditions TEXT NOT NULL DEFAULT '',
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS incidents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id TEXT NOT NULL DEFAULT 'default',
+                title TEXT NOT NULL,
+                level TEXT NOT NULL DEFAULT 'near_miss',
+                location TEXT NOT NULL DEFAULT '',
+                occurred_at REAL NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                timeline TEXT NOT NULL DEFAULT '[]',
+                root_cause TEXT NOT NULL DEFAULT '',
+                corrective_actions TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'open',
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS project_members (
                 project_id TEXT NOT NULL,
                 subject TEXT NOT NULL,
@@ -266,6 +377,17 @@ class AlertStore:
         if "project_id" not in cam_cols:
             self.conn.execute("ALTER TABLE cameras ADD COLUMN project_id TEXT NOT NULL DEFAULT 'default'")
         self.conn.execute("CREATE INDEX IF NOT EXISTS idx_cameras_project ON cameras(project_id, camera_id)")
+        # v1.30.0：工单 CAPA 复核字段 + 审计按项目分区
+        wo_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(work_orders)").fetchall()}
+        for col, ddl in (("source_type", "TEXT NOT NULL DEFAULT ''"), ("source_id", "TEXT NOT NULL DEFAULT ''"),
+                         ("evidence_before", "TEXT NOT NULL DEFAULT ''"), ("evidence_after", "TEXT NOT NULL DEFAULT ''"),
+                         ("verified_by", "TEXT NOT NULL DEFAULT ''"), ("verified_at", "REAL")):
+            if col not in wo_cols:
+                self.conn.execute(f"ALTER TABLE work_orders ADD COLUMN {col} {ddl}")
+        audit_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(audit_log)").fetchall()}
+        if "project_id" not in audit_cols:
+            self.conn.execute("ALTER TABLE audit_log ADD COLUMN project_id TEXT NOT NULL DEFAULT ''")
+        self.conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_project ON audit_log(project_id, ts DESC)")
         bb_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(bim_bindings)").fetchall()}
         if "project_id" not in bb_cols:
             self.conn.execute("ALTER TABLE bim_bindings RENAME TO bim_bindings_old")
@@ -298,6 +420,7 @@ class AlertStore:
             ("0007_v127_bim_bindings_retention", "IFC 构件绑定台账与数据保留清理"),
             ("0008_v128_project_bindings", "IFC 构件绑定按项目隔离"),
             ("0009_v129_project_members_camera_project", "项目成员权限与摄像头项目归属"),
+            ("0010_v130_hse_personnel", "人员证书培训/HSE 巡检危险源作业票事故/CAPA 复核/审计项目分区"),
         ]
         now_mig = time.time()
         for version, description in migrations:
@@ -760,14 +883,17 @@ class AlertStore:
     # ---------------- v1.24.0 隐患工单闭环 ----------------
 
     def create_work_order(self, title: str, alert_id: str = "", project_id: str = "default", priority: str = "medium",
-                          assignee: str = "", due_at: float | None = None, notes: str = "") -> dict[str, Any]:
+                          assignee: str = "", due_at: float | None = None, notes: str = "",
+                          source_type: str = "", source_id: str = "", evidence_before: str = "",
+                          evidence_after: str = "") -> dict[str, Any]:
         now = time.time()
         with self._lock:
             cur = self.conn.execute(
-                "INSERT INTO work_orders(title, alert_id, project_id, priority, assignee, due_at, status, notes, created_at, updated_at) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO work_orders(title, alert_id, project_id, priority, assignee, due_at, status, notes, "
+                "source_type, source_id, evidence_before, evidence_after, created_at, updated_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (title.strip() or "未命名隐患工单", alert_id, project_id or "default", priority, assignee, due_at,
-                 "open", notes, now, now),
+                 "open", notes, source_type or "", source_id or "", evidence_before or "", evidence_after or "", now, now),
             )
             self.conn.commit()
             return self.get_work_order(int(cur.lastrowid))  # type: ignore[return-value]
@@ -796,7 +922,8 @@ class AlertStore:
             return [dict(r) for r in rows]
 
     def update_work_order(self, order_id: int, changes: dict[str, Any]) -> dict[str, Any]:
-        allowed = {"title", "project_id", "priority", "assignee", "due_at", "status", "notes"}
+        allowed = {"title", "project_id", "priority", "assignee", "due_at", "status", "notes",
+                   "evidence_before", "evidence_after"}
         sets, args = [], []
         status = changes.get("status")
         if status is not None and status not in {"open", "in_progress", "closed"}:
@@ -820,6 +947,23 @@ class AlertStore:
             cur = self.conn.execute(f"UPDATE work_orders SET {', '.join(sets)} WHERE id=?", tuple(args))
             if cur.rowcount == 0:
                 raise KeyError(f"work order not found: {order_id}")
+            self.conn.commit()
+        return self.get_work_order(order_id)  # type: ignore[return-value]
+
+    def verify_work_order(self, order_id: int, verified_by: str, notes: str = "",
+                          evidence_after: str = "") -> dict[str, Any]:
+        """CAPA 整改复核：填写复核人与复核说明后才置为 closed。"""
+        order = self.get_work_order(order_id)
+        if order is None:
+            raise KeyError("工单不存在")
+        if not str(verified_by or "").strip():
+            raise ValueError("复核人不能为空")
+        now = time.time()
+        with self._lock:
+            self.conn.execute(
+                "UPDATE work_orders SET status='closed', verified_by=?, verified_at=?, notes=CASE WHEN ?!='' THEN ? ELSE notes END, "
+                "evidence_after=CASE WHEN ?!='' THEN ? ELSE evidence_after END, closed_at=?, updated_at=? WHERE id=?",
+                (verified_by.strip(), now, notes or "", notes or "", evidence_after or "", evidence_after or "", now, now, int(order_id)))
             self.conn.commit()
         return self.get_work_order(order_id)  # type: ignore[return-value]
 
@@ -1123,14 +1267,343 @@ class AlertStore:
         row = self.conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()
         return row is not None
 
-    def audit(self, actor: str, action: str, resource_type: str = "", resource_id: str = "",
-              detail: Any = None, trace_id: str = "") -> int:
-        detail_text = detail if isinstance(detail, str) else json.dumps(detail or {}, ensure_ascii=False, default=str)
+    # ---------------- v1.30.0 人员/证书/培训（R-27） ----------------
+
+    PERSONNEL_COLS = {"project_id", "name", "role_type", "team", "phone", "id_card_last4", "status"}
+    CERT_COLS = {"project_id", "personnel_id", "cert_type", "cert_no", "issued_at", "expires_at", "status", "note"}
+    TRAINING_COLS = {"project_id", "personnel_id", "training_type", "title", "trained_at", "trainer", "hours", "evidence_note"}
+    INSPECTION_COLS = {"project_id", "template_code", "title", "inspector", "location", "status", "signature", "findings_count", "inspected_at"}
+    INSPECTION_ITEM_COLS = {"inspection_id", "criterion", "severity", "result", "action_taken", "corrected_at", "note"}
+    HAZARD_COLS = {"project_id", "title", "category", "likelihood", "severity", "risk_score", "risk_level", "controls",
+                   "residual_likelihood", "residual_severity", "residual_score", "residual_level", "status", "source_type", "source_id"}
+    PERMIT_COLS = {"project_id", "permit_type", "title", "location", "applicant", "approver", "valid_from", "valid_to", "status", "conditions"}
+    INCIDENT_COLS = {"project_id", "title", "level", "location", "occurred_at", "description", "timeline", "root_cause",
+                     "corrective_actions", "status"}
+
+    def _hse_row(self, table: str, row_id: int) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.conn.execute(f"SELECT * FROM {table} WHERE id=?", (int(row_id),)).fetchone()
+        if row is None:
+            return None
+        d = dict(row)
+        for k in ("timeline",):
+            if k in d and isinstance(d[k], str):
+                try:
+                    d[k] = json.loads(d[k] or "[]")
+                except Exception:  # noqa: BLE001
+                    d[k] = []
+        if table == "certificates":
+            d["state"] = self._cert_state(d.get("expires_at"))
+            d["cert_state"] = d["state"]
+        return d
+
+    def _hse_insert(self, table: str, data: dict[str, Any], cols: set[str]) -> int:
+        clean = {k: v for k, v in data.items() if k in cols and v is not None}
         now = time.time()
+        clean.setdefault("created_at", now)
+        if table != "training_records":
+            clean.setdefault("updated_at", now)
+        keys = list(clean)
         with self._lock:
             cur = self.conn.execute(
-                "INSERT INTO audit_log(ts, actor, action, resource_type, resource_id, detail, trace_id) VALUES (?,?,?,?,?,?,?)",
-                (now, str(actor or "system"), str(action), str(resource_type), str(resource_id), detail_text, str(trace_id or "")),
+                f"INSERT INTO {table}({', '.join(keys)}) VALUES({', '.join('?' for _ in keys)})",
+                tuple(clean[k] for k in keys))
+            self.conn.commit()
+            return int(cur.lastrowid)
+
+    def _hse_update(self, table: str, row_id: int, changes: dict[str, Any], cols: set[str]) -> dict[str, Any]:
+        clean = {k: v for k, v in changes.items() if k in cols and v is not None}
+        if not clean:
+            raise ValueError("no updatable fields")
+        clean["updated_at"] = time.time()
+        keys = list(clean)
+        with self._lock:
+            cur = self.conn.execute(f"UPDATE {table} SET {', '.join(k + '=?' for k in keys)} WHERE id=?",
+                                    tuple(clean[k] for k in keys) + (int(row_id),))
+            if cur.rowcount == 0:
+                raise KeyError("记录不存在")
+            self.conn.commit()
+        return self._hse_row(table, row_id)  # type: ignore[return-value]
+
+    @staticmethod
+    def _cert_state(expires_at: Any, now: float | None = None, days: int = 30) -> str:
+        if expires_at in (None, ""):
+            return "valid"
+        ts = float(expires_at)
+        now = time.time() if now is None else now
+        if ts < now:
+            return "expired"
+        if ts <= now + max(1, int(days)) * 86400:
+            return "expiring"
+        return "valid"
+
+    def create_personnel(self, project_id: str, name: str, role_type: str = "worker", team: str = "", phone: str = "",
+                         id_card_last4: str = "") -> dict[str, Any]:
+        if not str(name or "").strip():
+            raise ValueError("姓名不能为空")
+        rid = self._hse_insert("personnel", {"project_id": project_id or "default", "name": name.strip(),
+                                "role_type": role_type or "worker", "team": team or "", "phone": phone or "",
+                                "id_card_last4": str(id_card_last4 or "")[-4:], "status": "active"}, self.PERSONNEL_COLS)
+        return self._hse_row("personnel", rid)  # type: ignore[return-value]
+
+    def list_personnel(self, project_id: str | None = None, status: str | None = None) -> list[dict[str, Any]]:
+        where, args = [], []
+        if project_id:
+            where.append("project_id=?"); args.append(project_id)  # noqa: E702
+        if status:
+            where.append("status=?"); args.append(status)  # noqa: E702
+        clause = (" WHERE " + " AND ".join(where)) if where else ""
+        with self._lock:
+            rows = [dict(r) for r in self.conn.execute(f"SELECT * FROM personnel{clause} ORDER BY id DESC", tuple(args)).fetchall()]
+            certs = [dict(r) for r in self.conn.execute("SELECT * FROM certificates ORDER BY expires_at").fetchall()]
+        by_person: dict[int, list[dict[str, Any]]] = {}
+        for c in certs:
+            c["state"] = self._cert_state(c.get("expires_at"))
+            by_person.setdefault(int(c["personnel_id"]), []).append(c)
+        for p in rows:
+            p["certificates"] = by_person.get(int(p["id"]), [])
+            p["cert_worst"] = next((c["state"] for c in p["certificates"] if c["state"] in {"expired", "expiring"}), "valid")
+        return rows
+
+    def add_certificate(self, personnel_id: int, cert_type: str = "other", cert_no: str = "", issued_at: float | None = None,
+                        expires_at: float | None = None, note: str = "") -> dict[str, Any]:
+        person = self._hse_row("personnel", personnel_id)
+        if person is None:
+            raise KeyError("人员不存在")
+        rid = self._hse_insert("certificates", {"project_id": person["project_id"], "personnel_id": int(personnel_id),
+                                "cert_type": cert_type or "other", "cert_no": cert_no or "", "issued_at": issued_at,
+                                "expires_at": expires_at, "status": "valid", "note": note or ""}, self.CERT_COLS)
+        return self._hse_row("certificates", rid)  # type: ignore[return-value]
+
+    def list_certificates(self, project_id: str | None = None, personnel_id: int | None = None, days: int = 30) -> list[dict[str, Any]]:
+        where, args = [], []
+        if project_id:
+            where.append("project_id=?"); args.append(project_id)  # noqa: E702
+        if personnel_id:
+            where.append("personnel_id=?"); args.append(int(personnel_id))  # noqa: E702
+        clause = (" WHERE " + " AND ".join(where)) if where else ""
+        with self._lock:
+            rows = [dict(r) for r in self.conn.execute(f"SELECT * FROM certificates{clause} ORDER BY expires_at", tuple(args)).fetchall()]
+            people = {int(r["id"]): r["name"] for r in self.conn.execute("SELECT id, name FROM personnel").fetchall()}
+        for r in rows:
+            r["state"] = self._cert_state(r.get("expires_at"), days=days)
+            r["person_name"] = people.get(int(r["personnel_id"]), "")
+        return rows
+
+    def get_certificate(self, cert_id: int) -> dict[str, Any] | None:
+        d = self._hse_row("certificates", cert_id)
+        if d is not None:
+            d["state"] = self._cert_state(d.get("expires_at"))
+        return d
+
+    def delete_certificate(self, cert_id: int) -> bool:
+        with self._lock:
+            cur = self.conn.execute("DELETE FROM certificates WHERE id=?", (int(cert_id),))
+            self.conn.commit()
+            return cur.rowcount > 0
+
+    def add_training(self, personnel_id: int, training_type: str = "three_level", title: str = "",
+                     trained_at: float | None = None, trainer: str = "", hours: float = 0.0,
+                     evidence_note: str = "") -> dict[str, Any]:
+        person = self._hse_row("personnel", personnel_id)
+        if person is None:
+            raise KeyError("人员不存在")
+        rid = self._hse_insert("training_records", {"project_id": person["project_id"], "personnel_id": int(personnel_id),
+                                "training_type": training_type or "three_level", "title": title or training_type,
+                                "trained_at": float(trained_at or time.time()), "trainer": trainer or "",
+                                "hours": float(hours or 0), "evidence_note": evidence_note or ""}, self.TRAINING_COLS)
+        return self._hse_row("training_records", rid)  # type: ignore[return-value]
+
+    def list_training(self, project_id: str | None = None, personnel_id: int | None = None) -> list[dict[str, Any]]:
+        where, args = [], []
+        if project_id:
+            where.append("project_id=?"); args.append(project_id)  # noqa: E702
+        if personnel_id:
+            where.append("personnel_id=?"); args.append(int(personnel_id))  # noqa: E702
+        clause = (" WHERE " + " AND ".join(where)) if where else ""
+        with self._lock:
+            return [dict(r) for r in self.conn.execute(f"SELECT * FROM training_records{clause} ORDER BY trained_at DESC", tuple(args)).fetchall()]
+
+    def personnel_summary(self, project_id: str | None = None, days: int = 30) -> dict[str, Any]:
+        people = self.list_personnel(project_id=project_id)
+        certs = self.list_certificates(project_id=project_id, days=days)
+        return {"total": len(people), "active": sum(1 for p in people if p.get("status") == "active"),
+                "certificates": {"total": len(certs), "expired": sum(1 for c in certs if c["state"] == "expired"),
+                                 "expiring": sum(1 for c in certs if c["state"] == "expiring")},
+                "expiring_soon": [c for c in certs if c["state"] in {"expired", "expiring"}][:20]}
+
+    # ---------------- v1.30.0 HSE：巡检/危险源/作业票/事故（R-28） ----------------
+
+    @staticmethod
+    def risk_level_of(score: int) -> str:
+        score = int(score)
+        return "high" if score >= 15 else ("medium" if score >= 8 else "low")
+
+    def create_inspection(self, project_id: str, title: str, template_code: str = "general", inspector: str = "",
+                          location: str = "", items: list[dict[str, Any]] | None = None, signature: str = "",
+                          inspected_at: float | None = None) -> dict[str, Any]:
+        if not str(title or "").strip():
+            raise ValueError("巡检标题不能为空")
+        clean = [i for i in (items or []) if isinstance(i, dict) and str(i.get("criterion") or "").strip()]
+        fails = sum(1 for i in clean if str(i.get("result") or "pass") != "pass")
+        iid = self._hse_insert("inspections", {"project_id": project_id or "default", "template_code": template_code or "general",
+                                "title": title.strip(), "inspector": inspector or "", "location": location or "", "status": "submitted",
+                                "signature": signature or "", "findings_count": fails, "inspected_at": float(inspected_at or time.time())},
+                                self.INSPECTION_COLS)
+        with self._lock:
+            for it in clean:
+                self.conn.execute(
+                    "INSERT INTO inspection_items(inspection_id, criterion, severity, result, action_taken, corrected_at, note) VALUES(?,?,?,?,?,?,?)",
+                    (iid, str(it.get("criterion")).strip(), str(it.get("severity") or "minor"), str(it.get("result") or "pass"),
+                     str(it.get("action_taken") or ""), it.get("corrected_at"), str(it.get("note") or "")))
+            self.conn.commit()
+        return self.get_inspection(iid)  # type: ignore[return-value]
+
+    def get_inspection(self, inspection_id: int) -> dict[str, Any] | None:
+        d = self._hse_row("inspections", inspection_id)
+        if d is None:
+            return None
+        with self._lock:
+            items = [dict(r) for r in self.conn.execute("SELECT * FROM inspection_items WHERE inspection_id=? ORDER BY id", (int(inspection_id),)).fetchall()]
+        d["items"] = items
+        return d
+
+    def list_inspections(self, project_id: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        args: list[Any] = []
+        clause = ""
+        if project_id:
+            clause = " WHERE project_id=?"; args.append(project_id)  # noqa: E702
+        args.append(int(limit))
+        with self._lock:
+            rows = [dict(r) for r in self.conn.execute(f"SELECT * FROM inspections{clause} ORDER BY inspected_at DESC, id DESC LIMIT ?", tuple(args)).fetchall()]
+        return rows
+
+    def create_hazard(self, project_id: str, title: str, category: str = "", likelihood: int = 3, severity: int = 3,
+                      controls: str = "", source_type: str = "manual", source_id: str = "") -> dict[str, Any]:
+        if not str(title or "").strip():
+            raise ValueError("危险源标题不能为空")
+        lk, sv = int(likelihood), int(severity)
+        if not (1 <= lk <= 5 and 1 <= sv <= 5):
+            raise ValueError("likelihood/severity 须在 1-5")
+        score = lk * sv
+        hid = self._hse_insert("hazards", {"project_id": project_id or "default", "title": title.strip(), "category": category or "",
+                                "likelihood": lk, "severity": sv, "risk_score": score, "risk_level": self.risk_level_of(score),
+                                "controls": controls or "", "status": "open", "source_type": source_type or "manual", "source_id": source_id or ""},
+                                self.HAZARD_COLS)
+        return self._hse_row("hazards", hid)  # type: ignore[return-value]
+
+    def list_hazards(self, project_id: str | None = None, status: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+        where, args = [], []
+        if project_id:
+            where.append("project_id=?"); args.append(project_id)  # noqa: E702
+        if status:
+            where.append("status=?"); args.append(status)  # noqa: E702
+        clause = (" WHERE " + " AND ".join(where)) if where else ""
+        args.append(int(limit))
+        with self._lock:
+            return [dict(r) for r in self.conn.execute(f"SELECT * FROM hazards{clause} ORDER BY risk_score DESC, id DESC LIMIT ?", tuple(args)).fetchall()]
+
+    def update_hazard(self, hid: int, changes: dict[str, Any]) -> dict[str, Any]:
+        cur = self._hse_row("hazards", hid)
+        if cur is None:
+            raise KeyError("危险源不存在")
+        lk = int(changes.get("likelihood", cur["likelihood"])); sv = int(changes.get("severity", cur["severity"]))  # noqa: E702
+        if not (1 <= lk <= 5 and 1 <= sv <= 5):
+            raise ValueError("likelihood/severity 须在 1-5")
+        if "status" in changes and changes["status"] not in {None, "open", "controlled", "closed"}:
+            raise ValueError("status 须为 open/controlled/closed")
+        changes = {**changes, "likelihood": lk, "severity": sv, "risk_score": lk * sv, "risk_level": self.risk_level_of(lk * sv)}
+        return self._hse_update("hazards", hid, changes, self.HAZARD_COLS - {"project_id"})
+
+    def create_permit(self, project_id: str, permit_type: str, title: str, location: str = "", applicant: str = "",
+                      approver: str = "", valid_from: float | None = None, valid_to: float | None = None,
+                      conditions: str = "") -> dict[str, Any]:
+        if permit_type not in {"hot_work", "confined_space", "height", "lifting", "excavation", "electrical"}:
+            raise ValueError("无效的作业票类型")
+        vf = float(valid_from or time.time()); vt = float(valid_to or (vf + 8 * 3600))  # noqa: E702
+        if vt <= vf:
+            raise ValueError("valid_to 必须晚于 valid_from")
+        pid = self._hse_insert("work_permits", {"project_id": project_id or "default", "permit_type": permit_type, "title": title or permit_type,
+                                "location": location or "", "applicant": applicant or "", "approver": approver or "",
+                                "valid_from": vf, "valid_to": vt, "status": "pending", "conditions": conditions or ""}, self.PERMIT_COLS)
+        return self._hse_row("work_permits", pid)  # type: ignore[return-value]
+
+    def list_permits(self, project_id: str | None = None, status: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+        where, args = [], []
+        if project_id:
+            where.append("project_id=?"); args.append(project_id)  # noqa: E702
+        if status:
+            where.append("status=?"); args.append(status)  # noqa: E702
+        clause = (" WHERE " + " AND ".join(where)) if where else ""
+        args.append(int(limit))
+        with self._lock:
+            return [dict(r) for r in self.conn.execute(f"SELECT * FROM work_permits{clause} ORDER BY id DESC LIMIT ?", tuple(args)).fetchall()]
+
+    def decide_permit(self, pid: int, decision: str, approver: str = "", conditions: str | None = None) -> dict[str, Any]:
+        if decision not in {"approve", "reject", "revoke"}:
+            raise ValueError("decision 须为 approve/reject/revoke")
+        cur = self._hse_row("work_permits", pid)
+        if cur is None:
+            raise KeyError("作业票不存在")
+        status = {"approve": "approved", "reject": "rejected", "revoke": "revoked"}[decision]
+        return self._hse_update("work_permits", pid, {"status": status, "approver": approver or cur.get("approver") or "",
+                                                      "conditions": conditions if conditions is not None else cur.get("conditions") or ""},
+                                self.PERMIT_COLS - {"project_id"})
+
+    def create_incident(self, project_id: str, title: str, level: str = "near_miss", location: str = "",
+                        occurred_at: float | None = None, description: str = "",
+                        timeline: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        if level not in {"near_miss", "minor", "major", "fatal"}:
+            raise ValueError("无效的事故等级")
+        if not str(title or "").strip():
+            raise ValueError("事故标题不能为空")
+        iid = self._hse_insert("incidents", {"project_id": project_id or "default", "title": title.strip(), "level": level,
+                                "location": location or "", "occurred_at": float(occurred_at or time.time()), "description": description or "",
+                                "timeline": json.dumps(timeline or [], ensure_ascii=False), "status": "open"}, self.INCIDENT_COLS)
+        return self._hse_row("incidents", iid)  # type: ignore[return-value]
+
+    def list_incidents(self, project_id: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        args: list[Any] = []
+        clause = ""
+        if project_id:
+            clause = " WHERE project_id=?"; args.append(project_id)  # noqa: E702
+        args.append(int(limit))
+        with self._lock:
+            rows = [dict(r) for r in self.conn.execute(f"SELECT * FROM incidents{clause} ORDER BY occurred_at DESC, id DESC LIMIT ?", tuple(args)).fetchall()]
+        for d in rows:
+            try:
+                d["timeline"] = json.loads(d.get("timeline") or "[]")
+            except Exception:  # noqa: BLE001
+                d["timeline"] = []
+        return rows
+
+    def update_incident(self, iid: int, changes: dict[str, Any]) -> dict[str, Any]:
+        if self._hse_row("incidents", iid) is None:
+            raise KeyError("事故记录不存在")
+        if "status" in changes and changes["status"] not in {None, "open", "investigating", "closed"}:
+            raise ValueError("status 须为 open/investigating/closed")
+        if "level" in changes and changes["level"] not in {None, "near_miss", "minor", "major", "fatal"}:
+            raise ValueError("无效的事故等级")
+        if "timeline" in changes and changes["timeline"] is not None and not isinstance(changes["timeline"], list):
+            raise ValueError("timeline 须为数组")
+        if isinstance(changes.get("timeline"), list):
+            changes = {**changes, "timeline": json.dumps(changes["timeline"], ensure_ascii=False)}
+        return self._hse_update("incidents", iid, changes, self.INCIDENT_COLS - {"project_id"})
+
+    def expiring_certificates(self, days: int = 30, project_id: str | None = None) -> list[dict[str, Any]]:
+        return [c for c in self.list_certificates(project_id=project_id, days=days) if c["state"] in {"expired", "expiring"}]
+
+    def audit(self, actor: str, action: str, resource_type: str = "", resource_id: str = "",
+              detail: Any = None, trace_id: str = "", project_id: str = "") -> int:
+        detail_text = detail if isinstance(detail, str) else json.dumps(detail or {}, ensure_ascii=False, default=str)
+        now = time.time()
+        if not project_id and isinstance(detail, dict):
+            project_id = str(detail.get("project_id") or "")
+        with self._lock:
+            cur = self.conn.execute(
+                "INSERT INTO audit_log(ts, actor, action, resource_type, resource_id, detail, trace_id, project_id) VALUES (?,?,?,?,?,?,?,?)",
+                (now, str(actor or "system"), str(action), str(resource_type), str(resource_id), detail_text,
+                 str(trace_id or ""), str(project_id or "")),
             )
             self.conn.commit()
             row_id = int(cur.lastrowid)
@@ -1166,12 +1639,18 @@ class AlertStore:
                 out.append(d)
             return out
 
-    def list_audit(self, limit: int = 100) -> list[dict[str, Any]]:
+    def list_audit(self, limit: int = 100, project_id: str | None = None) -> list[dict[str, Any]]:
         with self._lock:
-            rows = self.conn.execute(
-                "SELECT * FROM audit_log ORDER BY id DESC LIMIT ?",
-                (max(1, min(1000, int(limit or 100))),),
-            ).fetchall()
+            if project_id:
+                rows = self.conn.execute(
+                    "SELECT * FROM audit_log WHERE project_id=? ORDER BY id DESC LIMIT ?",
+                    (project_id, max(1, min(1000, int(limit or 100)))),
+                ).fetchall()
+            else:
+                rows = self.conn.execute(
+                    "SELECT * FROM audit_log ORDER BY id DESC LIMIT ?",
+                    (max(1, min(1000, int(limit or 100))),),
+                ).fetchall()
             out = []
             for r in rows:
                 d = dict(r)

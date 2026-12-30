@@ -312,12 +312,12 @@
 | 编号 | 条目 | 状态 | 对标依据与验收要点 |
 |---|---|---|---|
 | R-26 | 项目成员权限与多租户 | `[x]` | 项目成员表 `project_members` + `GET/POST/DELETE /api/projects/{id}/members`（仅管理员）；中间件拦截非默认项目 query/header 访问；告警详情/证据/流转、工单、IFC、GB 通道、摄像头等请求体 project_id 也做成员校验；项目列表按成员过滤；项目角色 viewer 只读、operator 可写；未做 OIDC/JWT project claim 与按项目细分权限矩阵（边界如实保留） |
-| R-27 | 人员实名/考勤/培训证书/安全员台账 | `[ ]` | 对标 DB34/T 5175—2025、DBJ04/T 528—2026、YFConstruction；人员台账、证书到期预警、三级安全教育记录，不虚构人脸考勤 |
-| R-28 | HSE 完整闭环（巡检/危险源/事故/作业票/整改复核） | `[ ]` | 对标 BeaconHS：巡检表模板、逐项不符合项与签名、危险源风险矩阵、整改前后照片与复核、事故调查时间线、作业许可证 |
-| R-29 | 监管隐患编码映射与标准上报 | `[ ]` | 对标浙江“智安工兵”18 类 RSK-001~018；规则→编码映射表、导出/上报接口与样例，不伪造对接成功 |
+| R-27 | 人员实名/考勤/培训证书/安全员台账 | `[x]` | 已完成：`personnel/certificates/training_records` 表，人员 CRUD（证件仅存后四位）、证书增删查与 expired/expiring/valid 动态状态、到期提醒接口、三级安全教育/培训记录与汇总；不虚构人脸考勤；**无独立前端页面，当前为 API 管理** |
+| R-28 | HSE 完整闭环（巡检/危险源/事故/作业票/整改复核） | `[x]` | 已完成核心：巡检模板编号+逐项 criterion/result/action_taken+签名、findings_count；危险源 5×5 矩阵自动 risk_score/risk_level 与受控状态；作业票 hot_work/confined_space/height/lifting/excavation/electrical 审批/驳回/吊销；事故近失/轻/重/死亡分级+时间线+根因/纠正措施；工单 CAPA 复核接口 verify（复核人+复核说明+整改后证据引用，复核后关闭）；证据字段为引用文本，不含文件上传存储；无独立前端页面 |
+| R-29 | 监管隐患编码映射与标准上报 | `[x]` | 已完成本地映射：`pitsentinel/regulatory.py` 18 类 RSK-001~018 全量；仅映射语义明确的 ppe→RSK-005、surcharge→RSK-012、edge→RSK-013/018；`/api/regulatory/codes` 与 `/api/regulatory/export?format=json|csv`（BOM），`submission_status` 恒为 `not_submitted`；真实监管平台上报需凭证后续对接，不伪造 |
 | R-30 | 摄像头按项目归属 + 真实视频链路 | `[~]` | 已完成：`cameras.project_id` 自动迁移、启动/更新/删除/列表按项目归属与过滤、非成员拦截；未完成：真实 RTSP 现场长稳与 GB/T 28181 网关联调报告，暂不宣称“视频已生产级纳管” |
 | R-31 | 安全行为模型扩展（抽烟/明火/临时用电/周界） | `[ ]` | 对标 DB34/T 5175 安全防范要求；需合规权重/公开数据集与实测报告，不用合成结果冒充实测 |
-| R-32 | 证据/审计按项目分区与到期提醒 | `[ ]` | `audit_log`/对象存储 key 带项目维度，工单逾期/证书到期 Webhook 或站内提醒；保留策略按项目可配 |
+| R-32 | 证据/审计按项目分区与到期提醒 | `[~]` | 已完成：`audit_log` 增 `project_id` 自动迁移，新操作携带/可从 detail 提取项目，`/api/audit?project_id=` 过滤；`/api/reminders` 聚合到期证书、逾期工单、即将到期作业票；未完成：对象存储 key 按项目前缀、到期提醒 Webhook/站内主动推送、保留策略按项目配置 |
 
 ### 13.3 当前真实状态
 
@@ -334,3 +334,14 @@
 - **R-30 摄像头项目归属**：`cameras` 表自动迁移 `project_id`；`GET /api/cameras?project_id=` 按项目返回配置并隐藏无配置运行时；`POST /api/cameras/start`、`PUT /api/cameras/{id}` 支持并校验 `project_id`；启动/停止/更新/删除均做项目成员/写权限校验。真实 RTSP 现场长稳与 GB/T 28181 网关联调仍未完成，R-30 保持 `[~]`。
 - **验证**：新增 `tests/test_engineering_v129.py` 2 项（成员越权 401/403、成员授权/移除、viewer 只读、告警按 ID 越权、摄像头按项目过滤与迁移）；全量 184 passed / 1 skipped，ruff 通过。
 - **未完成（保持 `[ ]`）**：R-27 人员/证书/培训、R-28 HSE 巡检/危险源/作业票/整改复核、R-29 浙江 RSK 编码、R-31 安全行为模型扩展、R-32 证据审计项目分区与到期提醒；真实工地/摄像头/GB28181 网关未联调。
+
+
+---
+
+## 十五、v1.30.0 继续补齐：R-27 / R-28 / R-29 完成、R-32 部分
+
+- **R-27 人员/证书/培训**：新增 `personnel`、`certificates`、`training_records` 表与 `/api/personnel*`、`/api/certificates/expiring`、`/api/personnel/{id}/training`；证书状态按 `expires_at` 动态计算 valid/expiring/expired；证件仅存后四位；不虚构人脸考勤。边界：暂无独立前端页面。
+- **R-28 HSE 闭环**：新增 `inspections/inspection_items`、`hazards`、`work_permits`、`incidents` 表与 `/api/inspections*`、`/api/hazards*`、`/api/work-permits*`、`/api/incidents*`；危险源 5×5 自动风险分级；工单增加 `source_type/source_id/evidence_before/evidence_after/verified_by/verified_at`，新增 `POST /api/work-orders/{id}/verify` 要求复核人+复核说明后才能关闭。边界：证据为引用文本无文件上传；暂无独立前端页面。
+- **R-29 浙江 RSK 编码**：`pitsentinel/regulatory.py` 18 类编码 + 规则映射；`/api/regulatory/codes`、`/api/regulatory/export`（JSON/CSV BOM），`submission_status` 恒为 `not_submitted`，不伪造上报成功。
+- **R-32 部分**：审计日志增 `project_id` 并支持 `/api/audit?project_id=` 过滤；`/api/reminders` 聚合到期证书/逾期工单/即将到期作业票；未完成对象存储项目前缀、主动通知推送与按项目保留策略配置，保持 `[~]`。
+- **验证**：新增 `tests/test_engineering_v130.py` 3 项；全量 187 passed / 1 skipped；ruff 通过。R-30 保持 `[~]`（真实 RTSP/GB28181 未联调）、R-31 保持 `[ ]`（需合规权重与实测报告）。

@@ -483,3 +483,12 @@ Apache License 2.0，详见 [LICENSE](LICENSE)。
 - **项目成员权限（R-26）**：`project_members` 成员表 + `/api/projects/{id}/members` 管理（仅管理员）；非默认项目访问按成员校验，viewer 只读、operator 可写；告警详情/证据/流转、工单、IFC、GB 通道、摄像头均受控；`/api/projects` 只列出可访问项目。
 - **摄像头项目归属（R-30 部分）**：`cameras.project_id` 自动迁移；`/api/cameras?project_id=` 过滤；启动/更新/删除摄像头按项目归属并校验成员权限。真实 RTSP 与 GB/T 28181 网关联调仍未完成，保持 `[~]`。
 - 测试 184 passed / 1 skipped；ruff 通过；下一步继续 R-27 人员证书培训、R-28 HSE 完整闭环、R-29 监管编码与 R-30 真实视频联调。
+
+
+## v1.30.0 人员证书 / HSE 闭环 / 浙江 RSK 编码 / 提醒
+
+- **人员证书（R-27）**：`/api/personnel*` 人员台账（证件仅存后四位）、证书到期状态与 `/api/certificates/expiring`、三级安全教育/培训记录与汇总；不虚构人脸考勤；当前 API 管理，无独立前端页。
+- **HSE 闭环（R-28）**：巡检模板/逐项不符合项/签名、危险源 5×5 风险矩阵、作业票审批/驳回/吊销、事故分级/时间线/根因/纠正措施；工单 CAPA `POST /api/work-orders/{id}/verify` 复核后关闭。
+- **监管编码（R-29）**：浙江“智安工兵”18 类 RSK-001~018 映射与 `/api/regulatory/export`（JSON/CSV BOM），`submission_status=not_submitted`，未对接真实监管平台。
+- **提醒与审计（R-32 部分）**：`/api/reminders` 聚合证书到期/工单逾期/作业票到期；`/api/audit?project_id=` 按项目过滤。对象存储项目前缀、主动 Webhook 提醒与按项目保留策略待补。
+- 全量测试 187 passed / 1 skipped；ruff 通过。

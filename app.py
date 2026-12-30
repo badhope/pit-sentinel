@@ -47,6 +47,7 @@ from pitsentinel.schemas import (
 from pitsentinel.object_store import ObjectStore
 from pitsentinel.observability import Observability
 from pitsentinel.pg_mirror import PgMirror
+from pitsentinel.regulatory import ZHEJIANG_RSK, export_records as regulatory_export
 from pitsentinel.reports import build_periodic_report, render_markdown
 from pitsentinel.store import AlertStore
 from pitsentinel.state_backend import make_state_backend
@@ -147,7 +148,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.29.0",
+    version="1.30.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -780,6 +781,10 @@ class WorkOrderCreate(BaseModel):
     assignee: str = ""
     due_at: float | None = None
     notes: str = ""
+    source_type: str = ""
+    source_id: str = ""
+    evidence_before: str = ""
+    evidence_after: str = ""
 
 
 class WorkOrderUpdate(BaseModel):
@@ -790,6 +795,128 @@ class WorkOrderUpdate(BaseModel):
     due_at: float | None = None
     status: Literal["open", "in_progress", "closed"] | None = None
     notes: str | None = None
+    evidence_before: str | None = None
+    evidence_after: str | None = None
+
+
+class WorkOrderVerifyIn(BaseModel):
+    verified_by: str = Field(min_length=1, max_length=120)
+    notes: str = ""
+    evidence_after: str = ""
+
+
+class PersonnelIn(BaseModel):
+    project_id: str = "default"
+    name: str = Field(min_length=1, max_length=100)
+    role_type: str = "worker"
+    team: str = ""
+    phone: str = ""
+    id_card_last4: str = ""
+
+
+class PersonnelUpdateIn(BaseModel):
+    name: str | None = None
+    role_type: str | None = None
+    team: str | None = None
+    phone: str | None = None
+    id_card_last4: str | None = None
+    status: Literal["active", "inactive"] | None = None
+
+
+class CertificateIn(BaseModel):
+    cert_type: str = "other"
+    cert_no: str = ""
+    issued_at: float | None = None
+    expires_at: float | None = None
+    note: str = ""
+
+
+class TrainingIn(BaseModel):
+    training_type: str = "three_level"
+    title: str = ""
+    trained_at: float | None = None
+    trainer: str = ""
+    hours: float = 0.0
+    evidence_note: str = ""
+
+
+class InspectionItemIn(BaseModel):
+    criterion: str = Field(min_length=1, max_length=200)
+    severity: Literal["minor", "major", "critical"] = "minor"
+    result: Literal["pass", "fail", "na"] = "pass"
+    action_taken: str = ""
+    corrected_at: float | None = None
+    note: str = ""
+
+
+class InspectionIn(BaseModel):
+    project_id: str = "default"
+    title: str = Field(min_length=1, max_length=200)
+    template_code: str = "general"
+    inspector: str = ""
+    location: str = ""
+    items: list[InspectionItemIn] = Field(default_factory=list)
+    signature: str = ""
+    inspected_at: float | None = None
+
+
+class HazardIn(BaseModel):
+    project_id: str = "default"
+    title: str = Field(min_length=1, max_length=200)
+    category: str = ""
+    likelihood: int = Field(default=3, ge=1, le=5)
+    severity: int = Field(default=3, ge=1, le=5)
+    controls: str = ""
+    source_type: str = "manual"
+    source_id: str = ""
+
+
+class HazardUpdateIn(BaseModel):
+    title: str | None = None
+    category: str | None = None
+    likelihood: int | None = Field(default=None, ge=1, le=5)
+    severity: int | None = Field(default=None, ge=1, le=5)
+    controls: str | None = None
+    status: Literal["open", "controlled", "closed"] | None = None
+
+
+class PermitIn(BaseModel):
+    project_id: str = "default"
+    permit_type: Literal["hot_work", "confined_space", "height", "lifting", "excavation", "electrical"]
+    title: str = ""
+    location: str = ""
+    applicant: str = ""
+    approver: str = ""
+    valid_from: float | None = None
+    valid_to: float | None = None
+    conditions: str = ""
+
+
+class PermitDecisionIn(BaseModel):
+    decision: Literal["approve", "reject", "revoke"]
+    approver: str = ""
+    conditions: str | None = None
+
+
+class IncidentIn(BaseModel):
+    project_id: str = "default"
+    title: str = Field(min_length=1, max_length=200)
+    level: Literal["near_miss", "minor", "major", "fatal"] = "near_miss"
+    location: str = ""
+    occurred_at: float | None = None
+    description: str = ""
+    timeline: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class IncidentUpdateIn(BaseModel):
+    title: str | None = None
+    level: Literal["near_miss", "minor", "major", "fatal"] | None = None
+    location: str | None = None
+    description: str | None = None
+    timeline: list[dict[str, Any]] | None = None
+    root_cause: str | None = None
+    corrective_actions: str | None = None
+    status: Literal["open", "investigating", "closed"] | None = None
 
 
 class BimBindingIn(BaseModel):
@@ -1316,6 +1443,260 @@ def bim_ifc_clear(project_id: str = "default", _auth: None = Depends(require_wri
     return {"ok": True, "project_id": pid}
 
 
+@app.get("/api/personnel")
+def list_personnel(project_id: str | None = None, status: str | None = None) -> dict[str, Any]:
+    items = store.list_personnel(project_id=project_id, status=status)
+    return {"items": items, "summary": store.personnel_summary(project_id=project_id), "ts": time.time()}
+
+
+@app.post("/api/personnel")
+def create_personnel(payload: PersonnelIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    if payload.project_id != "default" and not store.get_project(payload.project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    _ensure_project_access(request, payload.project_id, need_write=True)
+    try:
+        item = store.create_personnel(payload.project_id, payload.name, role_type=payload.role_type, team=payload.team,
+                                      phone=payload.phone, id_card_last4=payload.id_card_last4)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store.audit("api", "personnel.create", "personnel", str(item["id"]), {"project_id": item["project_id"]})
+    return {"ok": True, "item": item}
+
+
+@app.patch("/api/personnel/{pid}")
+def update_personnel(pid: int, payload: PersonnelUpdateIn, request: Request,
+                     _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    existing = store._hse_row("personnel", pid)  # noqa: SLF001
+    if existing is None:
+        raise HTTPException(status_code=404, detail="人员不存在")
+    _ensure_project_access(request, existing.get("project_id"), need_write=True)
+    try:
+        item = store._hse_update("personnel", pid, payload.model_dump(exclude_unset=True), store.PERSONNEL_COLS - {"project_id"})  # noqa: SLF001
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "item": item}
+
+
+@app.post("/api/personnel/{pid}/certificates")
+def add_certificate(pid: int, payload: CertificateIn, request: Request,
+                    _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    person = store._hse_row("personnel", pid)  # noqa: SLF001
+    if person is None:
+        raise HTTPException(status_code=404, detail="人员不存在")
+    _ensure_project_access(request, person.get("project_id"), need_write=True)
+    try:
+        item = store.add_certificate(pid, payload.cert_type, payload.cert_no, payload.issued_at, payload.expires_at, payload.note)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store.audit("api", "certificate.create", "certificate", str(item["id"]), {"project_id": item["project_id"], "personnel_id": pid})
+    return {"ok": True, "item": item}
+
+
+@app.get("/api/personnel/{pid}/certificates")
+def list_person_certificates(pid: int, days: int = 30) -> dict[str, Any]:
+    return {"items": store.list_certificates(personnel_id=pid, days=days)}
+
+
+@app.delete("/api/certificates/{cid}")
+def delete_certificate(cid: int, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    cert = store.get_certificate(cid)
+    if cert is None:
+        raise HTTPException(status_code=404, detail="证书记录不存在")
+    _ensure_project_access(request, cert.get("project_id"), need_write=True)
+    store.delete_certificate(cid)
+    return {"ok": True}
+
+
+@app.get("/api/certificates/expiring")
+def expiring_certificates(days: int = 30, project_id: str | None = None) -> dict[str, Any]:
+    return {"items": store.expiring_certificates(days=days, project_id=project_id), "days": days}
+
+
+@app.post("/api/personnel/{pid}/training")
+def add_training(pid: int, payload: TrainingIn, request: Request,
+                 _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    person = store._hse_row("personnel", pid)  # noqa: SLF001
+    if person is None:
+        raise HTTPException(status_code=404, detail="人员不存在")
+    _ensure_project_access(request, person.get("project_id"), need_write=True)
+    item = store.add_training(pid, payload.training_type, payload.title, payload.trained_at, payload.trainer,
+                              payload.hours, payload.evidence_note)
+    return {"ok": True, "item": item}
+
+
+@app.get("/api/personnel/{pid}/training")
+def list_person_training(pid: int) -> dict[str, Any]:
+    return {"items": store.list_training(personnel_id=pid)}
+
+
+@app.get("/api/inspections")
+def list_inspections(project_id: str | None = None, limit: int = 100) -> dict[str, Any]:
+    return {"items": store.list_inspections(project_id=project_id, limit=limit)}
+
+
+@app.post("/api/inspections")
+def create_inspection(payload: InspectionIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    if payload.project_id != "default" and not store.get_project(payload.project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    _ensure_project_access(request, payload.project_id, need_write=True)
+    try:
+        item = store.create_inspection(payload.project_id, payload.title, payload.template_code, payload.inspector,
+                                       payload.location, [i.model_dump() for i in payload.items], payload.signature, payload.inspected_at)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store.audit("api", "inspection.create", "inspection", str(item["id"]),
+                {"project_id": item["project_id"], "findings": item["findings_count"]})
+    return {"ok": True, "item": item}
+
+
+@app.get("/api/inspections/{iid}")
+def get_inspection(iid: int) -> dict[str, Any]:
+    item = store.get_inspection(iid)
+    if item is None:
+        raise HTTPException(status_code=404, detail="巡检记录不存在")
+    return {"item": item}
+
+
+@app.get("/api/hazards")
+def list_hazards(project_id: str | None = None, status: str | None = None, limit: int = 200) -> dict[str, Any]:
+    return {"items": store.list_hazards(project_id=project_id, status=status, limit=limit)}
+
+
+@app.post("/api/hazards")
+def create_hazard(payload: HazardIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    if payload.project_id != "default" and not store.get_project(payload.project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    _ensure_project_access(request, payload.project_id, need_write=True)
+    try:
+        item = store.create_hazard(payload.project_id, payload.title, payload.category, payload.likelihood, payload.severity,
+                                   payload.controls, payload.source_type, payload.source_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store.audit("api", "hazard.create", "hazard", str(item["id"]), {"project_id": item["project_id"], "risk_level": item["risk_level"]})
+    return {"ok": True, "item": item}
+
+
+@app.patch("/api/hazards/{hid}")
+def update_hazard(hid: int, payload: HazardUpdateIn, request: Request,
+                  _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    existing = store._hse_row("hazards", hid)  # noqa: SLF001
+    if existing is None:
+        raise HTTPException(status_code=404, detail="危险源不存在")
+    _ensure_project_access(request, existing.get("project_id"), need_write=True)
+    try:
+        item = store.update_hazard(hid, payload.model_dump(exclude_unset=True))
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "item": item}
+
+
+@app.get("/api/work-permits")
+def list_work_permits(project_id: str | None = None, status: str | None = None, limit: int = 200) -> dict[str, Any]:
+    return {"items": store.list_permits(project_id=project_id, status=status, limit=limit)}
+
+
+@app.post("/api/work-permits")
+def create_work_permit(payload: PermitIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    if payload.project_id != "default" and not store.get_project(payload.project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    _ensure_project_access(request, payload.project_id, need_write=True)
+    try:
+        item = store.create_permit(payload.project_id, payload.permit_type, payload.title, payload.location,
+                                   payload.applicant, payload.approver, payload.valid_from, payload.valid_to, payload.conditions)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store.audit("api", "permit.create", "work_permit", str(item["id"]), {"project_id": item["project_id"], "type": item["permit_type"]})
+    return {"ok": True, "item": item}
+
+
+@app.post("/api/work-permits/{pid}/decision")
+def decide_work_permit(pid: int, payload: PermitDecisionIn, request: Request,
+                       _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    existing = store._hse_row("work_permits", pid)  # noqa: SLF001
+    if existing is None:
+        raise HTTPException(status_code=404, detail="作业票不存在")
+    _ensure_project_access(request, existing.get("project_id"), need_write=True)
+    try:
+        item = store.decide_permit(pid, payload.decision, payload.approver, payload.conditions)
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store.audit(payload.approver or "api", f"permit.{payload.decision}", "work_permit", str(pid),
+                {"project_id": item.get("project_id"), "status": item.get("status")})
+    return {"ok": True, "item": item}
+
+
+@app.get("/api/incidents")
+def list_hse_incidents(project_id: str | None = None, limit: int = 100) -> dict[str, Any]:
+    return {"items": store.list_incidents(project_id=project_id, limit=limit)}
+
+
+@app.post("/api/incidents")
+def create_hse_incident(payload: IncidentIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    if payload.project_id != "default" and not store.get_project(payload.project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    _ensure_project_access(request, payload.project_id, need_write=True)
+    try:
+        item = store.create_incident(payload.project_id, payload.title, payload.level, payload.location,
+                                     payload.occurred_at, payload.description, payload.timeline)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store.audit("api", "incident.create", "incident", str(item["id"]), {"project_id": item["project_id"], "level": item["level"]})
+    return {"ok": True, "item": item}
+
+
+@app.patch("/api/incidents/{iid}")
+def update_hse_incident(iid: int, payload: IncidentUpdateIn, request: Request,
+                        _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    existing = store._hse_row("incidents", iid)  # noqa: SLF001
+    if existing is None:
+        raise HTTPException(status_code=404, detail="事故记录不存在")
+    _ensure_project_access(request, existing.get("project_id"), need_write=True)
+    try:
+        item = store.update_incident(iid, payload.model_dump(exclude_unset=True))
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "item": item}
+
+
+@app.get("/api/reminders")
+def reminders(project_id: str | None = None, days: int = 30) -> dict[str, Any]:
+    """到期/逾期提醒聚合：证书到期、工单逾期、作业票即将到期。"""
+    now = time.time()
+    certs = store.expiring_certificates(days=days, project_id=project_id)
+    overdue = [w for w in store.list_work_orders(project_id=project_id, limit=500)
+               if w.get("status") != "closed" and w.get("due_at") is not None and float(w["due_at"]) < now]
+    permits = [p for p in store.list_permits(project_id=project_id, limit=500)
+               if p.get("status") == "approved" and p.get("valid_to") and float(p["valid_to"]) <= now + days * 86400]
+    return {"generated_at": now, "project_id": project_id or "", "days": days,
+            "certificates": certs, "overdue_work_orders": overdue, "expiring_permits": permits,
+            "counts": {"certificates": len(certs), "overdue_work_orders": len(overdue), "expiring_permits": len(permits)}}
+
+
+@app.get("/api/regulatory/codes")
+def regulatory_codes() -> dict[str, Any]:
+    return {"region": "浙江省“智安工兵”", "codes": ZHEJIANG_RSK, "count": len(ZHEJIANG_RSK),
+            "rule_mapping": {"ppe": ["RSK-005"], "surcharge": ["RSK-012"], "edge": ["RSK-013", "RSK-018"]},
+            "note": "仅本地编码映射，submission_status 恒为 not_submitted；不代表已上报监管平台。"}
+
+
+@app.get("/api/regulatory/export")
+def regulatory_export_api(project_id: str = "default", format: str = "json") -> Any:
+    alerts = store.list_alerts(project_id=project_id)
+    records = regulatory_export(alerts, project_id=project_id)
+    if format == "csv":
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(["project_id", "alert_id", "rule", "title", "severity", "status", "rsk_codes", "rsk_names", "submission_status"])
+        for r in records:
+            writer.writerow([r["project_id"], r["alert_id"], r["rule"], r["title"], r["severity"], r["status"],
+                             ";".join(x["code"] for x in r["rsk_codes"]), ";".join(x["name"] for x in r["rsk_codes"]),
+                             r["submission_status"]])
+        return Response(content="\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": "attachment; filename=regulatory_export.csv"})
+    return {"project_id": project_id, "records": records, "count": len(records),
+            "submission_status": "not_submitted", "note": "本地映射导出，未向监管平台上报。"}
+
+
 @app.get("/api/projects")
 def list_projects(request: Request) -> dict[str, Any]:
     items = store.list_projects()
@@ -1450,10 +1831,29 @@ def create_work_order(payload: WorkOrderCreate, request: Request, _auth: None = 
     _ensure_project_access(request, payload.project_id, need_write=True)
     order = store.create_work_order(payload.title, alert_id=payload.alert_id, project_id=payload.project_id,
                                     priority=payload.priority, assignee=payload.assignee,
-                                    due_at=payload.due_at, notes=payload.notes)
+                                    due_at=payload.due_at, notes=payload.notes,
+                                    source_type=payload.source_type, source_id=payload.source_id,
+                                    evidence_before=payload.evidence_before, evidence_after=payload.evidence_after)
     store.audit("api", "work_order.create", "work_order", str(order["id"]),
-                {"title": order["title"], "alert_id": order["alert_id"]},
+                {"title": order["title"], "alert_id": order["alert_id"], "project_id": order.get("project_id") or "default"},
                 trace_id=getattr(request.state, "trace_id", ""))
+    return {"ok": True, "item": order, "stats": store.work_order_stats(project_id=order.get("project_id") or "default")}
+
+
+@app.post("/api/work-orders/{order_id}/verify")
+def verify_work_order(order_id: int, payload: WorkOrderVerifyIn, request: Request,
+                      _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+    """CAPA 整改复核：复核人确认后关闭工单；可补充整改后照片/证据地址。"""
+    existing = store.get_work_order(order_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="工单不存在")
+    _ensure_project_access(request, existing.get("project_id"), need_write=True)
+    try:
+        order = store.verify_work_order(order_id, payload.verified_by, notes=payload.notes, evidence_after=payload.evidence_after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store.audit(payload.verified_by, "work_order.verify", "work_order", str(order_id),
+                {"project_id": order.get("project_id"), "notes": payload.notes}, trace_id=getattr(request.state, "trace_id", ""))
     return {"ok": True, "item": order, "stats": store.work_order_stats(project_id=order.get("project_id") or "default")}
 
 
@@ -2067,8 +2467,8 @@ def heartbeat_asset(asset_id: str, request: Request, body: AssetHeartbeatPayload
 
 
 @app.get("/api/audit")
-def list_audit(limit: int = 100) -> dict[str, Any]:
-    return {"items": store.list_audit(limit)}
+def list_audit(limit: int = 100, project_id: str | None = None) -> dict[str, Any]:
+    return {"items": store.list_audit(limit, project_id=project_id), "project_id": project_id or ""}
 
 
 @app.get("/api/metrics")
