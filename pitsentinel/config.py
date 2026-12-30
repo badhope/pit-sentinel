@@ -1,6 +1,7 @@
 """核心运行配置（参考 fastapi-full-stack-template 的 pydantic-settings BaseSettings）。"""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from pydantic import Field, field_validator
@@ -46,3 +47,19 @@ class CoreSettings(BaseSettings):
         if "*" in self.cors_origin_list:
             warnings.append("生产模式 CORS 仍为 *，请通过 PITSENTINEL_CORS_ORIGINS 配置明确来源白名单")
         return warnings
+
+    def startup_security_errors(self, *, open_auth_active: bool, auth_error: str = "") -> list[str]:
+        """生产模式严格启动检查：返回会阻断启动的安全配置错误（演示默认不启用）。"""
+        if not self.production:
+            return []
+        errors: list[str] = []
+        if open_auth_active:
+            errors.append("生产模式禁止匿名管理员：请配置 PITSENTINEL_RBAC_KEYS / PITSENTINEL_JWT_SECRET / PITSENTINEL_OIDC_* 之一，并显式配置 PITSENTINEL_ALLOW_OPEN_AUTH=false")
+        if "*" in self.cors_origin_list:
+            errors.append("生产模式禁止 CORS 通配符 *：请通过 PITSENTINEL_CORS_ORIGINS 配置明确来源白名单（逗号分隔）")
+        if auth_error:
+            errors.append(f"鉴权配置无效：{auth_error}")
+        jwt_secret = os.environ.get("PITSENTINEL_JWT_SECRET", "").strip()
+        if jwt_secret and (len(jwt_secret) < 32 or jwt_secret.lower() in {"secret", "changeme", "test", "pitsentinel"}):
+            errors.append("PITSENTINEL_JWT_SECRET 过弱：生产模式要求至少 32 个字符的随机密钥")
+        return errors

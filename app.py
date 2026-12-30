@@ -53,7 +53,15 @@ except Exception:  # noqa: BLE001
 
 
 async def _startup_tasks() -> None:
-    """启动钩子：PITSENTINEL_RESTORE_CAMERAS=1 时按台账恢复上次运行的摄像头任务。"""
+    """启动钩子：生产模式严格安全校验；PITSENTINEL_RESTORE_CAMERAS=1 时按台账恢复摄像头任务。"""
+    if CORE_SETTINGS.production:
+        _st = auth.status()
+        errors = CORE_SETTINGS.startup_security_errors(
+            open_auth_active=_st.get("mode") == "open",
+            auth_error=str(_st.get("error") or ""),
+        )
+        if errors:
+            raise RuntimeError("生产模式安全配置检查未通过：\n- " + "\n- ".join(errors))
     if os.environ.get("PITSENTINEL_RESTORE_CAMERAS", "1") not in {"1", "true", "True"}:
         return
     for cfg in store.list_camera_configs():
@@ -99,7 +107,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.18.0",
+    version="1.18.1",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -219,7 +227,7 @@ def _default_assets() -> list[dict[str, Any]]:
             "id": f"GW-{pid}", "name": f"{pack.name} · 边缘网关", "kind": "gateway", "domain": pid,
             "location": "现场边缘机房" if pid != "tunnel" else "隧道口弱电箱",
             "last_heartbeat": now - gateway_offsets.get(pid, 120),
-            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.18.0", "domains": pack.name},
+            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.18.1", "domains": pack.name},
         })
     return assets
 

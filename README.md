@@ -109,7 +109,7 @@ start.bat
 26. **危险区域电子围栏与滞留**：`pitsentinel/zones.py` 基于 `supervision.PolygonZone`（锚点判定、最小越界帧数去抖、缺帧清理、进入/离开计数），叠加按轨迹的 `loitering_seconds` 滞留判定与外部轨迹号映射；可独立使用或挂到 `EdgePipeline(zones=...)` 输出 `result["zones"]`。
 27. **supervision 平滑与检测模型评估**：`ByteTrackTracker` 默认接入 `sv.DetectionsSmoother` 按 tracker_id 平滑框与置信度（可 `smooth_boxes=False` 关闭）；新增 `pitsentinel/metrics.py` 基于 `supervision.metrics` 计算 mAP@50/mAP@75/mAP@50-95 与目标检测混淆矩阵，接口 `POST /api/evaluation/detections`。
 28. **告警 webhook 通知**：`pitsentinel/notify.py` 支持 `PITSENTINEL_ALERT_WEBHOOK_URL`（逗号分隔多个）、超时与按 `dedupe_key` 冷却，新告警异步外发，不阻塞帧上报与摄像头推理，失败不影响主流程。
-29. **配置收敛**：`pitsentinel/config.py` 用 `pydantic-settings` 的 `BaseSettings` 统一 `PITSENTINEL_DB/DATA_DIR/CORS_ORIGINS/EVIDENCE_MIN_INTERVAL_S/CAMERA_JPEG_QUALITY/PRODUCTION/ALLOW_OPEN_AUTH`；生产模式仍开匿名管理员或 CORS `*` 时在 `/api/metrics` 输出 `runtime.warnings`。
+29. **配置收敛与生产安全启动校验**：`pitsentinel/config.py` 用 `pydantic-settings` 的 `BaseSettings` 统一 `PITSENTINEL_DB/DATA_DIR/CORS_ORIGINS/EVIDENCE_MIN_INTERVAL_S/CAMERA_JPEG_QUALITY/PRODUCTION/ALLOW_OPEN_AUTH`；生产模式仍开匿名管理员或 CORS `*` 时在 `/api/metrics` 输出 `runtime.warnings`；`PITSENTINEL_PRODUCTION=1` 时启动严格校验匿名管理员、CORS `*`、弱 JWT 密钥与无效鉴权配置，不通过直接报错阻断（R-09）。
 30. **摄像头台账 CRUD 与恢复**：SQLite `cameras` 表持久化 `camera_id/name/source_type/source_uri/is_active/environment`；启动时登记并置 `is_active=true`，停止置 false；提供按登记配置启动（`POST /api/cameras/{id}/start`）、修改（PUT）、删除（DELETE）、批量恢复（`POST /api/cameras/restore`）；`GET /api/cameras` 合并台账与运行状态；修复文件视频源 EOF 后无限空转的 bug。
 31. **WebSocket 计数推送与画面 HUD**：`CameraManager` 增加订阅队列广播，`WS /api/cameras/{id}/counts/ws` 实时推送检测框/人员/机械/车辆/事件/风险分；摄像头标注画面增加底部计数 HUD；`/stream` 对刚启动尚未出首帧的摄像头最多等待 6 秒再判定 404。
 32. **多通道告警通知**：`WebhookNotifier` 之外新增 `EmailNotifier`（标准库 SMTP，支持 STARTTLS/465 SSL、多收件人、按 dedupe_key 冷却、后台线程发送），新告警同时投递已配置的 webhook 与邮件通道，失败不影响主流程。
@@ -132,6 +132,8 @@ start.bat
 49. **画面标注升级（对照 Construction-PPE frame_annotator）**：`CameraManager._annotate` 支持绘制 COCO-17 人体骨架（关键点置信度 ≥0.5）；把 `no_helmet/no_vest` 违章框按 track_id/框 IoU 关联到对应人员框，人员框按违章显示红/橙/绿并标注 `ID P-001 | No Helmet | No Vest`，不再重复绘制两层违章框；`EdgePipeline` 结果新增 `poses` 序列化；`NOTICE` 补充 pose/annotate 归属。
 50. **评估与告警细节**：检测评估新增 `mar_100`（supervision `MeanAverageRecall`）；新增 `GET /api/alerts/{alert_id}` 单条告警详情接口。
 51. **真实多类 PPE 模型接入与实测**：新增 `models/download_ppe_model.sh`（CC-BY-4.0 施工 PPE 10 类 YOLOv8n，12MB，可选下载不入库）；`YoloV8ONNXDetector` 增加 `resize_mode=letterbox|stretch`（适配 640×640 拉伸训练权重）与小写类别映射；真实人员图片实测输出 Hardhat/Person/Safety Vest/NO-Safety Vest 等，经 `EdgePipeline(enable_ppe_assignment=True)` 触发 R6 未穿反光背心事件；补 stretch 反算与真实模型加载测试；`EdgePipeline` 新增 `ppe_status` 汇总，修复 PPE 归属后摄像头 HUD/WS 的安全帽/反光衣计数为 0 的 bug；真实后端 + 该模型 + 人员视频截图验收见 `docs/screenshots/live-ppe-demo.png`（人员 3 / 安全帽 3 / 反光衣 3）。
+
+52. **生产安全加固收口（R-09）**：`PITSENTINEL_PRODUCTION=1` 启动时执行严格安全校验（禁止匿名管理员/CORS `*`/弱 JWT 密钥/无效鉴权配置），错误信息逐条列出修复项；新增 `.env.example` 生产配置模板与 README 生产部署章节；演示默认行为不变。
 
 ## 深基坑 R1–R8 规则场景
 
@@ -189,7 +191,7 @@ start.bat
 │   ├── index.html          # 一体化前端（由 tools/build_web.py 生成）
 │   ├── assets/             # 8 类高清 PBR 贴图/法线/粗糙度、360° 环境全景、日/夜背景、监控底图、CC0 glTF 模型及授权文件
 │   └── vendor/             # three.module.js、addons/、cannon-es.js、echarts.min.js
-├── tests/                  # 137 项自动测试（136 常规 + 1 可选 Playwright E2E；含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
+├── tests/                  # 141 项自动测试（140 常规 + 1 可选 Playwright E2E；含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
 ├── tools/                  # 边缘视频入口、前端重建脚本、RF-DETR 训练/导出辅助
 ├── deploy/                 # PostGIS 初始化 SQL、OTel Collector 配置
 ├── docs/                   # 能力覆盖矩阵、现场旁路试点与评估方案、素材来源与许可清单
@@ -272,7 +274,7 @@ cd 基坑哨兵_后端
 python3 -m unittest discover -s tests -v
 ```
 
-当前 **137 项测试（136 常规 + 1 可选 Playwright E2E）**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑/姿态关键点区域、YOLOv5/v8、RF-DETR 与 YOLO-pose ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、告警分页过滤与字段级 diff、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、Alembic 初始迁移升级、应用 lifespan 启停、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 136 项常规测试全部通过（无 ONNX 模型时检测器相关用例自动跳过）；`PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 可运行真实浏览器 E2E（CI 已配置可选 `e2e` job）；
+当前 **141 项测试（140 常规 + 1 可选 Playwright E2E）**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑/姿态关键点区域、YOLOv5/v8、RF-DETR 与 YOLO-pose ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、告警分页过滤与字段级 diff、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、Alembic 初始迁移升级、应用 lifespan 启停、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 140 项常规测试全部通过（无 ONNX 模型时检测器相关用例自动跳过）；`PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 可运行真实浏览器 E2E（CI 已配置可选 `e2e` job）；
 
 ## 前端修改后的同步方式
 
@@ -325,7 +327,24 @@ PYTHONPATH=. python3 tools/run_edge_video.py /path/to/video.mp4 \
 | `PITSENTINEL_REVIEW` | 设为 `1` 启用静止目标过滤与事件复核分级（`result["review"]`） |
 | `PITSENTINEL_SMTP_HOST/PORT/USER/PASSWORD/TLS` | SMTP 邮件告警服务器配置（端口 465 自动 SSL，其余可用 STARTTLS） |
 | `PITSENTINEL_ALERT_EMAIL_FROM/TO` | 邮件发件人与收件人（多个逗号分隔）；未配置时邮件通道关闭 |
-| `PITSENTINEL_PRODUCTION` / `PITSENTINEL_ALLOW_OPEN_AUTH` | 生产模式安全告警开关（仍开启匿名管理员或 CORS `*` 时在 `/api/metrics` 的 `runtime.warnings` 提示） |
+| `PITSENTINEL_PRODUCTION` / `PITSENTINEL_ALLOW_OPEN_AUTH` | 生产模式严格启动校验：`PITSENTINEL_PRODUCTION=1` 时若仍为匿名管理员（未配置 RBAC/JWT/OIDC）、`PITSENTINEL_CORS_ORIGINS=*`、`PITSENTINEL_JWT_SECRET` 少于 32 字符或鉴权配置无效，启动直接报错并列出修复项；默认演示模式（未设置 PRODUCTION）不受影响，`/api/metrics` 的 `runtime.warnings` 仍保留提示 |
+
+## 生产部署安全配置（R-09）
+
+本地演示无需任何环境变量即可启动。生产部署请复制 `.env.example` 为 `.env` 并按实际环境修改：
+
+```bash
+cp .env.example .env
+```
+
+生产模式启动时会执行严格校验，任一不满足即拒绝启动并打印具体原因：
+
+1. 必须配置鉴权（`PITSENTINEL_RBAC_KEYS` / `PITSENTINEL_JWT_SECRET` / `PITSENTINEL_OIDC_*` 之一），禁止匿名管理员；
+2. `PITSENTINEL_CORS_ORIGINS` 必须是明确的逗号分隔白名单，禁止 `*`；
+3. 若使用 HS256 JWT，`PITSENTINEL_JWT_SECRET` 至少 32 个字符且不能是常见弱密钥；
+4. 鉴权配置解析失败（如 `PITSENTINEL_RBAC_KEYS` 非合法 JSON）时阻断启动。
+
+`GET /api/ready` 与 `/api/metrics` 仍可观测运行状态；演示模式默认行为保持不变。
 
 ## Agent 助手配置（可选）
 
