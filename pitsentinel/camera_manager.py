@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 
 from .clips import ClipRecorder
+from .pose import KEYPOINT_CONFIDENCE, SKELETON
 
 
 class CameraSource(ABC):
@@ -271,22 +272,85 @@ class CameraManager:
 
     @staticmethod
     def _annotate(frame: np.ndarray, detections: list[dict[str, Any]], event_count: int,
-                  counts: dict[str, Any] | None = None) -> np.ndarray:
+                  counts: dict[str, Any] | None = None, poses: list[dict[str, Any]] | None = None) -> np.ndarray:
         canvas = frame.copy()
         h, w = canvas.shape[:2]
-        colors = {
-            "person": (52, 211, 153), "worker": (52, 211, 153),
-            "no_helmet": (59, 130, 246), "no_vest": (59, 130, 246),
-        }
-        for det in detections:
+
+        def _box(det: dict[str, Any]) -> tuple[int, int, int, int] | None:
             try:
                 x1, y1, x2, y2 = [int(float(v)) for v in det.get("bbox", [])[:4]]
+                return (x1, y1, x2, y2)
             except (TypeError, ValueError):
+                return None
+
+        def _iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
+            ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])
+            ix2, iy2 = min(a[2], b[2]), min(a[3], b[3])
+            inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
+            area = max(0, a[2] - a[0]) * max(0, a[3] - a[1]) + max(0, b[2] - b[0]) * max(0, b[3] - b[1]) - inter
+            return inter / area if area > 0 else 0.0
+
+        # 姿态骨架（Construction-PPE frame_annotator 风格）：关键点置信度达标才连线
+        for pose in poses or []:
+            kpts = pose.get("keypoints") if isinstance(pose, dict) else None
+            if not kpts:
+                continue
+            for a, b in SKELETON:
+                if a >= len(kpts) or b >= len(kpts):
+                    continue
+                ka, kb = kpts[a], kpts[b]
+                if float(ka[2]) >= KEYPOINT_CONFIDENCE and float(kb[2]) >= KEYPOINT_CONFIDENCE:
+                    cv2.line(canvas, (int(ka[0]), int(ka[1])), (int(kb[0]), int(kb[1])), (255, 255, 255), 1, cv2.LINE_AA)
+            for kpt in kpts:
+                if float(kpt[2]) >= KEYPOINT_CONFIDENCE:
+                    cv2.circle(canvas, (int(kpt[0]), int(kpt[1])), 3, (0, 255, 255), -1, cv2.LINE_AA)
+
+        # 人员 PPE 状态聚合：把 no_helmet/no_vest 关联到对应人员框，避免重复画两层框
+        violations = [d for d in detections if str(d.get("label") or "") in {"no_helmet", "no_vest"}]
+        no_helmet_ids = {str(d.get("track_id")) for d in violations if d.get("label") == "no_helmet" and d.get("track_id")}
+        no_vest_ids = {str(d.get("track_id")) for d in violations if d.get("label") == "no_vest" and d.get("track_id")}
+        skipped: set[int] = set()
+        for det in detections:
+            label = str(det.get("label") or "")
+            if label not in {"person", "worker"}:
+                continue
+            bbox = _box(det)
+            if bbox is None:
+                continue
+            tid = str(det.get("track_id") or "")
+            flags = []
+            if tid in no_helmet_ids:
+                flags.append("No Helmet")
+            if tid in no_vest_ids:
+                flags.append("No Vest")
+            for det_i, v in enumerate(violations):
+                if det_i in skipped:
+                    continue
+                vbox = _box(v)
+                if vbox is None or _iou(bbox, vbox) < 0.6:
+                    continue
+                if v.get("label") == "no_helmet" and "No Helmet" not in flags:
+                    flags.append("No Helmet")
+                if v.get("label") == "no_vest" and "No Vest" not in flags:
+                    flags.append("No Vest")
+                skipped.add(det_i)
+            color = (68, 68, 255) if "No Helmet" in flags else ((0, 165, 255) if "No Vest" in flags else (52, 211, 153))
+            cv2.rectangle(canvas, bbox[:2], bbox[2:], color, 2)
+            text = (f"ID {tid}" if tid else "Person") + ((" | " + " | ".join(flags)) if flags else "")
+            cv2.putText(canvas, text, (bbox[0], max(16, bbox[1] - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
+
+        for det_i, det in enumerate(detections):
+            if det_i in skipped:
                 continue
             label = str(det.get("label") or "")
-            color = (68, 68, 255) if label.startswith("no_") else colors.get(label, (245, 158, 11))
-            cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 2)
-            cv2.putText(canvas, label, (x1, max(16, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1, cv2.LINE_AA)
+            if label in {"person", "worker", "no_helmet", "no_vest"}:
+                continue
+            bbox = _box(det)
+            if bbox is None:
+                continue
+            color = (245, 158, 11)
+            cv2.rectangle(canvas, bbox[:2], bbox[2:], color, 2)
+            cv2.putText(canvas, label, (bbox[0], max(16, bbox[1] - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1, cv2.LINE_AA)
         if event_count:
             cv2.putText(canvas, f"ALERT {event_count}", (12, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (42, 42, 220), 2, cv2.LINE_AA)
         if counts:
@@ -368,7 +432,8 @@ class CameraManager:
                             continue
                         seen_keys.add(key)
                         recorder.trigger(key, frame_ts, frame=frame, events=[ev])
-                annotated = self._annotate(frame, detections, len(events), counts=entry.latest_counts)
+                annotated = self._annotate(frame, detections, len(events), counts=entry.latest_counts,
+                                           poses=result.get("poses"))
                 ok, jpeg = cv2.imencode(".jpg", annotated, [int(cv2.IMWRITE_JPEG_QUALITY), self.jpeg_quality])
                 if ok:
                     entry.latest_frame = jpeg.tobytes()

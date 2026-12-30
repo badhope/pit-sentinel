@@ -99,7 +99,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.15.0",
+    version="1.16.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -219,7 +219,7 @@ def _default_assets() -> list[dict[str, Any]]:
             "id": f"GW-{pid}", "name": f"{pack.name} · 边缘网关", "kind": "gateway", "domain": pid,
             "location": "现场边缘机房" if pid != "tunnel" else "隧道口弱电箱",
             "last_heartbeat": now - gateway_offsets.get(pid, 120),
-            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.15.0", "domains": pack.name},
+            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.16.0", "domains": pack.name},
         })
     return assets
 
@@ -970,6 +970,14 @@ def export_alerts_csv(
         ])
     headers = {"Content-Disposition": 'attachment; filename="pitsentinel_alerts.csv"'}
     return StreamingResponse(iter(["\ufeff" + buf.getvalue()]), media_type="text/csv; charset=utf-8", headers=headers)
+
+
+@app.get("/api/alerts/{alert_id}")
+def get_alert(alert_id: str) -> dict[str, Any]:
+    alert = store.get_alert(alert_id)
+    if alert is None:
+        raise HTTPException(status_code=404, detail="告警不存在")
+    return {"alert": alert}
 
 
 @app.get("/api/alerts/{alert_id}/clips")

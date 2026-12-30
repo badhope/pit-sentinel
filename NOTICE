@@ -13,6 +13,11 @@ Adapted files:
   majority-vote window idea of PPEStatusSmoother)
 - pitsentinel/ppe.py (head_region/torso_region/overlap_fraction/assign_ppe and
   PPEStatusSmoother, adapted from app/core/ppe_assigner.py for dict detections)
+- pitsentinel/pose.py (COCO-17 constants, Pose.visible, pose matching and head/torso
+  keypoint region logic adapted from app/core/pose.py and app/core/ppe_assigner.py;
+  YOLO-pose ONNX decoder written for this project)
+- pitsentinel/camera_manager.py::_annotate (skeleton drawing and per-person
+  No Helmet / No Vest label style adapted from app/core/frame_annotator.py)
 
 MIT License
 

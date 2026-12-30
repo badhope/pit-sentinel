@@ -142,6 +142,8 @@ class EdgePipeline:
                 "raw_events": len(raw_events),
                 "confirmed_events": len(confirmed),
             }
+        if poses is not None:
+            result["poses"] = [p.to_dict() if hasattr(p, "to_dict") else p for p in poses]
         if self.zone_monitor is not None:
             result["zones"] = self.zone_monitor.update(detections, timestamp=frame.timestamp)
         if self.line_monitor is not None:

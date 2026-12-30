@@ -43,6 +43,14 @@ class PoseModuleTests(unittest.TestCase):
         self.assertIs(status.pose, pose)
 
 
+
+    def test_pose_to_dict_serializable(self):
+        d = make_pose().to_dict()
+        self.assertEqual(len(d["keypoints"]), 17)
+        self.assertEqual(len(d["bbox"]), 4)
+        self.assertGreater(d["confidence"], 0)
+
+
 class _FakePoseSession:
     class _Input:
         name = "images"

@@ -118,6 +118,8 @@ start.bat
 46. **片段目录懒加载与 RTSP 断流重连**：`CameraManager` 在未启动摄像头时按 `data/clips/<camera_id>/index.json` 懒加载历史片段（重启后告警/界面仍可查）；RTSP 源读到 EOF/断流时按 `PITSENTINEL_RTSP_RECONNECT_ATTEMPTS`（默认 3）与 `PITSENTINEL_RTSP_RECONNECT_DELAY_S`（默认 2s）自动重连，重连期间保持同一摄像头台账。
 47. **告警片段对象存储归档**：新增 `POST /api/alerts/{alert_id}/clips/archive`（需 `evidence.archive` 权限），把告警关联的本地 MP4 片段与触发帧 JPEG 上传到对象存储（S3 / 本地 `data/objects`），写入审计日志。
 48. **界面与验收截图**：修复浅色主题下真实摄像头表单输入框对比度（变量 `--text` 未定义导致浅色字 → 改用 `--ink`）；真实后端恢复运行摄像头、MJPEG 实时流、计数条与“最近证据片段”链接在桌面/移动端均完成截图验收（`docs/screenshots/live-cameras-clips.png`、`live-cameras-clips-mobile.png`）。
+49. **画面标注升级（对照 Construction-PPE frame_annotator）**：`CameraManager._annotate` 支持绘制 COCO-17 人体骨架（关键点置信度 ≥0.5）；把 `no_helmet/no_vest` 违章框按 track_id/框 IoU 关联到对应人员框，人员框按违章显示红/橙/绿并标注 `ID P-001 | No Helmet | No Vest`，不再重复绘制两层违章框；`EdgePipeline` 结果新增 `poses` 序列化；`NOTICE` 补充 pose/annotate 归属。
+50. **评估与告警细节**：检测评估新增 `mar_100`（supervision `MeanAverageRecall`）；新增 `GET /api/alerts/{alert_id}` 单条告警详情接口。
 
 ## 深基坑 R1–R8 规则场景
 
@@ -175,7 +177,7 @@ start.bat
 │   ├── index.html          # 一体化前端（由 tools/build_web.py 生成）
 │   ├── assets/             # 8 类高清 PBR 贴图/法线/粗糙度、360° 环境全景、日/夜背景、监控底图、CC0 glTF 模型及授权文件
 │   └── vendor/             # three.module.js、addons/、cannon-es.js、echarts.min.js
-├── tests/                  # 130 项自动测试（含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
+├── tests/                  # 132 项自动测试（含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
 ├── tools/                  # 边缘视频入口、前端重建脚本、RF-DETR 训练/导出辅助
 ├── deploy/                 # PostGIS 初始化 SQL、OTel Collector 配置
 ├── docs/                   # 能力覆盖矩阵、现场旁路试点与评估方案、素材来源与许可清单
@@ -215,6 +217,7 @@ start.bat
 | GET | `/api/cameras/{id}/clips` | 最近证据片段列表（MP4/快照/事件/帧数/时间） |
 | GET | `/api/cameras/{id}/clips/{name}` | 下载证据片段 MP4 或触发帧 JPEG 快照 |
 | GET | `/api/state` | 最近一帧结果 + 告警 + 统计 |
+| GET | `/api/alerts/{alert_id}` | 单条告警详情（不存在返回 404） |
 | GET | `/api/alerts` | 告警列表，支持 `status/domain/camera_id/severity/since/until/limit/offset` 过滤分页并返回 `total` |
 | GET | `/api/alerts/export.csv` | 告警台账 CSV 导出（支持 status/domain/camera_id/severity 过滤） |
 | GET | `/api/alerts/{alert_id}/evidence` | 告警证据包：结构化证据、帧快照、生命周期时间线、关联传感器时序、匹配证据片段 |
@@ -257,7 +260,7 @@ cd 基坑哨兵_后端
 python3 -m unittest discover -s tests -v
 ```
 
-当前 **130 项测试**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑/姿态关键点区域、YOLOv5/v8、RF-DETR 与 YOLO-pose ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、告警分页过滤与字段级 diff、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、Alembic 初始迁移升级、应用 lifespan 启停、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 130 项全部通过（无 ONNX 模型时检测器相关用例自动跳过）；
+当前 **132 项测试**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑/姿态关键点区域、YOLOv5/v8、RF-DETR 与 YOLO-pose ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、告警分页过滤与字段级 diff、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、Alembic 初始迁移升级、应用 lifespan 启停、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 132 项全部通过（无 ONNX 模型时检测器相关用例自动跳过）；
 
 ## 前端修改后的同步方式
 

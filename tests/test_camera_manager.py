@@ -162,6 +162,22 @@ class CameraApiTests(unittest.TestCase):
         # 时间过滤：since 设为未来时间应返回 0 条；until 设为 0 也应返回 0 条
         self.assertEqual(self.client.get("/api/alerts", params={"since": 9999999999}).json()["total"], 0)
         self.assertEqual(self.client.get("/api/alerts", params={"until": 0}).json()["total"], 0)
+        self.assertEqual(self.client.get("/api/alerts/definitely-missing").status_code, 404)
+
+
+    def test_annotate_person_ppe_and_pose_skeleton(self):
+        from pitsentinel.camera_manager import CameraManager
+        frame = np.zeros((120, 160, 3), dtype=np.uint8)
+        detections = [
+            {"label": "person", "confidence": 0.9, "bbox": [20, 30, 80, 110], "track_id": "P-001"},
+            {"label": "no_helmet", "confidence": 0.9, "bbox": [20, 30, 80, 110], "track_id": "P-001"},
+            {"label": "machinery", "confidence": 0.9, "bbox": [90, 50, 150, 100], "track_id": "M-001"},
+        ]
+        kpts = [[40 + (i % 3) * 5, 40 + (i // 3) * 5, 0.9] for i in range(17)]
+        poses = [{"bbox": [20, 30, 80, 110], "confidence": 0.9, "keypoints": kpts}]
+        out = CameraManager._annotate(frame, detections, 1, counts={"persons": 1, "no_helmet": 1, "events": 1}, poses=poses)
+        self.assertEqual(out.shape, frame.shape)
+        self.assertTrue(np.any(out != frame))  # 绘制了框/骨架/HUD
 
     def test_camera_registry_crud_and_csv_export(self):
         import app as app_module

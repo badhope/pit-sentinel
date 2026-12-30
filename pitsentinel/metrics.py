@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 import supervision as sv
-from supervision.metrics import F1Score, MeanAveragePrecision, Precision, Recall
+from supervision.metrics import F1Score, MeanAveragePrecision, MeanAverageRecall, Precision, Recall
 from supervision.metrics.detection import ConfusionMatrix
 
 DEFAULT_CLASSES = [
@@ -78,6 +78,8 @@ def evaluate_detection_batch(
             precision = Precision().update(pred_dets, target_dets).compute()
             recall = Recall().update(pred_dets, target_dets).compute()
             f1 = F1Score().update(pred_dets, target_dets).compute()
+            mar = MeanAverageRecall().update(pred_dets, target_dets).compute()
+            mar100 = float(mar.mAR_at_100)
             prf = {
                 "precision_50": round(float(precision.precision_at_50), 4),
                 "precision_75": round(float(precision.precision_at_75), 4),
@@ -85,6 +87,7 @@ def evaluate_detection_batch(
                 "recall_75": round(float(recall.recall_at_75), 4),
                 "f1_50": round(float(f1.f1_50), 4),
                 "f1_75": round(float(f1.f1_75), 4),
+                "mar_100": round(mar100, 4) if mar100 >= 0 else None,
             }
             # 逐类别指标（仅列出批次中真实出现的类）
             def _name(cid: int) -> str:

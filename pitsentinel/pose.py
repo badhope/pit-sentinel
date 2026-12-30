@@ -21,6 +21,13 @@ TORSO_KEYPOINTS = (LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_HIP, RIGHT_HIP)
 KEYPOINT_CONFIDENCE = 0.5
 POSE_MATCH_IOU = 0.3
 KPT_DIM = 17 * 3
+# 肢体连线（与 Construction-PPE-Detection app/core/pose.py 的 SKELETON 一致）
+SKELETON: list[tuple[int, int]] = [
+    (15, 13), (13, 11), (16, 14), (14, 12), (11, 12),
+    (5, 11), (6, 12), (5, 6),
+    (5, 7), (7, 9), (6, 8), (8, 10),
+    (1, 2), (0, 1), (0, 2), (1, 3), (2, 4), (3, 5), (4, 6),
+]
 
 
 @dataclass
@@ -33,6 +40,14 @@ class Pose:
     def visible(self, indices: tuple[int, ...]) -> np.ndarray:
         kpts = self.keypoints[list(indices)]
         return kpts[kpts[:, 2] >= KEYPOINT_CONFIDENCE, :2]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "bbox": [float(v) for v in self.bbox],
+            "confidence": float(self.confidence),
+            "keypoints": [[round(float(x), 1), round(float(y), 1), round(float(c), 3)]
+                          for x, y, c in self.keypoints],
+        }
 
 
 def _iou_matrix(a: np.ndarray, b: np.ndarray) -> np.ndarray:
