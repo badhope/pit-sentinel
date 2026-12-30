@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "project": "深基坑施工安全智能监测 · BIM 构件映射台账",
+  "note": "演示用构件—监测点—摄像头—风险规则映射；现场可由 IFC/BIM 构件 ID 替换 component_id，并保持 anchor_3d 与三维场景坐标一致。",
+  "components": [
+    {
+      "component_id": "BIM-STR-01", "name": "南侧支护桩墙", "category": "支护结构",
+      "ifc_class": "IfcRetainingWall", "sensor_ids": ["DB-04"], "camera_ids": ["CAM-01"],
+      "risk_rules": ["surcharge", "sensor", "rain"], "anchor_3d": {"x": 0, "y": 1.6, "z": -7}
+    },
+    {
+      "component_id": "BIM-SUP-01", "name": "ZL-03 内支撑", "category": "内支撑",
+      "ifc_class": "IfcShoring", "sensor_ids": ["ZL-03"], "camera_ids": ["CAM-01"],
+      "risk_rules": ["sensor"], "anchor_3d": {"x": 2, "y": 1.3, "z": -5}
+    },
+    {
+      "component_id": "BIM-WAT-01", "name": "SW-02 地下水位观测井", "category": "地下水控制",
+      "ifc_class": "IfcWell", "sensor_ids": ["SW-02"], "camera_ids": ["CAM-01"],
+      "risk_rules": ["rain", "sensor"], "anchor_3d": {"x": -3.5, "y": 0.8, "z": -4}
+    },
+    {
+      "component_id": "BIM-EDGE-01", "name": "南侧基坑临边防护", "category": "临边防护",
+      "ifc_class": "IfcRailing", "sensor_ids": [], "camera_ids": ["CAM-01"],
+      "risk_rules": ["edge", "ppe"], "anchor_3d": {"x": 0, "y": 2.2, "z": 0}
+    },
+    {
+      "component_id": "BIM-MAC-01", "name": "南侧挖掘机作业区", "category": "机械设备",
+      "ifc_class": "IfcConstructionEquipment", "sensor_ids": [], "camera_ids": ["CAM-01", "CAM-03"],
+      "risk_rules": ["cross", "intrusion", "ppe"], "anchor_3d": {"x": 3, "y": 1.1, "z": -3}
+    },
+    {
+      "component_id": "BIM-RAMP-01", "name": "东侧施工坡道", "category": "临时道路",
+      "ifc_class": "IfcRamp", "sensor_ids": [], "camera_ids": ["CAM-02"],
+      "risk_rules": ["ramp"], "anchor_3d": {"x": 8, "y": 1.0, "z": 4}
+    }
+  ]
+}

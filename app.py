@@ -7,6 +7,7 @@ import json
 import os
 import secrets
 import threading
+import shutil
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -26,11 +27,13 @@ from pitsentinel.agent.mcp_server import create_mcp_app
 from pitsentinel.agent.orchestrator import AgentService
 from pitsentinel.agent.store import TERMINAL_STATUSES
 from pitsentinel.auth import ROLE_PERMISSIONS, AuthManager
+from pitsentinel.bim import build_bim_ledger
 from pitsentinel.camera_manager import CameraManager
 from pitsentinel.config import CoreSettings
 from pitsentinel.domains import DomainRegistry
 from pitsentinel.engine import RiskEngine
 from pitsentinel.edge_pipeline import EdgePipeline
+from pitsentinel.forecast import build_risk_forecast
 from pitsentinel.notify import EmailNotifier, WebhookNotifier
 from pitsentinel.mqtt_ingest import MQTTIngestor
 from pitsentinel.schemas import (
@@ -43,6 +46,7 @@ from pitsentinel.schemas import (
 from pitsentinel.object_store import ObjectStore
 from pitsentinel.observability import Observability
 from pitsentinel.pg_mirror import PgMirror
+from pitsentinel.reports import build_periodic_report, render_markdown
 from pitsentinel.store import AlertStore
 from pitsentinel.state_backend import make_state_backend
 
@@ -141,7 +145,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.22.0",
+    version="1.23.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -265,7 +269,7 @@ def _default_assets() -> list[dict[str, Any]]:
             "id": f"GW-{pid}", "name": f"{pack.name} · 边缘网关", "kind": "gateway", "domain": pid,
             "location": "现场边缘机房" if pid != "tunnel" else "隧道口弱电箱",
             "last_heartbeat": now - gateway_offsets.get(pid, 120),
-            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.22.0", "domains": pack.name},
+            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.23.0", "domains": pack.name},
         })
     return assets
 
@@ -993,6 +997,77 @@ def latest_state() -> dict[str, Any]:
     return {**latest, "alerts": store.list_alerts(), "stats": store.stats()}
 
 
+@app.get("/api/risk/forecast")
+def risk_forecast(horizon_hours: float = 1.0) -> dict[str, Any]:
+    """R-15 可解释风险预测：未来 1h/4h 高风险升级概率与驱动因素。"""
+    return _risk_forecast(max(1.0, min(4.0, float(horizon_hours or 1.0))))
+
+
+@app.get("/api/reports/periodic")
+def periodic_report(days: int = 7, format: str = "json"):
+    """R-16 周期监测报告：周报/月报 JSON 或 Markdown 下载。"""
+    payload = build_periodic_report(store, days=days, latest=_get_latest())
+    if str(format or "").lower() in {"md", "markdown"}:
+        filename = f"pitsentinel_periodic_{int(payload['period']['days'])}d.md"
+        return PlainTextResponse(
+            render_markdown(payload), media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+    return payload
+
+
+@app.get("/api/diagnostics")
+def diagnostics() -> dict[str, Any]:
+    """R-17 设备/通信/存储健康诊断中心：汇总就绪探针、摄像头、监测点、资产与 MQTT/状态后端。"""
+    ready = readiness()
+    checks = ready.get("checks", {})
+    cams = camera_manager.list_cameras()
+    running_cams = sum(1 for c in cams if c.get("running"))
+    err_cams = [c.get("camera_id") for c in cams if c.get("last_error")]
+    try:
+        sensors = store.sensor_overview(hours=24)
+    except Exception:  # noqa: BLE001
+        sensors = []
+    danger = sum(1 for s in sensors if s.get("tone") == "danger")
+    warn = sum(1 for s in sensors if s.get("tone") == "warn")
+    assets = store.asset_stats()
+    items: list[dict[str, Any]] = []
+    def add(key: str, name: str, status: str, detail: str, action: str = ""):
+        items.append({"key": key, "name": name, "status": status, "detail": detail, "action": action})
+    db_ok = bool(checks.get("database", {}).get("ok"))
+    add("database", "SQLite 主库", "ok" if db_ok else "error", f"路径 {checks.get('database', {}).get('path', '-')}", "" if db_ok else "检查数据库文件权限/磁盘")
+    add("agent", "Agent 服务", "ok" if checks.get("agent", {}).get("ok") else "warn", f"模型配置 {'是' if checks.get('agent', {}).get('model_configured') else '否（规则降级可用）'}", "")
+    add("object_store", "证据对象存储", "ok" if checks.get("object_store", {}).get("ok") else "error", str(checks.get("object_store", {}).get("error") or "可用"), "" if checks.get("object_store", {}).get("ok") else "检查 S3/本地对象目录")
+    add("cameras", "摄像头接入", "warn" if err_cams else ("ok" if running_cams else "idle"), f"运行中 {running_cams}/{len(cams)} 路" + (f"；错误：{', '.join(str(x) for x in err_cams[:3])}" if err_cams else ""), "检查摄像头台账与 RTSP 连通性" if err_cams else "")
+    add("sensors", "监测点状态", "error" if danger else ("warn" if warn else "ok"), f"超限 {danger} 个 · 关注 {warn} 个 · 共 {len(sensors)} 个", "复核超限测点并加密巡检" if danger else "")
+    add("assets", "设备心跳台账", "warn" if assets.get("offline") or assets.get("stale") else "ok", f"在线 {assets.get('online', 0)} · 延迟 {assets.get('stale', 0)} · 离线 {assets.get('offline', 0)}", "排查离线/延迟设备心跳" if assets.get("offline") or assets.get("stale") else "")
+    mqtt_status = checks.get("mqtt", {})
+    add("mqtt", "MQTT 传感器通道", "ok" if mqtt_status.get("ok") else "warn", f"{'已连接' if mqtt_status.get('connected') else ('已配置未连接' if mqtt_status.get('enabled') else '未启用')} · 消息 {mqtt_status.get('messages_received', 0)}", "检查 broker 可达性与账号" if (mqtt_status.get("enabled") and not mqtt_status.get("connected")) else "")
+    sb = checks.get("state_backend", {})
+    add("state_backend", "多 worker 状态后端", "ok" if sb.get("ok") else "error", f"{sb.get('kind', 'memory')} · {'可用' if sb.get('ok') else '异常'}", "" if sb.get("ok") else "检查 PITSENTINEL_STATE_BACKEND 配置")
+    try:
+        disk = shutil.disk_usage(str(Path(store.path).resolve().parent))
+        used_pct = round((disk.used / max(1, disk.total)) * 100, 1)
+        add("disk", "磁盘空间", "warn" if used_pct >= 85 else "ok", f"已用 {used_pct}% · 剩余 {round(disk.free / 1024 / 1024 / 1024, 1)} GB", "清理临时文件/归档大文件" if used_pct >= 85 else "")
+    except Exception:  # noqa: BLE001
+        pass
+    if any(i["status"] == "error" for i in items):
+        overall = "error"
+    elif any(i["status"] == "warn" for i in items):
+        overall = "warn"
+    else:
+        overall = "ok"
+    return {"status": overall, "version": app.version, "generated_at": time.time(), "items": items,
+            "summary": {"ok": sum(1 for i in items if i["status"] == "ok"), "warn": sum(1 for i in items if i["status"] == "warn"),
+                        "error": sum(1 for i in items if i["status"] == "error"), "idle": sum(1 for i in items if i["status"] == "idle")}}
+
+
+@app.get("/api/bim/components")
+def bim_components() -> dict[str, Any]:
+    """R-18 BIM 构件—监测点—摄像头—告警映射台账。"""
+    return build_bim_ledger(store, camera_list=camera_manager.list_cameras())
+
+
 @app.get("/api/alerts")
 def list_alerts(
     status: str | None = None, domain: str | None = None, camera_id: str | None = None,
@@ -1316,6 +1391,14 @@ def _run_demo_scenario(scenario: str) -> dict[str, Any]:
     return result
 
 
+def _risk_forecast(horizon_hours: float = 1.0) -> dict[str, Any]:
+    try:
+        sensors = store.sensor_overview(hours=24)
+    except Exception:  # noqa: BLE001
+        sensors = []
+    return build_risk_forecast(_get_latest(), store.list_alerts(), sensors, horizon_hours)
+
+
 def dashboard_payload() -> dict[str, Any]:
     latest = None
     raw_latest = _get_latest()
@@ -1336,6 +1419,7 @@ def dashboard_payload() -> dict[str, Any]:
         "stats": store.stats(),
         "scenarios": list(DEMO_SCENARIOS),
         "domains": [{"id": p["id"], "name": p["name"], "category": p["category"]} for p in domain_registry.list()],
+        "forecast": _risk_forecast(1.0),
     }
 
 

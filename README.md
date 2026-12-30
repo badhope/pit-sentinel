@@ -425,3 +425,16 @@ docker compose -f docker-compose.infra.yml up -d   # 可选：PostGIS 16 + MinIO
 ## 许可证
 
 Apache License 2.0，详见 [LICENSE](LICENSE)。
+
+
+## v1.23.0 现实工程化补强（风险预测 / 周期报告 / 健康诊断 / BIM 台账）
+
+| 风险预测（真实后端） | BIM 构件映射台账 |
+|---|---|
+| ![风险预测](docs/screenshots/v123-overview.png) | ![BIM 构件映射](docs/screenshots/v123-twin.png) |
+
+| 设备与通信健康诊断 | 移动端总览 |
+|---|---|
+| ![健康诊断](docs/screenshots/v123-system.png) | ![移动端总览](docs/screenshots/v123-overview-mobile.png) |
+
+详见 [`docs/REAL_ENGINEERING_V1.23.md`](docs/REAL_ENGINEERING_V1.23.md)。边界：BIM 当前为 JSON 构件映射（非 IFC 解析）；风险预测为可解释加权 logistic（非训练模型）；报告为试点复盘报告（非签字报告）。

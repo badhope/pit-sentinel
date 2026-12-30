@@ -705,6 +705,41 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
 .live-cam-clips a{color:var(--blue,#3b82f6);text-decoration:none;margin-right:10px}
 .live-cam-clips a:hover{text-decoration:underline}
 @media(max-width:760px){.live-cam-grid{grid-template-columns:1fr}.live-cam-preview{min-height:190px}#liveCamUri{min-width:160px}}
+
+/* R-15/16/17/18 现实工程化 */
+.risk-forecast{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 18px 12px;padding:8px 10px;border:1px dashed var(--line);border-radius:9px;background:#fbfdfc;font-size:10px;color:var(--muted)}
+.risk-forecast span{font-family:"IBM Plex Mono",monospace;letter-spacing:.03em}
+.risk-forecast b{font-size:11px;padding:2px 6px;border-radius:5px;background:#eef7f2;color:var(--green)}
+.risk-forecast b.lv-high{background:var(--red-soft);color:var(--red)}
+.risk-forecast b.lv-mid{background:#fff2e3;color:var(--orange)}
+.risk-forecast em{font-style:normal;color:var(--muted);flex:1;min-width:140px}
+.diag-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;padding:0 16px 16px}
+.diag-item{border:1px solid var(--line);border-left:3px solid #aeb9b5;border-radius:10px;padding:10px 11px;background:#fff}
+.diag-item.ok{border-left-color:var(--green)}
+.diag-item.warn{border-left-color:var(--orange)}
+.diag-item.error{border-left-color:var(--red)}
+.diag-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.diag-top b{font-size:12px}
+.diag-status{font-size:9px;padding:2px 6px;border-radius:5px;font-weight:700;background:#eef2f0;color:var(--muted)}
+.diag-item.ok .diag-status{background:#eef7f2;color:var(--green)}
+.diag-item.warn .diag-status{background:#fff2e3;color:var(--orange)}
+.diag-item.error .diag-status{background:var(--red-soft);color:var(--red)}
+.diag-detail{margin:6px 0 0;font-size:10px;line-height:1.55;color:var(--muted)}
+.diag-action{margin:5px 0 0;font-size:10px;color:var(--orange)}
+.sys-diag-panel .panel-head{flex-wrap:wrap;gap:6px}
+.sys-diag-panel #diagSummaryTag{white-space:normal;line-height:1.4}
+.bim-panel{margin-top:16px}
+.bim-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;padding:0 16px 16px}
+.bim-card{border:1px solid var(--line);border-left:3px solid #aeb9b5;border-radius:10px;padding:10px 11px;background:#fff}
+.bim-card.danger{border-left-color:var(--red)}
+.bim-card.warn{border-left-color:var(--orange)}
+.bim-card.ok{border-left-color:var(--green)}
+.bim-top{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.bim-top b{font-size:12px;line-height:1.35}
+.bim-meta{font-size:10px;color:var(--muted);margin-top:4px}
+.bim-line{font-size:10px;margin-top:6px;line-height:1.5;color:#44504b}
+.bim-reason{font-size:10px;color:var(--orange);margin-top:4px}
+@media (max-width:720px){.risk-forecast{margin:0 12px 10px}.diag-list,.bim-grid{padding:0 12px 12px}}
 </style>
 <script defer src="https://fastly.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" onload="window.dispatchEvent(new Event('echarts-ready'))"></script>
 <script type="importmap">
@@ -776,6 +811,7 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
             <div class="menu-wrap">
               <button class="btn ghost" id="moreActionsBtn" type="button" aria-expanded="false">更多 ▾</button>
               <div class="menu-panel" id="moreActionsMenu" role="menu">
+                <button type="button" id="reportBtn" role="menuitem">⇩ 导出监测周报</button>
                 <button type="button" id="resetBtn" role="menuitem">↺ 恢复初始态势</button>
                 <button type="button" data-view-btn="twin" role="menuitem">▣ 三维现场</button>
                 <button type="button" data-view-btn="alerts" role="menuitem">⚠ 告警闭环</button>
@@ -849,6 +885,7 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
               <div class="k">AGENT · 处置建议（模板生成）</div>
               <p id="suggestionText">立即通过对讲机提醒挖掘机司机停止回转，安全员到现场复核并引导人员撤至警戒线外；保留 10 秒证据片段。</p>
             </div>
+            <div class="risk-forecast" id="riskForecast" hidden></div>
             <div class="risk-foot"><small>告警触发由确定性阈值与规则裁定，大模型只负责解释与文书。</small><button class="btn primary sm" id="ackTopBtn">确认当前告警</button></div>
           </div>
         </div>
@@ -1000,6 +1037,10 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
             </div>
             <div class="note-box" style="margin:0"><b>真实性说明：</b>三维场景为浏览器实时渲染的 PBR 交互原型；土壤、支护墙、混凝土地坪、波纹钢板、碎石、防尘绿网、沥青道路、铺路钢板、日/夜背景与 HDRI 环境全景为 AI 生成贴图，挖掘机/渣土车为 Grab3D CC0 glTF 模型、作业人员为 3DAssets CC0 glTF 模型（均保留程序化低模兜底）；刚体物理基于 cannon-es（重力/碰撞/摩擦），吊钩为阻尼单摆模型，均为实时模拟而非现场实测或高精度 CFD/FEM 仿真。</div>
           </div>
+        </div>
+        <div class="panel bim-panel">
+          <div class="panel-head"><h2>BIM 构件映射台账 <span class="sub">构件 — 监测点 — 摄像头 — 风险规则；点击卡片可查看关联证据</span></h2><span class="tag" id="bimSummaryTag">加载中…</span></div>
+          <div id="bimList" class="bim-grid"><div class="empty">加载中…</div></div>
         </div>
         <div class="asset-preload" hidden aria-hidden="true">
           <img id="asset-soil" crossorigin="anonymous" alt="" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/CqSAbgDz6oAvt0x9gOAcefumnzf">
@@ -1165,6 +1206,10 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
           <button type="button" class="sys-tab" data-sys-tab="versions">版本记录</button>
         </div>
         <div class="sys-grid" id="sysOverview" data-sys-section="overview"></div>
+        <div class="panel sys-diag-panel" data-sys-section="overview">
+          <div class="panel-head"><h2>设备与通信健康诊断 <span class="sub">数据库 · 摄像头 · 监测点 · 资产心跳 · MQTT · 状态后端 · 磁盘</span></h2><span class="tag" id="diagSummaryTag">加载中…</span></div>
+          <div id="diagList" class="diag-list"><div class="empty">加载中…</div></div>
+        </div>
         <div class="panel infra-panel" data-sys-section="infra">
           <div class="panel-head"><h2>基础设施与治理 <span class="sub">PostgreSQL/PostGIS · 对象存储 · Prometheus / OTel · RBAC / OIDC · 误报漏报评估</span></h2><div class="panel-head-actions"><button class="btn ghost sm" id="infraRefreshBtn" type="button">↻ 刷新</button></div></div>
           <div id="infraGrid" class="infra-grid"><div class="empty">加载中…</div></div>
@@ -1351,6 +1396,7 @@ const state = {
   camera: 2,
   night: false,
   scenario: 'mixed',
+  forecast: null,
   auto: false,
   autoTimer: null,
   twinTour: false,
@@ -1434,6 +1480,7 @@ function switchView(view){
   window.dispatchEvent(new CustomEvent('pit-view', {detail: view}));
   if(view === 'sensors' && state.apiEnabled && typeof SensorsUI !== 'undefined') SensorsUI.load(true);
   if(view === 'system' && typeof SystemUI !== 'undefined' && SystemUI.setTab) SystemUI.setTab(state.sysTab || 'overview');
+  if(view === 'twin' && state.apiEnabled && typeof BIMUI !== 'undefined') BIMUI.load(true);
 }
 document.addEventListener('click', e => {
   const nav = e.target.closest('[data-view-btn]');
@@ -1503,6 +1550,16 @@ function renderRisk(){
     $('#topRiskMeta').textContent = '巡检运行中';
     $('#suggestionText').textContent = '保持视频与监测数据自动巡检，按周复盘误报漏报并迭代阈值。';
     $('#ackTopBtn').style.display = 'none';
+  }
+  const fc = state.forecast, fcEl = $('#riskForecast');
+  if(fcEl){
+    if(state.apiEnabled && fc && typeof fc.probability === 'number'){
+      const pct = Math.round(fc.probability * 100);
+      const cls = fc.level === '高' ? 'lv-high' : (fc.level === '中' ? 'lv-mid' : '');
+      fcEl.hidden = false;
+      fcEl.innerHTML = `<span>未来 ${esc(String(fc.horizon_hours || 1))}h 风险预测</span><b class="${cls}">${pct}% · ${esc(fc.level || '低')}风险</b><em>${esc((fc.drivers || []).slice(0,2).join(' · ') || '按当前态势计算')}</em>`;
+      fcEl.title = `${fc.method || ''}｜${fc.action || ''}`;
+    } else { fcEl.hidden = true; }
   }
 }
 
@@ -1989,6 +2046,7 @@ const API = {
       setApiBadge(true);
       applyRemoteDashboard(d);
       SensorsUI.load(true);
+      if(typeof BIMUI !== 'undefined') BIMUI.load(true);
       if(typeof LiveCamerasUI !== 'undefined') LiveCamerasUI.load(true);
       this.connectEvents();
     } catch(e){
@@ -2071,6 +2129,7 @@ function deriveScenarioFromLatest(latest){
 }
 function applyRemoteDashboard(d){
   if(!d || !d.connected) return;
+  state.forecast = d.forecast || null;
   if(Array.isArray(d.alerts)) state.alerts = d.alerts.map(mapBackendAlert);
   const latest = d.latest || null;
   if(latest){
@@ -2130,6 +2189,20 @@ $('#exportAlertsBtn').addEventListener('click', () => {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   toast('当前告警台账已导出');
+});
+$('#reportBtn')?.addEventListener('click', async () => {
+  if(!state.apiEnabled){ toast('连接 FastAPI 后端后可导出真实监测周报'); return; }
+  try {
+    const r = await fetch('/api/reports/periodic?days=7&format=markdown');
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const txt = await r.text();
+    const d = new Date(); const p = n => String(n).padStart(2, '0');
+    const stamp = `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`;
+    const blob = new Blob([txt], {type: 'text/markdown;charset=utf-8'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `基坑哨兵_监测周报_${stamp}.md`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('监测周报已导出（Markdown）');
+  } catch(e){ toast('周报导出失败：' + (e.message || '请重试')); }
 });
 $('#sensorTriggerBtn').addEventListener('click', () => triggerScenario('sensor'));
 $('#autoBtn').addEventListener('click', () => {
@@ -2664,6 +2737,38 @@ const ThemeUI = {
   }
 };
 
+const BIMUI = {
+  loaded: false, data: null,
+  async load(force=false){
+    const host = $('#bimList'), tag = $('#bimSummaryTag'); if(!host) return;
+    if(!state.apiEnabled){
+      if(tag) tag.textContent = '静态演示模式';
+      host.innerHTML = '<div class="empty" style="grid-column:1/-1">连接 FastAPI 后端后显示 BIM 构件与监测点/摄像头/告警的映射台账</div>';
+      return;
+    }
+    if(this.loaded && !force && this.data) { this.render(); return; }
+    try {
+      this.data = await API.request('/api/bim/components');
+      this.loaded = true; this.render();
+    } catch(e){
+      if(tag) tag.textContent = '加载失败';
+      host.innerHTML = '<div class="empty" style="grid-column:1/-1">BIM 映射台账加载失败</div>';
+    }
+  },
+  render(){
+    const d = this.data, host = $('#bimList'), tag = $('#bimSummaryTag'); if(!d || !host) return;
+    const s = d.summary || {};
+    if(tag){ tag.className = 'tag ' + (s.high ? 'red' : (s.warn ? 'orange' : 'green')); tag.textContent = `共 ${s.total || 0} 个构件 · 高风险 ${s.high || 0} · 关注 ${s.warn || 0}`; }
+    const items = d.items || [];
+    host.innerHTML = items.length ? items.map(it => {
+      const tone = it.risk_tone || 'ok';
+      const sensorTxt = (it.sensors || []).map(x => `${x.sensor_id} ${x.value ?? ''}${x.unit || ''} · ${x.status}`).join('；') || '未绑定监测点';
+      const camTxt = (it.cameras || []).map(c => c.camera_id).join('、') || '未绑定摄像头';
+      const badge = tone === 'danger' ? 'red' : (tone === 'warn' ? 'orange' : 'green');
+      return `<div class="bim-card ${tone}" data-bim-id="${esc(it.component_id)}"><div class="bim-top"><b>${esc(it.name)}</b><span class="tag ${badge}">${esc(it.risk_level)}</span></div><div class="bim-meta">${esc(it.component_id)} · ${esc(it.category)} · ${esc(it.ifc_class || '')}</div><div class="bim-line">监测：${esc(sensorTxt)}</div><div class="bim-line">视频：${esc(camTxt)} · 关联未闭环告警 ${it.alert_count || 0} 条</div>${(it.reasons || []).length ? `<div class="bim-reason">${esc(it.reasons.join(' · '))}</div>` : ''}</div>`;
+    }).join('') : '<div class="empty" style="grid-column:1/-1">暂无 BIM 构件映射</div>';
+  }
+};
 /* ================= 告警筛选、复制、更多菜单 ================= */
 function initFiltersMenus(){
   fillDomainSelects();
@@ -2926,6 +3031,21 @@ const SystemUI = {
     ];
     host.innerHTML = cards.map(c => `<div class="sys-card ${c.cls}"><div class="sc-label">${esc(c.label)}</div><div class="sc-value">${esc(String(c.value))}</div><div class="sc-sub">${esc(c.sub)}</div></div>`).join('');
   },
+  renderDiagnostics(diag){
+    const host = $('#diagList'), tag = $('#diagSummaryTag'); if(!host) return;
+    if(!diag || !Array.isArray(diag.items)){
+      if(tag) tag.textContent = '不可用';
+      host.innerHTML = '<div class="empty" style="grid-column:1/-1">诊断接口不可用</div>';
+      return;
+    }
+    if(tag){
+      const cls = diag.status === 'error' ? 'red' : (diag.status === 'warn' ? 'orange' : 'green');
+      tag.className = 'tag ' + cls;
+      tag.textContent = (diag.status === 'error' ? '存在异常' : diag.status === 'warn' ? '需关注' : '全部正常') + ` · OK ${diag.summary?.ok || 0} / 关注 ${diag.summary?.warn || 0} / 异常 ${diag.summary?.error || 0}`;
+    }
+    const label = { ok:'正常', warn:'关注', error:'异常', idle:'未启用' };
+    host.innerHTML = diag.items.map(it => `<div class="diag-item ${esc(it.status)}"><div class="diag-top"><b>${esc(it.name)}</b><span class="diag-status">${label[it.status] || it.status}</span></div><p class="diag-detail">${esc(it.detail)}</p>${it.action ? `<p class="diag-action">建议：${esc(it.action)}</p>` : ''}</div>`).join('');
+  },
   async load(){
     if(!state.apiEnabled){
       const ov = $('#sysOverview');
@@ -2933,14 +3053,16 @@ const SystemUI = {
       const a = $('#auditList'); if(a) a.innerHTML = '<div class="empty">静态演示模式无审计数据</div>';
       const c = $('#configVersions'); if(c) c.innerHTML = '<div class="empty">静态演示模式无配置版本</div>';
       const ig = $('#infraGrid'); if(ig) ig.innerHTML = '<div class="empty" style="grid-column:1/-1">静态演示模式：连接 FastAPI 后端后显示 PostgreSQL/对象存储/认证/评估治理面板</div>';
+      const dg = $('#diagList'); if(dg) dg.innerHTML = '<div class="empty" style="grid-column:1/-1">静态演示模式：连接 FastAPI 后端后显示设备与通信健康诊断</div>';
       this.renderThresholds(null);
       return;
     }
     try {
-      const [readyR, metricsR, auditR, cfgR, ctxR, evR, archR] = await Promise.allSettled([
+      const [readyR, metricsR, auditR, cfgR, ctxR, evR, archR, diagR] = await Promise.allSettled([
         API.request('/api/ready'), API.request('/api/metrics'), API.request('/api/audit?limit=20'),
         API.request('/api/config/thresholds'), API.request('/api/auth/context'),
-        API.request('/api/evaluation/summary'), API.request('/api/evidence/archives?limit=1')
+        API.request('/api/evaluation/summary'), API.request('/api/evidence/archives?limit=1'),
+        API.request('/api/diagnostics')
       ]);
       const ready = readyR.status === 'fulfilled' ? readyR.value : null;
       const metrics = metricsR.status === 'fulfilled' ? metricsR.value : null;
@@ -2949,6 +3071,8 @@ const SystemUI = {
       const ctx = ctxR.status === 'fulfilled' ? ctxR.value : null;
       const evalSummary = evR.status === 'fulfilled' ? evR.value : null;
       const archives = archR.status === 'fulfilled' ? archR.value : null;
+      const diag = diagR.status === 'fulfilled' ? diagR.value : null;
+      this.renderDiagnostics(diag);
       this.renderThresholds(cfg);
       this.renderInfra(ready, metrics, ctx, evalSummary, archives);
       const ov = $('#sysOverview');

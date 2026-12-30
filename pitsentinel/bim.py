@@ -1,0 +1,76 @@
+"""BIM 构件—监测点—摄像头—告警映射台账（R-18）。
+
+当前用 JSON 构件台账模拟 IFC 构件映射（component_id 可替换为真实 IFC GlobalId），
+实时拼接监测点状态、摄像头运行状态与未闭环告警，输出可查询的构件风险清单。
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+DEFAULT_PATH = Path(__file__).resolve().parents[1] / "configs" / "bim_components.json"
+
+
+def load_components(path: str | Path | None = None) -> list[dict[str, Any]]:
+    p = Path(path) if path else DEFAULT_PATH
+    data = json.loads(p.read_text(encoding="utf-8"))
+    items = data.get("components") if isinstance(data, dict) else data
+    return [dict(x) for x in (items or []) if isinstance(x, dict)]
+
+
+def build_bim_ledger(
+    store: Any, camera_list: list[dict[str, Any]] | None = None, path: str | Path | None = None,
+) -> dict[str, Any]:
+    comps = load_components(path)
+    sensors = {str(s.get("sensor_id")): s for s in store.sensor_overview(hours=24)}
+    alerts = [a for a in store.list_alerts() if str(a.get("status")) not in {"closed"}]
+    cams = {str(c.get("camera_id")): c for c in (camera_list or [])}
+    items: list[dict[str, Any]] = []
+    for comp in comps:
+        bound_sensors = []
+        risk_tone = "ok"
+        reasons: list[str] = []
+        for sid in comp.get("sensor_ids") or []:
+            s = sensors.get(str(sid))
+            if not s:
+                bound_sensors.append({"sensor_id": sid, "status": "未接入", "tone": "muted"})
+                continue
+            bound_sensors.append({
+                "sensor_id": sid, "value": s.get("value"), "unit": s.get("unit"),
+                "status": s.get("status"), "tone": s.get("tone"),
+            })
+            if s.get("tone") == "danger":
+                risk_tone = "danger"
+                reasons.append(f"{sid} 超限")
+            elif s.get("tone") == "warn" and risk_tone != "danger":
+                risk_tone = "warn"
+                reasons.append(f"{sid} 关注")
+        bound_cams = []
+        for cam_id in comp.get("camera_ids") or []:
+            c = cams.get(str(cam_id))
+            bound_cams.append({"camera_id": cam_id, "running": bool(c and c.get("running")) if c else None})
+        matched_alerts = [
+            a for a in alerts
+            if a.get("rule") in (comp.get("risk_rules") or [])
+            and (not comp.get("camera_ids") or a.get("camera_id") in comp.get("camera_ids"))
+        ]
+        if matched_alerts:
+            sev = {a.get("severity") for a in matched_alerts}
+            if "high" in sev:
+                risk_tone = "danger"
+            elif risk_tone != "danger":
+                risk_tone = "warn"
+            reasons.append(f"关联未闭环告警 {len(matched_alerts)} 条")
+        risk_level = {"danger": "高风险", "warn": "关注", "ok": "正常"}.get(risk_tone, "正常")
+        items.append({
+            **comp,
+            "risk_level": risk_level, "risk_tone": risk_tone,
+            "reasons": reasons[:4],
+            "sensors": bound_sensors, "cameras": bound_cams,
+            "alert_count": len(matched_alerts),
+            "latest_alert_id": matched_alerts[0].get("id") if matched_alerts else "",
+        })
+    counts = {"total": len(items), "high": sum(1 for i in items if i["risk_tone"] == "danger"),
+              "warn": sum(1 for i in items if i["risk_tone"] == "warn"), "ok": sum(1 for i in items if i["risk_tone"] == "ok")}
+    return {"items": items, "summary": counts, "note": "BIM 构件映射台账（演示坐标为场景锚点；可替换为 IFC GlobalId 与真实 BIM 模型）"}
