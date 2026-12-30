@@ -30,11 +30,26 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
 ROLE_ORDER = ["viewer", "operator", "safety_manager", "admin"]
 
 
-def _context(subject: str, role: str, mode: str, authenticated: bool = True) -> dict[str, Any]:
+def _project_roles(raw: Any) -> dict[str, str]:
+    """归一化 token/claim 中的项目角色映射；只保留合法角色。"""
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, str] = {}
+    for pid, role in raw.items():
+        pid_s = str(pid or "").strip()
+        role_s = str(role or "").strip()
+        if pid_s and role_s in ROLE_PERMISSIONS:
+            out[pid_s] = role_s
+    return out
+
+
+def _context(subject: str, role: str, mode: str, authenticated: bool = True,
+             project_roles: dict[str, Any] | None = None) -> dict[str, Any]:
     role = role if role in ROLE_PERMISSIONS else "viewer"
     return {
         "authenticated": authenticated, "subject": subject or "unknown", "role": role,
         "permissions": sorted(ROLE_PERMISSIONS[role]), "mode": mode,
+        "projects": _project_roles(project_roles or {}),
     }
 
 
@@ -69,6 +84,7 @@ class AuthManager:
                 self.rbac_keys[str(token)] = {
                     "subject": str(val.get("subject") or "rbac-user"),
                     "role": str(val.get("role") or "viewer"),
+                    "projects": val.get("projects") or val.get("project_roles") or {},
                 }
         self.jwt_secret = (jwt_secret if jwt_secret is not None else os.environ.get("PITSENTINEL_JWT_SECRET", "")).strip()
         self.jwt_issuer = (jwt_issuer if jwt_issuer is not None else os.environ.get("PITSENTINEL_JWT_ISSUER", "")).strip()
@@ -166,13 +182,15 @@ class AuthManager:
             return None
         for configured, meta in self.rbac_keys.items():
             if hmac.compare_digest(token, configured):
-                return _context(meta.get("subject", "rbac-user"), meta.get("role", "viewer"), "rbac_key")
+                return _context(meta.get("subject", "rbac-user"), meta.get("role", "viewer"), "rbac_key",
+                                project_roles=meta.get("projects"))
         if self.jwt_secret or self.oidc_jwks_url or self.oidc_issuer:
             claims = self._verify_jwt(token)
             if claims:
                 subject = str(claims.get("sub") or claims.get("preferred_username") or claims.get("email") or "oidc-user")
                 mode = "jwt" if self.jwt_secret else "oidc"
-                return _context(subject, self._pick_role(claims), mode)
+                proj = claims.get("projects") or claims.get("project_roles") or claims.get("project_memberships")
+                return _context(subject, self._pick_role(claims), mode, project_roles=proj)
         return None
 
     def anonymous(self) -> dict[str, Any]:

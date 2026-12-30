@@ -356,3 +356,15 @@
 - **R-30 代码侧**：`pitsentinel/rtsp.py` + `tools/rtsp_probe.py`（ffprobe 探测 RTSP 编码/分辨率/帧率）+ `POST /api/cameras/{camera_id}/probe`。真实摄像头长稳与 GB/T 28181 网关仍需现场验收，R-30 保持 `[~]`。
 - **外部阻塞保持 `[ ]`**：R-31 抽烟/明火/临时用电模型需要合规权重、标注数据与现场样本，当前环境无法真实训练/验收，未用假模型充数。
 - **验证**：新增 `tests/test_engineering_v131.py` 5 项；全量 192 passed / 1 skipped；ruff、`node --check web/hse.js` 通过；Chromium 无头实际渲染 `/hse` 截图确认。
+
+
+## 十七、v1.32.0 全量收口：剩余项一次清点完成（`docs/V1.32-FULL-CLOSEOUT-PLAN.md`）
+
+- **A1 项目级传感器保留清理**：`cleanup_retention(project_id=)` 现在同时按项目清理 `sensor_readings`，移除“跳过”提示。
+- **A2 OIDC/JWT 项目 claim**：`AuthManager` 解析 `projects` / `project_roles` / `project_memberships` claim；项目角色由 JWT/RBAC claim 与成员表解析，项目内读写按项目角色控制（全局 viewer 可在已授权项目内拥有 operator 写权限），全局管理接口仍要求全局权限；中间件、`_ensure_project_access`、`/api/projects` 列表、SSE 统一使用；`/api/events` 支持 `api_key` query 校验。
+- **A3 前端访问令牌**：主站系统中心新增令牌输入框（localStorage），API 请求/CSV 导出/周报下载带 `X-API-Key`，SSE 带 `api_key`；HSE 管理台新增“设置令牌”；配套静态检查通过。
+- **A4 R-30 代码侧国标信令**：`pitsentinel/gb28181_gateway.py` + `tools/gb28181_gateway.py` 实现本地 UDP SIP REGISTER/MESSAGE Keepalive、设备白名单与心跳回调；`/api/gb28181/gateway` 说明能力与边界；真实 UDP 环回测试通过。现场设备联调仍 `[~]` 外部阻塞。
+- **A5 R-31 规则/适配层**：`configs/safety_behaviors.json` + `pitsentinel/behaviors.py` + `GET /api/behaviors`；临电传感器规则（漏电/线缆温度/电压）、视觉类别→规则/RSK 编码映射（含 fire→open_flame、cigarette→smoking 等别名）、`BehaviorVisionDetector` ONNX 适配器与模型就绪探测；无合规权重时明确返回 `rule_ready_model_missing`，不伪造准确率。真实视觉模型仍 `[ ]` 外部阻塞。
+- **A6 CI E2E 门禁**：`.github/workflows/ci.yml` e2e job 去掉 `continue-on-error`，改为阻断检查。
+- **验证**：新增 `tests/test_engineering_v132.py` 6 项；全量 199 项：198 passed / 1 skipped；`ruff check .` 通过；`node --check web/hse.js` 与静态页检查通过。
+- **外部阻塞保持**：R-01 合规姿态权重、R-10 GPU 训练、R-30 真实 RTSP/GB28181 现场联调、R-31 真实行为模型权重与现场评估、R-23 真实工地数据、监管平台凭证；详见 `docs/V1.32-FULL-CLOSEOUT-PLAN.md` B 节。

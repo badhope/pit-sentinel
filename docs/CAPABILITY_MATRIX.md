@@ -1,4 +1,4 @@
-# 基坑哨兵 · 开源参考能力覆盖矩阵与验收清单（v1.31.0）
+# 基坑哨兵 · 开源参考能力覆盖矩阵与验收清单（v1.32.0）
 
 > 目标：对照 5 个参考开源项目逐模块补齐能力、修复错误，确保可运行能力只比参考多、不比参考少；不整库照搬代码，不引入 AGPL/GPL 运行时依赖，不把参考仓库、模型权重或测试数据提交进公开仓。
 
@@ -80,9 +80,9 @@
 - **工业级配套**：证据回放与对象存储归档、SQLite/PostgreSQL 镜像、Prometheus/OTel、RBAC/OIDC、资产心跳、知识图谱、误报漏报评估、配置版本回滚、审计日志。
 - **告警/台账**：告警状态闭环、CSV 导出、分页过滤、字段级 diff、SMTP+Webhook 双通道。
 
-## 4. 验收清单（v1.31.0）
+## 4. 验收清单（v1.32.0）
 
-- 自动测试：**193 项收集（192 passed / 1 skipped）**：默认 `pytest -q` 192 passed / 1 skipped；`PITSENTINEL_E2E=1` 运行真实浏览器 E2E 通过（本地 ONNX 模型齐备；无模型环境检测器相关用例自动跳过）
+- 自动测试：**199 项收集（198 passed / 1 skipped）**：默认 `pytest -q` 198 passed / 1 skipped；`PITSENTINEL_E2E=1` 运行真实浏览器 E2E 通过（本地 ONNX 模型齐备；无模型环境检测器相关用例自动跳过）
 - 静态检查：`ruff check .` 通过；`tools/build_web.py` 与 `web/index.html` 一致；`shot.py prototype/index.html` 0 控制台错误 / 0 裂图
 - 生产安全：`PITSENTINEL_PRODUCTION=1` 严格启动校验（匿名管理员/CORS */弱 JWT/无效鉴权配置阻断）+ `.env.example` + README 章节（R-09）
 - PPE 评估：`tools/eval_ppe_dataset.py` 合成扩增 38 帧 / 342 框阈值扫描，报告 `docs/PPE_EVALUATION_REPORT.md`（推荐 conf=0.50，F1 0.9956，明确合成数据边界；R-02）
@@ -96,7 +96,7 @@
 - 多 worker 状态外置：memory/sqlite/redis 后端；双 uvicorn 共享 SQLite 互读 latest/版本号；测试 3 项，文档 `docs/MULTI_WORKER_STATE.md`（R-12）
 - 真实端到端：真实后端 + `yolox_s.onnx`/`excavator_rfdetr_nano.onnx` + 18 帧测试视频，API 启停摄像头、`/snapshot` 200 JPEG、`/result` 返回 machinery/risk、Playwright 点击启动并显示 MJPEG 画面与计数
 - 迁移：`alembic upgrade head` 可在空 SQLite 建全表，AlertStore 可继续使用
-- 版本：v1.31.0；三端同步 GitHub/Gitee/GitCode；完整包已打包；R-15~R-23 见 `V1.23`~`V1.26`，v1.27 绑定/保留清理见 `REAL_ENGINEERING_V1.27.md`，v1.28 细看审计与外部缺口见 `AUDIT_V1.28_EXTERNAL_GAP.md`；最新测试 182 passed / 1 skipped；外部对标未完成项 R-26~R-32 见 ROADMAP 十三节
+- 版本：v1.32.0；三端同步 GitHub/Gitee/GitCode；完整包已打包；R-15~R-23 见 `V1.23`~`V1.26`，v1.27 绑定/保留清理见 `REAL_ENGINEERING_V1.27.md`，v1.28 细看审计与外部缺口见 `AUDIT_V1.28_EXTERNAL_GAP.md`；v1.32 全量 199 项：198 passed / 1 skipped（含 1 项可选 E2E）；外部对标未完成项 R-26~R-32 见 ROADMAP 十三节
 - 界面截图：`docs/screenshots/live-cameras-clips.png`（桌面）、`live-cameras-clips-mobile.png`（移动端）、`live-ppe-demo.png`（真实 CC-BY-4.0 PPE 模型推理：3 人员/3 安全帽/3 反光衣）、`alert-clips.png`（告警证据片段与触发帧，桌面）、`alert-clips-mobile.png`（移动端）
 - 清理：ONNX 权重（`models/*.onnx`）与临时测试 DB 不入公开仓/压缩包；参考仓库仅本地学习不提交
 

@@ -27,6 +27,7 @@ from pitsentinel.agent.mcp_server import create_mcp_app
 from pitsentinel.agent.orchestrator import AgentService
 from pitsentinel.agent.store import TERMINAL_STATUSES
 from pitsentinel.auth import ROLE_PERMISSIONS, AuthManager
+from pitsentinel import behaviors as behavior_mod
 from pitsentinel.bim import build_bim_ledger
 from pitsentinel.camera_manager import CameraManager
 from pitsentinel.config import CoreSettings
@@ -149,7 +150,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.31.0",
+    version="1.32.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -188,14 +189,16 @@ async def trace_and_security_headers(request: Request, call_next):
     if request.url.path.startswith("/api/") and _auth_configured():
         pid = request.query_params.get("project_id") or request.headers.get("X-Project-Id") or "default"
         if pid and pid != "default":
-            ctx = resolve_auth_context(request.headers.get("authorization"), request.headers.get("x-api-key"), enforce=False)
+            query_key = request.query_params.get("api_key") if request.url.path == "/api/events" else None
+            ctx = resolve_auth_context(request.headers.get("authorization"),
+                                       request.headers.get("x-api-key") or query_key, enforce=False)
             if not ctx.get("authenticated"):
                 return JSONResponse({"detail": "访问该项目需要登录令牌"}, status_code=401)
             if ctx.get("role") != "admin":
-                member = store.get_project_member(pid, str(ctx.get("subject") or ""))
-                if member is None:
+                role = _effective_project_role(ctx, pid)
+                if role is None:
                     return JSONResponse({"detail": "不是该项目成员，无法访问"}, status_code=403)
-                if request.method not in {"GET", "HEAD", "OPTIONS"} and member.get("role") == "viewer":
+                if request.method not in {"GET", "HEAD", "OPTIONS"} and role == "viewer":
                     return JSONResponse({"detail": "项目角色为只读，无法写入"}, status_code=403)
     started = time.perf_counter()
     with obs.span(f"{request.method} {request.url.path}"):
@@ -497,7 +500,12 @@ def require_write_auth(
     """写入鉴权：开放演示模式放行；配置 API Key 或 RBAC/OIDC 后要求有效令牌与 write 权限。"""
     ctx = resolve_auth_context(authorization, x_api_key, enforce=True)
     if "write" not in ctx["permissions"]:
-        raise HTTPException(status_code=403, detail="当前身份没有写入权限")
+        # JWT/RBAC 的 projects claim 可在具体项目内授予写角色；全局管理接口不接受项目级提权。
+        proj_roles = ctx.get("projects") or {}
+        elevated = any(r in {"operator", "safety_manager", "admin"} for r in proj_roles.values())
+        denied_prefixes = ("/api/admin/", "/api/demo/", "/api/agent/", "/api/domains/", "/api/thresholds", "/api/frames")
+        if not elevated or request.url.path.startswith(denied_prefixes):
+            raise HTTPException(status_code=403, detail="当前身份没有写入权限")
     request.state.auth_context = ctx
     return ctx
 
@@ -520,6 +528,23 @@ def _auth_configured() -> bool:
     return bool(auth.configured or API_KEY)
 
 
+def _effective_project_role(ctx: dict[str, Any], pid: str) -> str | None:
+    """项目角色解析：全局 admin 最高；其次 JWT/RBAC project claims；最后项目成员表。"""
+    if ctx.get("role") == "admin":
+        return "admin"
+    claims = ctx.get("projects")
+    if isinstance(claims, dict):
+        if "*" in claims:
+            role = claims.get("*")
+            if role in ROLE_PERMISSIONS:
+                return str(role)
+        role = claims.get(pid)
+        if role in ROLE_PERMISSIONS:
+            return str(role)
+    member = store.get_project_member(pid, str(ctx.get("subject") or ""))
+    return str(member.get("role")) if member else None
+
+
 def _ensure_project_access(request: Request, project_id: str | None, need_write: bool = False) -> None:
     """请求体携带 project_id 时做成员权限校验（query/header 已由中间件拦截）。"""
     pid = project_id or "default"
@@ -531,11 +556,30 @@ def _ensure_project_access(request: Request, project_id: str | None, need_write:
         raise HTTPException(status_code=401, detail="访问该项目需要登录令牌")
     if ctx.get("role") == "admin":
         return
-    member = store.get_project_member(pid, str(ctx.get("subject") or ""))
-    if member is None:
+    role = _effective_project_role(ctx, pid)
+    if role is None:
         raise HTTPException(status_code=403, detail="不是该项目成员，无法访问")
-    if need_write and member.get("role") == "viewer":
+    if need_write and role == "viewer":
         raise HTTPException(status_code=403, detail="项目角色为只读，无法写入")
+
+
+@app.get("/api/behaviors")
+def safety_behaviors() -> dict[str, Any]:
+    """R-31 安全行为扩展：返回传感器规则、视觉类别映射与模型就绪状态（不伪造权重）。"""
+    return behavior_mod.describe()
+
+
+@app.get("/api/gb28181/gateway")
+def gb28181_gateway_info() -> dict[str, Any]:
+    """R-30 代码侧国标信令接收器能力说明；现场网关联调仍需真实设备。"""
+    return {
+        "implementation": "pitsentinel/gb28181_gateway.py",
+        "cli": "tools/gb28181_gateway.py --host 0.0.0.0 --port 5060 --db data/pitsentinel.db",
+        "supports": ["UDP REGISTER", "MESSAGE Keepalive", "DeviceID 提取", "心跳回调"],
+        "not_supported": ["INVITE 媒体协商", "RTP/PS 解包", "SIP Digest 鉴权", "TCP 传输"],
+        "field_validated": False,
+        "boundary": "本地回环信令自测通过不等同现场国标网关联调；真实设备需现场验收。",
+    }
 
 
 @app.get("/api/health")
@@ -1816,6 +1860,12 @@ def list_projects(request: Request) -> dict[str, Any]:
             allowed = {"default"}
             if ctx.get("authenticated"):
                 allowed |= store.member_project_ids(str(ctx.get("subject") or ""))
+                claims = ctx.get("projects") or {}
+                if isinstance(claims, dict):
+                    if "*" in claims:
+                        allowed |= {p["id"] for p in items}
+                    else:
+                        allowed |= set(claims.keys())
             items = [p for p in items if p["id"] in allowed]
     summaries = {}
     for p in items:
@@ -2415,10 +2465,18 @@ def dashboard(project_id: str = "default") -> dict[str, Any]:
 
 
 @app.get("/api/events")
-async def events(request: Request, project_id: str = "default") -> EventSourceResponse:
-    """SSE 实时推送：按项目推送最新 dashboard（默认 default）。"""
+async def events(request: Request, project_id: str = "default", api_key: str | None = None) -> EventSourceResponse:
+    """SSE 实时推送：按项目推送最新 dashboard（默认 default）；EventSource 通过 query 传 api_key。"""
     if project_id and project_id != "default" and not store.get_project(project_id):
         raise HTTPException(status_code=404, detail="项目不存在")
+    if _auth_configured():
+        ctx = resolve_auth_context(request.headers.get("authorization"), request.headers.get("x-api-key") or api_key, enforce=False)
+        if not ctx.get("authenticated"):
+            raise HTTPException(status_code=401, detail="访问实时事件需要登录令牌")
+        if project_id and project_id != "default":
+            role = _effective_project_role(ctx, project_id)
+            if role is None:
+                raise HTTPException(status_code=403, detail="不是该项目成员，无法访问")
     async def event_generator():
         last_version = -1
         while True:

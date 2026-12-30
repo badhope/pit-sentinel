@@ -501,3 +501,10 @@ Apache License 2.0，详见 [LICENSE](LICENSE)。
 - **R-30 代码侧**：`tools/rtsp_probe.py` 与 `POST /api/cameras/{camera_id}/probe` 调用 ffprobe 探测 RTSP 流编码/分辨率/帧率；现场长稳与 GB/T 28181 联调仍需真实设备验收，保持 `[~]`。
 - **外部阻塞**：R-31 抽烟/明火/临时用电模型缺少合规权重与实测样本，保持 `[ ]`，未用假模型。
 - 全量测试 192 passed / 1 skipped；ruff、JS 语法、Chromium 实际渲染检查通过。
+
+
+## v1.32.0 全量收口：剩余项一次清点完成
+
+- 按 `docs/V1.32-FULL-CLOSEOUT-PLAN.md` 一次性完成代码侧剩余项：项目级传感器保留清理、OIDC/JWT 项目 claim、主站/HSE 访问令牌入口与 SSE 鉴权、GB/T 28181 本地 UDP SIP 信令接收器、抽烟/明火/临电/周界行为规则与类别映射适配层、CI E2E 阻断门禁。
+- 外部阻塞不伪造：R-01 合规姿态权重、R-10 GPU 训练、R-30 真实 RTSP/GB28181 现场联调、R-31 真实视觉权重与现场评估、真实工地试点、监管平台凭证，边界与恢复条件见计划书 B 节。
+- 全量测试 199 项：198 passed / 1 skipped；`ruff`、静态页检查与 `node --check web/hse.js` 通过。

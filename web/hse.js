@@ -37,7 +37,10 @@
     setTimeout(() => el.remove(), 3200);
   }
   async function api(path, opt = {}) {
-    const res = await fetch(path, { credentials: "same-origin", headers: { "Content-Type": "application/json", ...(opt.headers || {}) }, ...opt });
+    const tk = (() => { try { return localStorage.getItem("ps_api_token") || ""; } catch (e) { return ""; } })();
+    const headers = { "Content-Type": "application/json", ...(opt.headers || {}) };
+    if (tk) headers["X-API-Key"] = tk;
+    const res = await fetch(path, { credentials: "same-origin", headers, ...opt });
     let data = null;
     try { data = await res.json(); } catch { /* ignore */ }
     if (!res.ok) {
@@ -408,6 +411,13 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
   $("#modalBg").addEventListener("click", (e) => { if (e.target.id === "modalBg") closeModal(); });
   $("#refreshBtn").addEventListener("click", refresh);
+  $("#tokenBtn").addEventListener("click", () => {
+    let cur = ""; try { cur = localStorage.getItem("ps_api_token") || ""; } catch (e) {}
+    const v = prompt("输入接口访问令牌（API Key 或 JWT），留空则清除：", cur);
+    if (v === null) return;
+    try { v.trim() ? localStorage.setItem("ps_api_token", v.trim()) : localStorage.removeItem("ps_api_token"); } catch (e) {}
+    toast(v.trim() ? "令牌已保存" : "令牌已清除"); refresh();
+  });
   $("#projectSelect").addEventListener("change", (e) => { S.project = e.target.value; localStorage.setItem("pit_hse_project", S.project); refresh(); });
 
   (async () => { await loadProjects(); await refresh(); })();

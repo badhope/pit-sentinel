@@ -1280,12 +1280,15 @@ class AlertStore:
                               "(SELECT id FROM alerts WHERE project_id=?)")
                 audit_count_sql = "SELECT COUNT(*) AS n FROM audit_log WHERE ts<? AND project_id=?"
                 audit_del_sql = "DELETE FROM audit_log WHERE ts<? AND project_id=?"
+                sensor_count_sql = "SELECT COUNT(*) AS n FROM sensor_readings WHERE timestamp<? AND project_id=?"
+                sensor_del_sql = "DELETE FROM sensor_readings WHERE timestamp<? AND project_id=?"
                 plan = [
                     ("alerts_closed", alert_count_sql, alert_del_sql, (cut_alerts, pid)),
+                    ("sensor_readings", sensor_count_sql, sensor_del_sql, (cut_sensors, pid)),
                     ("audit_log", audit_count_sql, audit_del_sql, (cut_audit, pid)),
                     ("alert_evidence", ev_count_sql, ev_del_sql, (cut_evidence, pid)),
                 ]
-                out["note"] = "sensor_readings 无项目维度，按项目清理时跳过；请用全量清理。"
+                out["note"] = "按项目清理：仅处理该项目归属的告警/监测/审计/证据。"
             else:
                 plan = [
                     ("alerts_closed", "SELECT COUNT(*) AS n FROM alerts WHERE status='closed' AND updated_at<?",
