@@ -81,7 +81,7 @@
   - 静态演示模式隐藏或显示说明；移动端适配；
   - Playwright 截图验收（桌面 + 移动端）并更新 README 截图。
 - 验收：真实后端 + 测试片段可点击下载；前端静态检查 0 错；截图入库。
-- **完成记录（v1.18.0）**：证据回放弹窗右侧新增「证据片段与触发帧」面板，读取 `/api/alerts/{id}/evidence` 的 `clips`（缺失时回退 `/api/alerts/{id}/clips`），展示触发帧缩略图、事件键、摄像头、时间、帧数、体积与 MP4/JPEG 下载链接；无片段给出明确空态。真实后端 + CC-BY-4.0 PPE 模型生成 41 帧本地片段并验证缩略图加载（1280×720）与下载链接；截图 `docs/screenshots/alert-clips.png`（桌面）、`alert-clips-mobile.png`（移动端）；`shot.py prototype/index.html` 0 错 0 裂图。
+- **完成记录（v1.18.0，commit `2e90ed6`）**：证据回放弹窗右侧新增「证据片段与触发帧」面板，读取 `/api/alerts/{id}/evidence` 的 `clips`（缺失时回退 `/api/alerts/{id}/clips`），展示触发帧缩略图、事件键、摄像头、时间、帧数、体积与 MP4/JPEG 下载链接；无片段给出明确空态。真实后端 + CC-BY-4.0 PPE 模型生成 41 帧本地片段并验证缩略图加载（1280×720）与下载链接；截图 `docs/screenshots/alert-clips.png`（桌面）、`alert-clips-mobile.png`（移动端）；`shot.py prototype/index.html` 0 错 0 裂图。
 
 #### [x] R-06 Playwright 自动化 E2E 纳入测试/CI
 - 现状：已用 Playwright 手工验收截图；测试套件是 Python unittest，CI 未跑浏览器。
@@ -90,7 +90,7 @@
   - 覆盖：加载首页 → 切视频巡检 → 填表启动临时文件摄像头 → 截图 → 停止；
   - 清理临时数据库/视频/数据目录。
 - 验收：本地开启 E2E 通过；默认测试不依赖浏览器仍全绿；CI 配置可选 E2E job。
-- **完成记录（v1.18.0）**：新增 `tests/test_e2e_playwright.py`（`PITSENTINEL_E2E=1` 启用、默认 skip），启动临时 uvicorn + 临时 DB/数据目录 + 临时 AVI 视频，真实浏览器完成切视频巡检 → 填表启动文件摄像头 → 等待 MJPEG 首帧与计数 HUD → 截图 → 停止，并清理临时资源；`.github/workflows/ci.yml` 增加 `e2e` job（安装 playwright/chromium、下载 ONNX、`continue-on-error: true`）；本地 `PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 1 passed，默认套件 136 passed / 1 skipped，ruff 通过。
+- **完成记录（v1.18.0，commit `2e90ed6`）**：新增 `tests/test_e2e_playwright.py`（`PITSENTINEL_E2E=1` 启用、默认 skip），启动临时 uvicorn + 临时 DB/数据目录 + 临时 AVI 视频，真实浏览器完成切视频巡检 → 填表启动文件摄像头 → 等待 MJPEG 首帧与计数 HUD → 截图 → 停止，并清理临时资源；`.github/workflows/ci.yml` 增加 `e2e` job（安装 playwright/chromium、下载 ONNX、`continue-on-error: true`）；本地 `PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 1 passed，默认套件 136 passed / 1 skipped，ruff 通过。
 
 #### [ ] R-07 传感器协议接入：MQTT
 - 现状：传感器读数通过 `/api/frames` 和 `record_sensor_readings` 写入；参考项目没有 MQTT，但现场监测常用。
