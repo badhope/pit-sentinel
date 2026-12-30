@@ -22,7 +22,23 @@ def load_components(path: str | Path | None = None) -> list[dict[str, Any]]:
 def build_bim_ledger(
     store: Any, camera_list: list[dict[str, Any]] | None = None, path: str | Path | None = None,
 ) -> dict[str, Any]:
-    comps = load_components(path)
+    source = "config"
+    comps: list[dict[str, Any]] = []
+    if path is None and hasattr(store, "list_ifc_components"):
+        try:
+            comps = store.list_ifc_components()
+            if comps:
+                source = "ifc"
+        except Exception:  # noqa: BLE001
+            comps = []
+    if not comps:
+        comps = load_components(path)
+    for comp in comps:
+        comp.setdefault("component_id", comp.get("id") or comp.get("global_id") or comp.get("name"))
+        comp.setdefault("category", comp.get("type") or "构件")
+        comp.setdefault("sensor_ids", [])
+        comp.setdefault("camera_ids", [])
+        comp.setdefault("risk_rules", [])
     sensors = {str(s.get("sensor_id")): s for s in store.sensor_overview(hours=24)}
     alerts = [a for a in store.list_alerts() if str(a.get("status")) not in {"closed"}]
     cams = {str(c.get("camera_id")): c for c in (camera_list or [])}
@@ -73,4 +89,8 @@ def build_bim_ledger(
         })
     counts = {"total": len(items), "high": sum(1 for i in items if i["risk_tone"] == "danger"),
               "warn": sum(1 for i in items if i["risk_tone"] == "warn"), "ok": sum(1 for i in items if i["risk_tone"] == "ok")}
-    return {"items": items, "summary": counts, "note": "BIM 构件映射台账（演示坐标为场景锚点；可替换为 IFC GlobalId 与真实 BIM 模型）"}
+    return {
+        "items": items, "summary": counts, "source": source,
+        "imports": store.list_ifc_imports(5) if hasattr(store, "list_ifc_imports") else [],
+        "note": "当前台账来自真实 IFC 解析导入" if source == "ifc" else "BIM 构件映射台账（配置台账；可导入真实 IFC 文件替换）",
+    }

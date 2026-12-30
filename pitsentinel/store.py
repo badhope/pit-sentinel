@@ -136,6 +136,42 @@ class AlertStore:
                 created_at REAL NOT NULL,
                 updated_at REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS ifc_imports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                filename TEXT NOT NULL DEFAULT '',
+                schema_name TEXT NOT NULL DEFAULT '',
+                project_name TEXT NOT NULL DEFAULT '',
+                entity_count INTEGER NOT NULL DEFAULT 0,
+                component_count INTEGER NOT NULL DEFAULT 0,
+                meta TEXT NOT NULL DEFAULT '{}',
+                created_at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS ifc_components (
+                component_id TEXT PRIMARY KEY,
+                import_id INTEGER NOT NULL,
+                global_id TEXT NOT NULL DEFAULT '',
+                name TEXT NOT NULL DEFAULT '',
+                ifc_class TEXT NOT NULL DEFAULT '',
+                category TEXT NOT NULL DEFAULT '',
+                storey TEXT NOT NULL DEFAULT '',
+                data TEXT NOT NULL DEFAULT '{}'
+            );
+            CREATE TABLE IF NOT EXISTS work_orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                alert_id TEXT NOT NULL DEFAULT '',
+                project_id TEXT NOT NULL DEFAULT 'default',
+                priority TEXT NOT NULL DEFAULT 'medium',
+                assignee TEXT NOT NULL DEFAULT '',
+                due_at REAL,
+                status TEXT NOT NULL DEFAULT 'open',
+                notes TEXT NOT NULL DEFAULT '',
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL,
+                closed_at REAL
+            );
+            CREATE INDEX IF NOT EXISTS idx_work_orders_status ON work_orders(status, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_work_orders_alert ON work_orders(alert_id);
             """
         )
         # 轻量迁移台账：记录已应用的 schema 版本，避免升级时无从追踪手工 ALTER。
@@ -147,6 +183,7 @@ class AlertStore:
             ("0002_v18_hardening", "WAL/索引/证据节流与 PPE 扩展字段"),
             ("0003_v19_parity", "迁移台账与多摄像头/检测评估配套"),
             ("0004_v20_cameras", "摄像头注册表 CRUD 与激活状态持久化"),
+            ("0005_v124_ifc_work_orders", "IFC 解析导入台账与隐患工单闭环"),
         ]
         now_mig = time.time()
         for version, description in migrations:
@@ -502,6 +539,147 @@ class AlertStore:
                 } for x in parsed],
             })
         return out
+
+    # ---------------- v1.24.0 IFC 导入台账 ----------------
+
+    def save_ifc_import(self, result: dict[str, Any], filename: str = "") -> dict[str, Any]:
+        now = time.time()
+        components = result.get("components") or []
+        with self._lock:
+            cur = self.conn.execute(
+                "INSERT INTO ifc_imports(filename, schema_name, project_name, entity_count, component_count, meta, created_at) "
+                "VALUES(?,?,?,?,?,?,?)",
+                (filename[:255], str(result.get("schema") or ""), str(result.get("project_name") or ""),
+                 int(result.get("entity_count") or 0), len(components),
+                 json.dumps({"storeys": result.get("storeys") or [], "counts": result.get("counts") or {},
+                             "building_name": result.get("building_name") or ""}, ensure_ascii=False), now),
+            )
+            import_id = int(cur.lastrowid)
+            self.conn.execute("DELETE FROM ifc_components")
+            for c in components:
+                self.conn.execute(
+                    "INSERT OR REPLACE INTO ifc_components(component_id, import_id, global_id, name, ifc_class, category, storey, data) "
+                    "VALUES(?,?,?,?,?,?,?,?)",
+                    (str(c.get("component_id")), import_id, str(c.get("global_id") or ""), str(c.get("name") or ""),
+                     str(c.get("ifc_class") or ""), str(c.get("category") or ""), str(c.get("storey") or ""),
+                     json.dumps(c, ensure_ascii=False)),
+                )
+            self.conn.commit()
+        return {"import_id": import_id, "filename": filename, "component_count": len(components), "created_at": now}
+
+    def list_ifc_imports(self, limit: int = 20) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self.conn.execute("SELECT * FROM ifc_imports ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
+            out = []
+            for r in rows:
+                d = dict(r)
+                try:
+                    d["meta"] = json.loads(d.get("meta") or "{}")
+                except Exception:  # noqa: BLE001
+                    d["meta"] = {}
+                out.append(d)
+            return out
+
+    def list_ifc_components(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self.conn.execute("SELECT * FROM ifc_components ORDER BY category, name").fetchall()
+            out = []
+            for r in rows:
+                try:
+                    data = json.loads(r["data"] or "{}")
+                except Exception:  # noqa: BLE001
+                    data = {}
+                data.setdefault("component_id", r["component_id"])
+                data.setdefault("global_id", r["global_id"])
+                data.setdefault("name", r["name"])
+                data.setdefault("ifc_class", r["ifc_class"])
+                data.setdefault("category", r["category"])
+                data.setdefault("storey", r["storey"])
+                out.append(data)
+            return out
+
+    def clear_ifc_imports(self) -> None:
+        with self._lock:
+            self.conn.execute("DELETE FROM ifc_components")
+            self.conn.execute("DELETE FROM ifc_imports")
+            self.conn.commit()
+
+    # ---------------- v1.24.0 隐患工单闭环 ----------------
+
+    def create_work_order(self, title: str, alert_id: str = "", project_id: str = "default", priority: str = "medium",
+                          assignee: str = "", due_at: float | None = None, notes: str = "") -> dict[str, Any]:
+        now = time.time()
+        with self._lock:
+            cur = self.conn.execute(
+                "INSERT INTO work_orders(title, alert_id, project_id, priority, assignee, due_at, status, notes, created_at, updated_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (title.strip() or "未命名隐患工单", alert_id, project_id or "default", priority, assignee, due_at,
+                 "open", notes, now, now),
+            )
+            self.conn.commit()
+            return self.get_work_order(int(cur.lastrowid))  # type: ignore[return-value]
+
+    def get_work_order(self, order_id: int) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.conn.execute("SELECT * FROM work_orders WHERE id=?", (int(order_id),)).fetchone()
+            return dict(row) if row is not None else None
+
+    def list_work_orders(self, status: str | None = None, alert_id: str | None = None,
+                         project_id: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+        where, args = [], []
+        if status:
+            where.append("status=?")
+            args.append(status)
+        if alert_id:
+            where.append("alert_id=?")
+            args.append(alert_id)
+        if project_id:
+            where.append("project_id=?")
+            args.append(project_id)
+        clause = (" WHERE " + " AND ".join(where)) if where else ""
+        args.append(int(limit))
+        with self._lock:
+            rows = self.conn.execute(f"SELECT * FROM work_orders{clause} ORDER BY id DESC LIMIT ?", tuple(args)).fetchall()
+            return [dict(r) for r in rows]
+
+    def update_work_order(self, order_id: int, changes: dict[str, Any]) -> dict[str, Any]:
+        allowed = {"title", "project_id", "priority", "assignee", "due_at", "status", "notes"}
+        sets, args = [], []
+        status = changes.get("status")
+        if status is not None and status not in {"open", "in_progress", "closed"}:
+            raise ValueError("invalid work order status")
+        for k, v in changes.items():
+            if k in allowed and v is not None:
+                sets.append(f"{k}=?")
+                args.append(v)
+        if not sets:
+            raise ValueError("no updatable fields")
+        now = time.time()
+        sets.append("updated_at=?")
+        args.append(now)
+        if status == "closed":
+            sets.append("closed_at=?")
+            args.append(now)
+        elif status is not None:
+            sets.append("closed_at=NULL")
+        args.append(int(order_id))
+        with self._lock:
+            cur = self.conn.execute(f"UPDATE work_orders SET {', '.join(sets)} WHERE id=?", tuple(args))
+            if cur.rowcount == 0:
+                raise KeyError(f"work order not found: {order_id}")
+            self.conn.commit()
+        return self.get_work_order(order_id)  # type: ignore[return-value]
+
+    def work_order_stats(self) -> dict[str, Any]:
+        with self._lock:
+            rows = self.conn.execute("SELECT status, COUNT(*) AS n FROM work_orders GROUP BY status").fetchall()
+            counts = {r["status"]: r["n"] for r in rows}
+            overdue = self.conn.execute(
+                "SELECT COUNT(*) AS n FROM work_orders WHERE status!='closed' AND due_at IS NOT NULL AND due_at<?", (time.time(),)
+            ).fetchone()["n"]
+        return {"open": counts.get("open", 0), "in_progress": counts.get("in_progress", 0),
+                "closed": counts.get("closed", 0), "active": counts.get("open", 0) + counts.get("in_progress", 0),
+                "total": sum(counts.values()), "overdue": int(overdue)}
 
     def audit(self, actor: str, action: str, resource_type: str = "", resource_id: str = "",
               detail: Any = None, trace_id: str = "") -> int:

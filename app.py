@@ -34,6 +34,7 @@ from pitsentinel.domains import DomainRegistry
 from pitsentinel.engine import RiskEngine
 from pitsentinel.edge_pipeline import EdgePipeline
 from pitsentinel.forecast import build_risk_forecast
+from pitsentinel.ifc_bim import parse_ifc_text
 from pitsentinel.notify import EmailNotifier, WebhookNotifier
 from pitsentinel.mqtt_ingest import MQTTIngestor
 from pitsentinel.schemas import (
@@ -145,7 +146,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.23.0",
+    version="1.24.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -708,6 +709,31 @@ camera_manager = CameraManager(
 )
 
 
+class IfcImportPayload(BaseModel):
+    filename: str = ""
+    content: str = Field(min_length=1)
+
+
+class WorkOrderCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    alert_id: str = ""
+    project_id: str = "default"
+    priority: Literal["low", "medium", "high", "urgent"] = "medium"
+    assignee: str = ""
+    due_at: float | None = None
+    notes: str = ""
+
+
+class WorkOrderUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    project_id: str | None = None
+    priority: Literal["low", "medium", "high", "urgent"] | None = None
+    assignee: str | None = None
+    due_at: float | None = None
+    status: Literal["open", "in_progress", "closed"] | None = None
+    notes: str | None = None
+
+
 class CameraStartPayload(BaseModel):
     camera_id: str = Field(min_length=1, max_length=64)
     name: str = Field(default="", max_length=128)
@@ -1064,8 +1090,86 @@ def diagnostics() -> dict[str, Any]:
 
 @app.get("/api/bim/components")
 def bim_components() -> dict[str, Any]:
-    """R-18 BIM 构件—监测点—摄像头—告警映射台账。"""
+    """R-18 BIM 构件—监测点—摄像头—告警映射台账（优先使用已导入的 IFC 构件）。"""
     return build_bim_ledger(store, camera_list=camera_manager.list_cameras())
+
+
+@app.post("/api/bim/ifc/import")
+def bim_ifc_import(payload: IfcImportPayload, request: Request) -> dict[str, Any]:
+    """R-19 导入并解析真实 IFC STEP 文本，替换当前 IFC 构件台账。"""
+    try:
+        result = parse_ifc_text(payload.content)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    info = store.save_ifc_import(result, filename=payload.filename or "upload.ifc")
+    store.audit("api", "ifc.import", "ifc_import", str(info["import_id"]),
+                {"filename": info["filename"], "components": info["component_count"], "schema": result.get("schema")},
+                trace_id=getattr(request.state, "trace_id", ""))
+    return {"ok": True, **info, "schema": result.get("schema"), "project_name": result.get("project_name"),
+            "storeys": result.get("storeys") or [], "counts": result.get("counts") or {},
+            "preview": (result.get("components") or [])[:20]}
+
+
+@app.get("/api/bim/ifc/imports")
+def bim_ifc_imports(limit: int = 20) -> dict[str, Any]:
+    return {"imports": store.list_ifc_imports(limit=max(1, min(limit, 100))),
+            "component_count": len(store.list_ifc_components())}
+
+
+@app.delete("/api/bim/ifc/imports")
+def bim_ifc_clear() -> dict[str, Any]:
+    store.clear_ifc_imports()
+    store.audit("api", "ifc.clear", "ifc_import", "", {})
+    return {"ok": True}
+
+
+@app.get("/api/work-orders")
+def list_work_orders(status: str | None = None, alert_id: str | None = None,
+                     project_id: str | None = None, limit: int = 200) -> dict[str, Any]:
+    rows = store.list_work_orders(status=status, alert_id=alert_id, project_id=project_id,
+                                  limit=max(1, min(limit, 500)))
+    return {"items": rows, "stats": store.work_order_stats(), "ts": time.time()}
+
+
+@app.post("/api/work-orders")
+def create_work_order(payload: WorkOrderCreate, request: Request) -> dict[str, Any]:
+    if payload.alert_id and not store.get_alert(payload.alert_id):
+        raise HTTPException(status_code=404, detail="关联告警不存在")
+    order = store.create_work_order(payload.title, alert_id=payload.alert_id, project_id=payload.project_id,
+                                    priority=payload.priority, assignee=payload.assignee,
+                                    due_at=payload.due_at, notes=payload.notes)
+    store.audit("api", "work_order.create", "work_order", str(order["id"]),
+                {"title": order["title"], "alert_id": order["alert_id"]},
+                trace_id=getattr(request.state, "trace_id", ""))
+    return {"ok": True, "item": order, "stats": store.work_order_stats()}
+
+
+@app.post("/api/work-orders/from-alert/{alert_id}")
+def create_work_order_from_alert(alert_id: str) -> dict[str, Any]:
+    alert = store.get_alert(alert_id)
+    if not alert:
+        raise HTTPException(status_code=404, detail="告警不存在")
+    existing = [w for w in store.list_work_orders(alert_id=alert_id) if w.get("status") != "closed"]
+    if existing:
+        return {"ok": True, "item": existing[0], "existing": True, "stats": store.work_order_stats()}
+    title = f"处置告警：{alert.get('title') or alert_id}"
+    order = store.create_work_order(title, alert_id=alert_id, priority="high" if alert.get("severity") == "high" else "medium")
+    store.audit("api", "work_order.from_alert", "work_order", str(order["id"]), {"alert_id": alert_id})
+    return {"ok": True, "item": order, "existing": False, "stats": store.work_order_stats()}
+
+
+@app.patch("/api/work-orders/{order_id}")
+def update_work_order(order_id: int, payload: WorkOrderUpdate, request: Request) -> dict[str, Any]:
+    changes = payload.model_dump(exclude_unset=True)
+    try:
+        order = store.update_work_order(order_id, changes)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="工单不存在") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store.audit("api", "work_order.update", "work_order", str(order_id), changes,
+                trace_id=getattr(request.state, "trace_id", ""))
+    return {"ok": True, "item": order, "stats": store.work_order_stats()}
 
 
 @app.get("/api/alerts")
@@ -1420,6 +1524,7 @@ def dashboard_payload() -> dict[str, Any]:
         "scenarios": list(DEMO_SCENARIOS),
         "domains": [{"id": p["id"], "name": p["name"], "category": p["category"]} for p in domain_registry.list()],
         "forecast": _risk_forecast(1.0),
+        "work_orders": store.work_order_stats(),
     }
 
 

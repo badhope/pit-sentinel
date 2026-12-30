@@ -1040,8 +1040,12 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
           </div>
         </div>
         <div class="panel bim-panel">
-          <div class="panel-head"><h2>BIM 构件映射台账 <span class="sub">构件 — 监测点 — 摄像头 — 风险规则；点击卡片可查看关联证据</span></h2><span class="tag" id="bimSummaryTag">加载中…</span></div>
+          <div class="panel-head"><h2>BIM 构件映射台账 <span class="sub">真实 IFC 解析导入 — 构件 — 监测点 — 摄像头 — 风险规则</span></h2><span class="tag" id="bimSummaryTag">加载中…</span><label class="btn ghost sm" style="cursor:pointer;margin-left:8px">导入 IFC<input id="ifcFileInput" type="file" accept=".ifc" hidden></label></div>
           <div id="bimList" class="bim-grid"><div class="empty">加载中…</div></div>
+        </div>
+        <div class="panel bim-panel">
+          <div class="panel-head"><h2>隐患工单闭环 <span class="sub">告警 → 责任人 → 处置 → 销项；逾期工单红标提示</span></h2><span class="tag" id="woSummaryTag">加载中…</span></div>
+          <div id="woList" class="bim-grid"><div class="empty">加载中…</div></div>
         </div>
         <div class="asset-preload" hidden aria-hidden="true">
           <img id="asset-soil" crossorigin="anonymous" alt="" src="./assets/soil_texture_opt.jpg">
@@ -1482,6 +1486,7 @@ function switchView(view){
   if(view === 'sensors' && state.apiEnabled && typeof SensorsUI !== 'undefined') SensorsUI.load(true);
   if(view === 'system' && typeof SystemUI !== 'undefined' && SystemUI.setTab) SystemUI.setTab(state.sysTab || 'overview');
   if(view === 'twin' && state.apiEnabled && typeof BIMUI !== 'undefined') BIMUI.load(true);
+  if(view === 'twin' && state.apiEnabled && typeof WOUI !== 'undefined') WOUI.load(true);
 }
 document.addEventListener('click', e => {
   const nav = e.target.closest('[data-view-btn]');
@@ -2048,6 +2053,7 @@ const API = {
       applyRemoteDashboard(d);
       SensorsUI.load(true);
       if(typeof BIMUI !== 'undefined') BIMUI.load(true);
+      if(typeof WOUI !== 'undefined') WOUI.load(true);
       if(typeof LiveCamerasUI !== 'undefined') LiveCamerasUI.load(true);
       this.connectEvents();
     } catch(e){
@@ -2770,6 +2776,51 @@ const BIMUI = {
     }).join('') : '<div class="empty" style="grid-column:1/-1">暂无 BIM 构件映射</div>';
   }
 };
+const WOUI = {
+  loaded: false, data: null,
+  async load(force=false){
+    const host = $('#woList'), tag = $('#woSummaryTag'); if(!host) return;
+    if(!state.apiEnabled){ if(tag) tag.textContent = '静态演示模式'; host.innerHTML = '<div class="empty" style="grid-column:1/-1">连接 FastAPI 后端后显示隐患工单闭环</div>'; return; }
+    if(this.loaded && !force && this.data){ this.render(); return; }
+    try { this.data = await API.request('/api/work-orders'); this.loaded = true; this.render(); }
+    catch(e){ if(tag) tag.textContent = '加载失败'; host.innerHTML = '<div class="empty" style="grid-column:1/-1">工单加载失败</div>'; }
+  },
+  render(){
+    const d = this.data || {}, host = $('#woList'), tag = $('#woSummaryTag'); if(!host) return;
+    const s = d.stats || {};
+    if(tag){ tag.className = 'tag ' + (s.overdue ? 'red' : (s.active ? 'orange' : 'green')); tag.textContent = `进行中 ${s.active || 0} · 已完成 ${s.closed || 0} · 逾期 ${s.overdue || 0}`; }
+    const items = d.items || [];
+    const stLabel = { open: '待处置', in_progress: '处置中', closed: '已销项' };
+    host.innerHTML = items.length ? items.map(w => {
+      const tone = w.status === 'closed' ? 'ok' : 'warn';
+      const badge = w.status === 'closed' ? 'green' : (w.status === 'in_progress' ? 'orange' : 'red');
+      const overdue = w.status !== 'closed' && w.due_at && w.due_at * 1000 < Date.now();
+      const next = w.status === 'open' ? `<button class="btn ghost sm" data-wo-action="${w.id}" data-wo-status="in_progress">开始处置</button>` : (w.status === 'in_progress' ? `<button class="btn ghost sm" data-wo-action="${w.id}" data-wo-status="closed">标记销项</button>` : '');
+      return `<div class="bim-card ${tone}"><div class="bim-top"><b>${esc(w.title)}</b><span class="tag ${badge}">${stLabel[w.status] || w.status}</span></div><div class="bim-meta">#${w.id} · ${esc(w.priority)} · 责任人 ${esc(w.assignee || '未指派')}${overdue ? ' · <b style="color:var(--red)">已逾期</b>' : ''}</div><div class="bim-line">${w.alert_id ? '关联告警 ' + esc(w.alert_id) : '无关联告警'} · ${esc(w.notes || '')}</div>${next ? `<div style="margin-top:6px">${next}</div>` : ''}</div>`;
+    }).join('') : '<div class="empty" style="grid-column:1/-1">暂无工单：可在告警处置时从告警生成工单（POST /api/work-orders/from-alert/{id}）</div>';
+  },
+  async act(id, status){
+    try { await API.request('/api/work-orders/' + encodeURIComponent(id), { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({status}) }); toast('工单状态已更新'); await this.load(true); }
+    catch(e){ toast('更新失败：' + e.message); }
+  }
+};
+(function bindIfcAndWorkOrders(){
+  const input = $('#ifcFileInput');
+  input?.addEventListener('change', async () => {
+    const file = input.files && input.files[0]; if(!file) return;
+    if(file.size > 5 * 1024 * 1024){ toast('IFC 文件超过 5MB 限制'); input.value=''; return; }
+    try {
+      const text = await file.text();
+      const res = await API.request('/api/bim/ifc/import', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({filename:file.name, content:text}) });
+      toast(`已导入 ${res.component_count || 0} 个 IFC 构件`); BIMUI.load(true);
+    } catch(e){ toast('IFC 导入失败：' + e.message); }
+    input.value = '';
+  });
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('[data-wo-action]'); if(!btn) return;
+    WOUI.act(btn.dataset.woAction, btn.dataset.woStatus);
+  });
+})();
 /* ================= 告警筛选、复制、更多菜单 ================= */
 function initFiltersMenus(){
   fillDomainSelects();

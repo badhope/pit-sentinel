@@ -438,3 +438,10 @@ Apache License 2.0，详见 [LICENSE](LICENSE)。
 | ![健康诊断](docs/screenshots/v123-system.png) | ![移动端总览](docs/screenshots/v123-overview-mobile.png) |
 
 详见 [`docs/REAL_ENGINEERING_V1.23.md`](docs/REAL_ENGINEERING_V1.23.md)。边界：BIM 当前为 JSON 构件映射（非 IFC 解析）；风险预测为可解释加权 logistic（非训练模型）；报告为试点复盘报告（非签字报告）。
+
+## v1.24.0 现实工程化 II（真实 IFC 导入 / 隐患工单闭环）
+
+- **真实 IFC 解析导入**：`POST /api/bim/ifc/import` 接收 IFC2X3/IFC4 STEP 文本，内置零依赖解析器抽取项目/建筑/楼层/空间与墙、板、梁、柱、桩、基础、支撑等构件，自动替换 BIM 台账；`GET /api/bim/components` 标注 `source: "ifc"`。
+- **隐患工单闭环**：告警可一键生成工单（同告警未关闭工单幂等），支持责任人、优先级、截止时间、处置备注与 `open → in_progress → closed` 流转，统计逾期；`/api/dashboard` 返回工单统计。
+- **前端**：三维现场页新增「导入 IFC」与「隐患工单闭环」面板。
+- 详细边界与接口见 [`docs/REAL_ENGINEERING_V1.24.md`](docs/REAL_ENGINEERING_V1.24.md)；测试 165 passed / 1 skipped。

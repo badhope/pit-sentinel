@@ -238,3 +238,18 @@
 完成记录（v1.23.0，commit `bc77914`）：新增 5 项自动测试，全量 163 项（默认 162 passed / 1 skipped）；真实后端 Playwright 截图桌面/移动端见 `docs/screenshots/v123-*.png`；`prototype/index.html` 与 `web/index.html`、主原型同步。
 
 > **收口状态（v1.23.0）**：R-15~R-18 与既有可执行项全部完成；R-01（合规姿态权重许可）、R-10（GPU 训练环境）仍为 `[!]` 阻塞；真实 IFC 解析、GB/T 28181、多项目隔离列为后续候选，不伪造实现。
+
+
+---
+
+## 九、v1.24.0 现实工程化 II（R-19 ~ R-20，已完成）
+
+| 编号 | 条目 | 状态 | 完成内容 |
+|---|---|---|---|
+| R-19 | 真实 IFC 解析与导入 | `[x]` | `pitsentinel/ifc_bim.py` 内置 STEP 解析器 + `/api/bim/ifc/import|imports` + 台账优先 IFC + 前端导入按钮；`tests/test_engineering_v124.py` |
+| R-20 | 隐患工单闭环 | `[x]` | `work_orders` 表 + `/api/work-orders*` + 告警一键生成幂等 + 状态/责任人/期限/逾期统计 + 仪表盘汇总 + 前端工单面板 |
+| R-21 | 多项目隔离 | `[ ]` | 项目/租户维度贯穿告警、工单、台账与看板（下一候选） |
+| R-22 | GB/T 28181 通道台账 | `[ ]` | 国标视频通道登记与网关配置（不伪造信令联调） |
+| R-23 | 现场试点数据验收 | `[ ]` | 真实 IFC、真实监测数据、真实摄像头接入验收 |
+
+完成记录（v1.24.0）：全量 165 passed / 1 skipped；ruff 通过；`web/index.html` 与 `prototype/index.html` 同步；详细边界见 `docs/REAL_ENGINEERING_V1.24.md`。
