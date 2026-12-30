@@ -453,3 +453,11 @@ Apache License 2.0，详见 [LICENSE](LICENSE)。
 - **GB/T 28181 通道台账**：`/api/gb28181/channels` 登记 20 位设备/通道编号、网关地址端口、UDP/TCP、启用状态与心跳；明确 `signaling: registry_only`，不伪造 SIP 信令联调。
 - **前端**：三维现场页新增「项目台账与国标视频通道」面板。
 - 详细边界见 [`docs/REAL_ENGINEERING_V1.25.md`](docs/REAL_ENGINEERING_V1.25.md)；测试 167 passed / 1 skipped。
+
+
+## v1.26.0 计划全量收口（现场试点验收 / 多项目深化 / 移动端优化）
+
+- **现场试点验收流水线（R-23）**：`python3 tools/pilot_acceptance.py --pilot-dir samples/pilot --out-dir docs` 读取 `pilot.json` 清单，导入项目、IFC、监测 CSV、GB/T 28181 通道，生成 [`docs/FIELD_PILOT_REPORT.md`](docs/FIELD_PILOT_REPORT.md) 与 JSON；样例为合成演练数据，真实项目替换 `samples/pilot/` 内文件即可复跑。
+- **多项目深化**：`sensor_readings` 增 `project_id` 并自动迁移；BIM 台账、周期报告、风险预测、诊断与最新态势按项目贯穿；告警生成工单继承项目。
+- **界面优化与截图验收**：移动端顶栏改换行布局、三维画质栏窄屏自适应；Playwright 覆盖 9 视图桌面+移动端，0 pageerror、0 文档溢出；截图见 `docs/screenshots/v126-*.png`。
+- 全量测试 173 passed / 1 skipped；计划书仅 R-01（AGPL 姿态权重许可）与 R-10（无 GPU 训练环境）保持外部阻塞。

@@ -72,7 +72,8 @@ class AlertStore:
                 quality TEXT NOT NULL DEFAULT 'good',
                 timestamp REAL NOT NULL,
                 received_at REAL NOT NULL,
-                payload TEXT NOT NULL DEFAULT '{}'
+                payload TEXT NOT NULL DEFAULT '{}',
+                project_id TEXT NOT NULL DEFAULT 'default'
             );
             CREATE INDEX IF NOT EXISTS idx_sensor_history ON sensor_readings(sensor_id, timestamp DESC);
             CREATE TABLE IF NOT EXISTS audit_log (
@@ -204,6 +205,10 @@ class AlertStore:
         if "project_id" not in cols:
             self.conn.execute("ALTER TABLE alerts ADD COLUMN project_id TEXT NOT NULL DEFAULT 'default'")
         self.conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_project ON alerts(project_id, status, created_at DESC)")
+        sr_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(sensor_readings)").fetchall()}
+        if "project_id" not in sr_cols:
+            self.conn.execute("ALTER TABLE sensor_readings ADD COLUMN project_id TEXT NOT NULL DEFAULT 'default'")
+        self.conn.execute("CREATE INDEX IF NOT EXISTS idx_sensor_project ON sensor_readings(project_id, sensor_id, timestamp)")
         now_seed = time.time()
         self.conn.execute(
             "INSERT OR IGNORE INTO projects(id, name, code, location, owner, status, meta, created_at, updated_at) "
@@ -444,7 +449,7 @@ class AlertStore:
             }
     def record_sensor_readings(
         self, camera_id: str, timestamp: float, sensors: list[Any],
-        domain: str = "deep_pit", site_id: str = "default",
+        domain: str = "deep_pit", site_id: str = "default", project_id: str = "default",
     ) -> int:
         """持久化每次帧上报的传感器读数，供趋势查询、复盘与后续预测模型使用。"""
         now = time.time()
@@ -456,15 +461,15 @@ class AlertStore:
                 domain, site_id, camera_id, str(data.get("sensor_id") or ""),
                 str(data.get("kind") or ""), float(data.get("value") or 0.0),
                 str(data.get("unit") or ""), str(data.get("quality") or "good"),
-                ts, now, json.dumps(data, ensure_ascii=False),
+                ts, now, json.dumps(data, ensure_ascii=False), project_id or "default",
             ))
         if not rows:
             return 0
         with self._lock:
             self.conn.executemany(
                 """INSERT INTO sensor_readings
-                (domain, site_id, camera_id, sensor_id, kind, value, unit, quality, timestamp, received_at, payload)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (domain, site_id, camera_id, sensor_id, kind, value, unit, quality, timestamp, received_at, payload, project_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 rows,
             )
             self.conn.commit()
@@ -476,14 +481,18 @@ class AlertStore:
             }])
         return len(rows)
 
-    def sensor_history(self, sensor_id: str, hours: float = 24.0, limit: int = 2000) -> list[dict[str, Any]]:
+    def sensor_history(self, sensor_id: str, hours: float = 24.0, limit: int = 2000,
+                       project_id: str | None = None) -> list[dict[str, Any]]:
         since = time.time() - max(0.1, float(hours or 24)) * 3600
+        sql = "SELECT * FROM sensor_readings WHERE sensor_id=? AND timestamp>=?"
+        args: list[Any] = [sensor_id, since]
+        if project_id:
+            sql += " AND project_id=?"
+            args.append(project_id)
+        sql += " ORDER BY timestamp ASC LIMIT ?"
+        args.append(max(1, min(5000, int(limit or 2000))))
         with self._lock:
-            rows = self.conn.execute(
-                """SELECT * FROM sensor_readings WHERE sensor_id=? AND timestamp>=?
-                   ORDER BY timestamp ASC LIMIT ?""",
-                (sensor_id, since, max(1, min(5000, int(limit or 2000)))),
-            ).fetchall()
+            rows = self.conn.execute(sql, tuple(args)).fetchall()
         out: list[dict[str, Any]] = []
         for r in rows:
             try:
@@ -495,22 +504,26 @@ class AlertStore:
                 "camera_id": r["camera_id"], "sensor_id": r["sensor_id"],
                 "kind": r["kind"], "value": r["value"], "unit": r["unit"],
                 "quality": r["quality"], "timestamp": r["timestamp"],
+                "project_id": r["project_id"],
             })
             out.append(payload)
         return out
 
-    def list_sensors(self) -> list[dict[str, Any]]:
-        with self._lock:
-            rows = self.conn.execute(
-                """SELECT sensor_id, kind, unit, domain, MIN(timestamp) AS first_ts,
+    def list_sensors(self, project_id: str | None = None) -> list[dict[str, Any]]:
+        sql = """SELECT sensor_id, kind, unit, domain, project_id, MIN(timestamp) AS first_ts,
                           MAX(timestamp) AS last_ts, COUNT(*) AS samples
-                   FROM sensor_readings GROUP BY sensor_id, kind, unit, domain
-                   ORDER BY sensor_id"""
-            ).fetchall()
+                   FROM sensor_readings"""
+        args: list[Any] = []
+        if project_id:
+            sql += " WHERE project_id=?"
+            args.append(project_id)
+        sql += " GROUP BY sensor_id, kind, unit, domain, project_id ORDER BY sensor_id"
+        with self._lock:
+            rows = self.conn.execute(sql, tuple(args)).fetchall()
             return [dict(r) for r in rows]
 
     def sensor_overview(self, hours: float = 24.0, limit_per: int = 240,
-                        domain: str | None = None) -> list[dict[str, Any]]:
+                        domain: str | None = None, project_id: str | None = None) -> list[dict[str, Any]]:
         """按测点聚合最新读数、变化率、阈值与小时序曲线，供监测数据页和证据回放共用。"""
         since = time.time() - max(0.1, float(hours or 24)) * 3600
         sql = "SELECT * FROM sensor_readings WHERE timestamp>=?"
@@ -518,6 +531,9 @@ class AlertStore:
         if domain:
             sql += " AND domain=?"
             args.append(domain)
+        if project_id:
+            sql += " AND project_id=?"
+            args.append(project_id)
         sql += " ORDER BY timestamp ASC"
         with self._lock:
             rows = self.conn.execute(sql, args).fetchall()
@@ -538,6 +554,7 @@ class AlertStore:
                     "sensor_id": r["sensor_id"], "kind": r["kind"], "value": r["value"],
                     "unit": r["unit"], "quality": r["quality"], "timestamp": r["timestamp"],
                     "domain": r["domain"], "camera_id": r["camera_id"],
+                    "project_id": r["project_id"],
                 })
                 parsed.append(payload)
             latest = parsed[-1]
@@ -566,6 +583,7 @@ class AlertStore:
                 "kind": latest.get("kind") or "",
                 "unit": latest.get("unit") or "",
                 "domain": latest.get("domain") or "deep_pit",
+                "project_id": latest.get("project_id") or "default",
                 "samples": len(parsed),
                 "first_ts": parsed[0]["timestamp"],
                 "last_ts": latest["timestamp"],

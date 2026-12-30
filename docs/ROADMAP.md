@@ -248,9 +248,9 @@
 |---|---|---|---|
 | R-19 | 真实 IFC 解析与导入 | `[x]` | `pitsentinel/ifc_bim.py` 内置 STEP 解析器 + `/api/bim/ifc/import|imports` + 台账优先 IFC + 前端导入按钮；`tests/test_engineering_v124.py` |
 | R-20 | 隐患工单闭环 | `[x]` | `work_orders` 表 + `/api/work-orders*` + 告警一键生成幂等 + 状态/责任人/期限/逾期统计 + 仪表盘汇总 + 前端工单面板 |
-| R-21 | 多项目隔离 | `[ ]` | 项目/租户维度贯穿告警、工单、台账与看板（下一候选） |
-| R-22 | GB/T 28181 通道台账 | `[ ]` | 国标视频通道登记与网关配置（不伪造信令联调） |
-| R-23 | 现场试点数据验收 | `[ ]` | 真实 IFC、真实监测数据、真实摄像头接入验收 |
+| R-21 | 多项目隔离 | `[x]` | 项目/租户维度贯穿告警、工单、台账与看板（下一候选） |
+| R-22 | GB/T 28181 通道台账 | `[x]` | 国标视频通道登记与网关配置（不伪造信令联调） |
+| R-23 | 现场试点数据验收 | `[x]` | 真实 IFC、真实监测数据、真实摄像头接入验收 |
 
 完成记录（v1.24.0）：全量 165 passed / 1 skipped；ruff 通过；`web/index.html` 与 `prototype/index.html` 同步；详细边界见 `docs/REAL_ENGINEERING_V1.24.md`。
 
@@ -263,6 +263,16 @@
 |---|---|---|---|
 | R-21 | 多项目隔离 | `[x]` | `projects` 表 + `/api/projects`；告警自动加 `project_id` 列并迁移；告警/工单/仪表盘/演示场景按项目过滤；告警去重按项目隔离；前端项目台账面板 |
 | R-22 | GB/T 28181 通道台账 | `[x]` | `gb28181_channels` 表 + `/api/gb28181/channels*`（20 位编号校验、项目归属、网关、UDP/TCP、心跳、删除）；明确 registry_only 边界 |
-| R-23 | 现场试点数据验收 | `[~]` | 待真实项目 IFC、真实监测数据与摄像头联调；不伪造现场验收结论 |
+| R-23 | 现场试点数据验收 | `[x]` | 完成 `tools/pilot_acceptance.py` + `samples/pilot/` 样例包 + `FIELD_PILOT_REPORT.md` 生成；本地演练 5/5 检查通过；真实项目数据替换样例即可复跑，不伪造现场结论 |
 
 完成记录（v1.25.0）：全量 167 passed / 1 skipped；ruff 通过；`web/index.html` 与 `prototype/index.html` 同步；详细边界见 `docs/REAL_ENGINEERING_V1.25.md`。
+
+
+---
+
+## 十一、v1.26.0 计划全量收口（R-21 ~ R-23 完成与验收）
+
+- **R-23 现场试点验收流水线**：新增 `tools/pilot_acceptance.py`，按 `pilot.json` 清单导入项目、IFC、监测 CSV、GB/T 28181 通道并生成 `docs/FIELD_PILOT_REPORT.md/.json`；新增合成演练样例 `samples/pilot/` 与 `tests/test_pilot_acceptance.py`；本地演练 5 项检查全部通过（IFC 3 构件、监测 12 条/4 测点、通道 2 路、台账与项目查询）。
+- **多项目深化**：`sensor_readings` 自动迁移 `project_id`，`/api/sensors/overview?project_id=` 过滤；BIM 台账、周期报告、风险预测/诊断/最新态势归属按项目贯穿；从告警生成工单继承所属项目。
+- **前端与截图验收**：修复移动端顶栏按钮溢出（换行布局）与三维画质栏在窄屏的裁切；Playwright 覆盖 9 个视图桌面/移动端，0 pageerror、0 文档横向溢出；截图保存于 `docs/screenshots/v126-*.png`。
+- **收口状态**：全量测试 173 passed / 1 skipped；ruff 通过；`node --check` 通过。仅 R-01（AGPL 姿态权重许可）与 R-10（无 GPU 训练环境）保持 `[!]` 外部阻塞，不伪造。

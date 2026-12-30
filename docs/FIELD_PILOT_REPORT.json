@@ -1,0 +1,82 @@
+{
+  "generated_at": 1798613469.0467193,
+  "pilot_dir": "samples/pilot",
+  "project_id": "pilot-demo",
+  "manifest_notes": "本目录为 R-23 现场试点数据验收流水线的合成演练样例，全部编号/读数/构件均为演示数据，不代表任何真实施工现场。",
+  "checks": [
+    {
+      "name": "project",
+      "ok": true,
+      "detail": "项目 pilot-demo（现场试点演练项目（合成样例））已登记"
+    },
+    {
+      "name": "ifc",
+      "ok": true,
+      "detail": "解析 11 个实体，导入 3 个构件，schema IFC4"
+    },
+    {
+      "name": "sensors",
+      "ok": true,
+      "detail": "接收 12 条，拒绝 0 条"
+    },
+    {
+      "name": "gb28181",
+      "ok": true,
+      "detail": "登记 2 路，拒绝 0 路"
+    },
+    {
+      "name": "ledger",
+      "ok": true,
+      "detail": "BIM 台账 3 个构件，来源 ifc"
+    },
+    {
+      "name": "sensors_query",
+      "ok": true,
+      "detail": "按项目可查询到 4 个测点"
+    }
+  ],
+  "boundary": "现场试点数据接入演练：验证可解析、可入库、可统计；不替代有资质单位出具的正式报告，也不代表真实工地安全结论。",
+  "ifc": {
+    "file": "sample_pilot.ifc",
+    "schema": "IFC4",
+    "entity_count": 11,
+    "component_count": 3,
+    "project_name": "现场试点演练项目"
+  },
+  "sensors": {
+    "file": "sensors.csv",
+    "accepted": 12,
+    "rejected": 0,
+    "rejected_detail": []
+  },
+  "gb28181": {
+    "accepted": 2,
+    "rejected": 0,
+    "rejected_detail": []
+  },
+  "summary": {
+    "project_id": "pilot-demo",
+    "alerts": {
+      "pending": 0,
+      "confirmed": 0,
+      "in_progress": 0,
+      "closed": 0,
+      "active": 0,
+      "total": 0
+    },
+    "work_orders": {
+      "open": 0,
+      "in_progress": 0,
+      "closed": 0,
+      "active": 0,
+      "total": 0
+    }
+  },
+  "sensor_points": [
+    "DB-04",
+    "MS-01",
+    "SW-02",
+    "ZL-03"
+  ],
+  "status": "passed"
+}

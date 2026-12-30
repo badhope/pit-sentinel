@@ -1,0 +1,7 @@
+{
+  "project": {"id": "pilot-demo", "name": "现场试点演练项目（合成样例）", "code": "PILOT-DEMO", "location": "演示场地", "owner": "演练负责人"},
+  "ifc_file": "sample_pilot.ifc",
+  "sensors_csv": "sensors.csv",
+  "channels_file": "channels.json",
+  "notes": "本目录为 R-23 现场试点数据验收流水线的合成演练样例，全部编号/读数/构件均为演示数据，不代表任何真实施工现场。"
+}

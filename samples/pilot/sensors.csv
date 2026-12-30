@@ -1,0 +1,13 @@
+timestamp,sensor_id,kind,value,unit,threshold,quality
+1798598707.0897994,ZL-03,axial_force,3650,kN,3600,good
+1798602307.0897994,ZL-03,axial_force,3720,kN,3600,good
+1798605907.0897994,ZL-03,axial_force,3810,kN,3600,good
+1798609507.0897994,ZL-03,axial_force,3900,kN,3600,good
+1798598707.0897994,DB-04,settlement,18.2,mm,30,good
+1798602307.0897994,DB-04,settlement,19.0,mm,30,good
+1798605907.0897994,DB-04,settlement,22.4,mm,30,good
+1798609507.0897994,DB-04,settlement,24.0,mm,30,good
+1798598707.0897994,SW-02,groundwater_level,-5.52,m,0.12,good
+1798605907.0897994,SW-02,groundwater_level,-5.4,m,0.12,good
+1798609507.0897994,SW-02,groundwater_level,-5.25,m,0.12,good
+1798609507.0897994,MS-01,anchor_force,515,kN,600,good

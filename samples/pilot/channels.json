@@ -1,0 +1,4 @@
+[
+  {"channel_id": "34020000001320000001", "device_id": "34020000002000000001", "name": "南门球机（样例）", "gateway_host": "192.0.2.10", "gateway_port": 5060, "transport": "UDP", "enabled": true},
+  {"channel_id": "34020000001320000002", "device_id": "34020000002000000001", "name": "基坑西侧枪机（样例）", "gateway_host": "192.0.2.10", "gateway_port": 5060, "transport": "TCP", "enabled": true}
+]

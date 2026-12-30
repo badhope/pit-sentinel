@@ -177,7 +177,7 @@ tr:last-child td{border-bottom:0}
 .cam-chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
 .cam-chip{font-size:10px;padding:4px 7px;border-radius:5px;background:var(--soft);color:#516064;font-family:"IBM Plex Mono",monospace}
 .cam-chip.hot{background:var(--red-soft);color:var(--red)}
-.sensor-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.sensor-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:16px}
 .sensor-card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:13px 14px}
 .sensor-card .s-label{font-size:11px;color:var(--muted)}
 .sensor-card .s-value{font-family:"IBM Plex Mono",monospace;font-size:23px;font-weight:600;letter-spacing:-.04em;margin-top:4px}
@@ -252,7 +252,7 @@ body.twin-world-open{overflow:hidden}
 .tw-pad button[data-world-toggle="fly"]{grid-column:3;grid-row:3;color:#ffcf99}
 .tw-pad button.pressing{background:rgba(232,89,12,.88);border-color:rgba(255,255,255,.5)}
 @media (pointer:coarse){.tw-pad{display:grid}.tw-hint{left:auto;right:16px;bottom:196px;transform:none;max-width:200px;text-align:right}}
-@media (max-width:760px){.tw-top{flex-direction:column}.tw-actions{justify-content:flex-start}.tw-hint{display:none}.tw-status{left:10px;bottom:12px;font-size:9px}.tw-pick{left:10px;bottom:54px;width:calc(100vw - 20px);max-height:32vh}.tw-pad{right:10px;bottom:54px}#view-twin.twin-immersive .twin-quality-bar{top:86px;right:10px}}
+@media (max-width:760px){.tw-top{flex-direction:column}.tw-actions{justify-content:flex-start}.tw-hint{display:none}.tw-status{left:10px;bottom:12px;font-size:9px}.tw-pick{left:10px;bottom:54px;width:calc(100vw - 20px);max-height:32vh}.tw-pad{right:10px;bottom:54px}.twin-quality-bar{left:10px;right:10px;top:78px;flex-wrap:wrap;justify-content:center;border-radius:12px;padding:4px 8px;font-size:9px;gap:4px}.twin-quality-bar select{max-width:96px;font-size:9px}#view-twin.twin-immersive .twin-quality-bar{top:86px;left:10px;right:10px}}
 .twin-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px 15px}
 .twin-presets{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:0 16px 14px;border-top:1px dashed var(--line);padding-top:12px}
 .twin-preset{border:1px solid #d7e2df;background:#f7fbfa;color:#315f59;border-radius:999px;padding:6px 11px;font-size:11px;font-weight:600;transition:.18s}
@@ -301,7 +301,7 @@ body.twin-world-open{overflow:hidden}
 @media (max-width:1120px){
   .overview-grid{grid-template-columns:1fr}
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .sensor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sensor-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
   .cam-grid{grid-template-columns:1fr}
   .architecture{grid-template-columns:repeat(2,minmax(0,1fr))}
   .arch-step::after{display:none}
@@ -314,11 +314,12 @@ body.twin-world-open{overflow:hidden}
   .nav button{display:flex;align-items:center;justify-content:center;width:100%;min-height:40px;white-space:normal;padding:8px 2px;font-size:10px;line-height:1.15;text-align:center;border-radius:8px;box-shadow:none}
   .nav button .ico{display:none}
   .nav button.active{box-shadow:inset 0 -2px 0 var(--orange)}
-  .topbar{height:auto;min-height:0;padding:9px 14px;align-items:center;gap:8px;flex-wrap:nowrap}
-  .crumb{flex:1;min-width:0;display:block;font-size:11px;overflow:hidden;white-space:nowrap}
-  .crumb span:not(b){display:none}
-  .crumb b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .top-right{flex-wrap:nowrap;justify-content:flex-end;flex:0 0 auto;gap:6px}
+  .topbar{height:auto;min-height:0;padding:8px 12px;align-items:center;gap:6px;flex-wrap:wrap}
+  .crumb{display:none}
+  .top-right{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-start;gap:6px;min-width:0}
+  .top-right .btn.icon-btn{min-height:32px;padding:5px 9px;font-size:10px}
+  .top-right #apiStatus{font-size:9px;padding:3px 7px}
+  .top-right .project-select{max-width:130px;font-size:10px;min-height:32px}
   .clock{display:none}
   .content{padding:16px 14px 40px}
   .view-head{align-items:flex-start;flex-direction:column}
@@ -740,6 +741,9 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
 .bim-line{font-size:10px;margin-top:6px;line-height:1.5;color:#44504b}
 .bim-reason{font-size:10px;color:var(--orange);margin-top:4px}
 @media (max-width:720px){.risk-forecast{margin:0 12px 10px}.diag-list,.bim-grid{padding:0 12px 12px}}
+.project-select{padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font-size:10px;max-width:170px}
+.project-select[hidden]{display:none}
+@media (max-width:720px){.project-select{max-width:110px;font-size:9px}}
 </style>
 <script defer src="https://fastly.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" onload="window.dispatchEvent(new Event('echarts-ready'))"></script>
 <script type="importmap">
@@ -789,6 +793,7 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
     <div class="topbar">
       <div class="crumb"><span>2026 江苏创青春 · AI+住建</span><span class="dot"></span><span>揭榜挂帅</span><span class="dot"></span><b>06 深基坑施工现场安全智能检测</b></div>
       <div class="top-right">
+        <select id="projectSelect" class="project-select" aria-label="当前项目" title="切换当前项目（监测/告警/工单/报表按项目过滤）" hidden><option value="default">默认项目</option></select>
         <span class="tag" id="apiStatus" title="后端连接状态">检测后端…</span>
         <div class="clock" id="clock">2026-12-28 14:32:08</div>
         <button class="btn ghost icon-btn" id="densityBtn" type="button" title="切换简洁视图 / 完整视图" aria-pressed="true">简洁视图</button>
@@ -1405,6 +1410,8 @@ const state = {
   night: false,
   scenario: 'mixed',
   forecast: null,
+  activeProject: 'default',
+  projects: [],
   auto: false,
   autoTimer: null,
   twinTour: false,
@@ -1616,6 +1623,24 @@ const SENSOR_META = {
 };
 const SENSOR_KEYS = ['axial','water','settle','anchor'];
 function sensorToneClass(tone){ return tone === 'danger' ? 'danger' : tone === 'warn' ? 'warn' : 'ok'; }
+function sensorDisplayRows(){
+  const items = (state.apiEnabled && Array.isArray(state.sensorApiItems) && state.sensorApiItems.length) ? state.sensorApiItems : null;
+  if(items){
+    return items.map(it => {
+      const key = SENSOR_KEYS.find(k => SENSOR_META[k].id === it.sensor_id) || '';
+      const meta = key ? SENSOR_META[key] : { label: (it.kind || '监测点') + ' ' + it.sensor_id, limit: '—', cond: it.domain || '监测' };
+      const raw = Number(it.value);
+      const txt = Number.isFinite(raw) ? (key === 'water' ? raw.toFixed(2) : (Math.abs(raw) >= 100 ? raw.toFixed(0) : raw.toFixed(1))) : '—';
+      const delta = typeof SensorsUI !== 'undefined' ? SensorsUI.fmtDelta(it, key) : (it.rate_1h_pct != null ? `${it.rate_1h_pct}% / 1h` : '—');
+      const limit = it.threshold != null ? `${it.threshold} ${it.unit || ''}` : meta.limit;
+      return { key, sensor_id: it.sensor_id, label: meta.label, valueTxt: `${txt} ${it.unit || ''}`, delta, limit, cond: meta.cond, status: it.status || '正常', tone: it.tone || 'ok' };
+    });
+  }
+  return SENSOR_KEYS.map(k => {
+    const m = SENSOR_META[k], x = state.sensors[k];
+    return { key: k, sensor_id: m.id, label: m.label, valueTxt: `${x.value} ${x.unit || ''}`, delta: x.delta || '—', limit: m.limit, cond: m.cond, status: x.status, tone: x.tone };
+  });
+}
 function renderSensors(){
   const s = state.sensors;
   // overview cards (top strip)：三张迷你卡全部与当前场景/后端时序同步
@@ -1625,17 +1650,12 @@ function renderSensors(){
     const b = $('#sparkBadge-' + k); if(b){ b.textContent = x.status; b.className = 'badge ' + sensorToneClass(x.tone); }
     const d = $('#sparkDelta-' + k); if(d) d.textContent = x.delta || '—';
   });
-  // sensor view cards
+  const displayRows = sensorDisplayRows();
+  // sensor view cards（按当前项目返回的测点动态生成）
   const cards = $('#sensorCards');
-  if(cards) cards.innerHTML = SENSOR_KEYS.map(k => {
-    const x = s[k];
-    return `<div class="sensor-card" data-sensor-card="${k}"><div class="s-label">${esc(x.label)}</div><div class="s-value">${esc(String(x.value))} <small>${esc(x.unit || '')}</small></div><div class="s-meta"><span>${esc(x.delta || '—')}</span><span class="badge ${sensorToneClass(x.tone)}">${esc(x.status)}</span></div><div class="spark-chart" data-sensor="${k}"></div></div>`;
-  }).join('');
+  if(cards) cards.innerHTML = displayRows.map(r => `<div class="sensor-card" data-sensor-card="${esc(r.key || r.sensor_id)}"><div class="s-label">${esc(r.label)}</div><div class="s-value">${esc(r.valueTxt)}</div><div class="s-meta"><span>${esc(r.delta || '—')}</span><span class="badge ${sensorToneClass(r.tone)}">${esc(r.status)}</span></div>${r.key ? `<div class="spark-chart" data-sensor="${esc(r.key)}"></div>` : ''}</div>`).join('');
   // table
-  const rows = SENSOR_KEYS.map(k => {
-    const m = SENSOR_META[k], x = s[k];
-    return [m.label, `${x.value} ${x.unit || ''}`, x.delta || '—', m.limit, m.cond, x.status, x.tone];
-  });
+  const rows = displayRows.map(r => [r.label, r.valueTxt, r.delta || '—', r.limit, r.cond, r.status, r.tone]);
   const focus = String(state.sensorFocus || '').trim().toUpperCase();
   let shown = rows;
   let matched = false;
@@ -1803,7 +1823,7 @@ const SensorsUI = {
     if(!state.apiEnabled || this.loading) return;
     this.loading = true;
     try {
-      const d = await API.request('/api/sensors/overview?hours=24');
+      const d = await API.request(API.withProject('/api/sensors/overview?hours=24'));
       const items = Array.isArray(d.items) ? d.items : [];
       if(items.length){
         state.sensorApiItems = items;
@@ -1811,8 +1831,12 @@ const SensorsUI = {
         items.forEach(it => { byId[it.sensor_id] = it; });
         SENSOR_KEYS.forEach(k => {
           const meta = SENSOR_META[k], it = byId[meta.id];
-          if(!it) return;
           const x = state.sensors[k];
+          if(!it){
+            x.value = '—'; x.delta = '—'; x.status = '未接入'; x.tone = 'ok';
+            state.sensorSeriesApi[k] = [];
+            return;
+          }
           x.value = this.fmtValue(it.value, k);
           x.unit = it.unit || x.unit;
           x.delta = this.fmtDelta(it, k);
@@ -1824,6 +1848,10 @@ const SensorsUI = {
         const tag = $('#sensorSourceTag');
         if(tag) tag.textContent = `后端 API · ${d.count || items.length} 测点 · 24h`;
       } else {
+        state.sensorApiItems = [];
+        if(state.activeProject && state.activeProject !== 'default'){
+          SENSOR_KEYS.forEach(k => { const x = state.sensors[k]; x.value = '—'; x.delta = '—'; x.status = '未接入'; x.tone = 'ok'; state.sensorSeriesApi[k] = []; });
+        }
         const tag = $('#sensorSourceTag'); if(tag) tag.textContent = '后端暂无监测读数 · 显示本地演示';
       }
       renderSensors();
@@ -2027,6 +2055,12 @@ const LiveCamerasUI = {
 
 /* ================= 完整程序：FastAPI 后端接入层 ================= */
 const API = {
+  pid(){ return state.activeProject || 'default'; },
+  withProject(url, pid){
+    const p = pid === undefined ? this.pid() : (pid || 'default');
+    if(!p || p === 'default') return url;
+    return url + (url.includes('?') ? '&' : '?') + 'project_id=' + encodeURIComponent(p);
+  },
   async request(url, opts = {}){
     const r = await fetch(url, { cache: 'no-store', ...opts });
     if(!r.ok){
@@ -2049,7 +2083,7 @@ const API = {
         if(dm && Array.isArray(dm.items) && dm.items.length) state.domains = dm.items;
       } catch(e){ /* 旧后端无 domains 接口时保留内置列表 */ }
       renderDomainBar();
-      let d = await this.request('/api/dashboard');
+      let d = await this.request(this.withProject('/api/dashboard'));
       if((!d.alerts || !d.alerts.length) && !d.latest){
         try { d = await this.request('/api/demo/seed', { method:'POST' }); } catch(e){ /* 保留空台账 */ }
       }
@@ -2066,9 +2100,10 @@ const API = {
     }
   },
   connectEvents(){
-    if (typeof EventSource === 'undefined' || this._es) return;
+    if (typeof EventSource === 'undefined') return;
+    if (this._es) { try { this._es.close(); } catch(e){} this._es = null; }
     try {
-      const es = new EventSource('/api/events');
+      const es = new EventSource(this.withProject('/api/events'));
       this._es = es;
       es.addEventListener('dashboard', ev => {
         try {
@@ -2079,20 +2114,49 @@ const API = {
     } catch (e) { console.warn('SSE unavailable, keep manual refresh', e); }
   },
   async runScenario(sc){
-    await this.request('/api/demo/run/' + encodeURIComponent(sc), { method:'POST' });
-    return this.request('/api/dashboard');
+    await this.request(this.withProject('/api/demo/run/' + encodeURIComponent(sc)), { method:'POST' });
+    return this.request(this.withProject('/api/dashboard'));
   },
   async transition(id, action){
     await this.request('/api/alerts/' + encodeURIComponent(id) + '/transition', {
       method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ action })
     });
-    return this.request('/api/dashboard');
+    return this.request(this.withProject('/api/dashboard'));
   },
   async reset(){
+    state.activeProject = 'default';
     return this.request('/api/demo/reset', { method:'POST' });
   },
   async domainDemo(id){
     return this.request('/api/domains/' + encodeURIComponent(id) + '/demo', { method:'POST' });
+  }
+};
+const ProjectSelect = {
+  render(projects, active){
+    const sel = $('#projectSelect'); if(!sel) return;
+    const list = Array.isArray(projects) ? projects : [];
+    if(!list.length){ sel.hidden = true; return; }
+    sel.hidden = !state.apiEnabled;
+    const cur = active || state.activeProject || 'default';
+    sel.innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name || p.id)}</option>`).join('');
+    sel.value = list.some(p => p.id === cur) ? cur : 'default';
+    sel.title = '切换当前项目：监测/告警/工单/报表按项目过滤';
+  },
+  async switchTo(pid){
+    if(!state.apiEnabled || !pid) return;
+    state.activeProject = pid;
+    const sel = $('#projectSelect'); if(sel) sel.value = pid;
+    try {
+      const d = await API.request(API.withProject('/api/dashboard', pid));
+      applyRemoteDashboard(d);
+      SensorsUI.load(true);
+      if(typeof BIMUI !== 'undefined') BIMUI.load(true);
+      if(typeof WOUI !== 'undefined') WOUI.load(true);
+      if(typeof SystemUI !== 'undefined' && state.view === 'system') SystemUI.load();
+      API.connectEvents();
+      const p = (state.projects || []).find(x => x.id === pid);
+      toast('已切换项目：' + (p ? p.name : pid));
+    } catch(e){ toast('项目切换失败：' + (e.message || '请重试')); }
   }
 };
 function setApiBadge(on, label){
@@ -2141,6 +2205,9 @@ function deriveScenarioFromLatest(latest){
 }
 function applyRemoteDashboard(d){
   if(!d || !d.connected) return;
+  if(Array.isArray(d.projects)) state.projects = d.projects;
+  if(d.active_project) state.activeProject = d.active_project;
+  if(typeof ProjectSelect !== 'undefined') ProjectSelect.render(state.projects, state.activeProject);
   state.forecast = d.forecast || null;
   if(Array.isArray(d.alerts)) state.alerts = d.alerts.map(mapBackendAlert);
   const latest = d.latest || null;
@@ -2180,6 +2247,7 @@ function applyRemoteDashboard(d){
   if(state.apiEnabled && typeof SensorsUI !== 'undefined') SensorsUI.load(true);
 }
 
+$('#projectSelect')?.addEventListener('change', e => ProjectSelect.switchTo(e.target.value));
 $('#nightBtn').addEventListener('click', () => { state.night = !state.night; $('#nightBtn').classList.toggle('primary', state.night); $('#nightBtn').setAttribute('aria-pressed', String(state.night)); renderAll(); toast(state.night ? '已切换：夜间工况与夜间 HDRI 环境' : '已恢复：日间工况'); });
 $('#resetBtn').addEventListener('click', resetAll);
 $('#exportAlertsBtn').addEventListener('click', () => {
@@ -2205,7 +2273,7 @@ $('#exportAlertsBtn').addEventListener('click', () => {
 $('#reportBtn')?.addEventListener('click', async () => {
   if(!state.apiEnabled){ toast('连接 FastAPI 后端后可导出真实监测周报'); return; }
   try {
-    const r = await fetch('/api/reports/periodic?days=7&format=markdown');
+    const r = await fetch(API.withProject('/api/reports/periodic?days=7&format=markdown'));
     if(!r.ok) throw new Error('HTTP ' + r.status);
     const txt = await r.text();
     const d = new Date(); const p = n => String(n).padStart(2, '0');
@@ -2760,7 +2828,7 @@ const BIMUI = {
     }
     if(this.loaded && !force && this.data) { this.render(); return; }
     try {
-      this.data = await API.request('/api/bim/components');
+      this.data = await API.request(API.withProject('/api/bim/components'));
       this.loaded = true; this.render();
     } catch(e){
       if(tag) tag.textContent = '加载失败';
@@ -2811,7 +2879,7 @@ const WOUI = {
     const host = $('#woList'), tag = $('#woSummaryTag'); if(!host) return;
     if(!state.apiEnabled){ if(tag) tag.textContent = '静态演示模式'; host.innerHTML = '<div class="empty" style="grid-column:1/-1">连接 FastAPI 后端后显示隐患工单闭环</div>'; return; }
     if(this.loaded && !force && this.data){ this.render(); return; }
-    try { this.data = await API.request('/api/work-orders'); this.loaded = true; this.render(); }
+    try { this.data = await API.request(API.withProject('/api/work-orders')); this.loaded = true; this.render(); }
     catch(e){ if(tag) tag.textContent = '加载失败'; host.innerHTML = '<div class="empty" style="grid-column:1/-1">工单加载失败</div>'; }
   },
   render(){
@@ -3143,7 +3211,7 @@ const SystemUI = {
         API.request('/api/ready'), API.request('/api/metrics'), API.request('/api/audit?limit=20'),
         API.request('/api/config/thresholds'), API.request('/api/auth/context'),
         API.request('/api/evaluation/summary'), API.request('/api/evidence/archives?limit=1'),
-        API.request('/api/diagnostics')
+        API.request(API.withProject('/api/diagnostics'))
       ]);
       const ready = readyR.status === 'fulfilled' ? readyR.value : null;
       const metrics = metricsR.status === 'fulfilled' ? metricsR.value : null;

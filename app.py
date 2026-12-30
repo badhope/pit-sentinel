@@ -65,6 +65,7 @@ def _apply_mqtt_readings(readings: list[SensorReading]) -> dict[str, Any]:
         camera_id=os.environ.get("PITSENTINEL_MQTT_CAMERA_ID", "MQTT"),
         timestamp=time.time(),
         sensors=readings,
+        project_id=os.environ.get("PITSENTINEL_MQTT_PROJECT_ID", "default") or "default",
     )
     return ingest_frame(frame, None)
 
@@ -146,7 +147,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.25.0",
+    version="1.26.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -671,8 +672,11 @@ def _persist_camera_result(camera_id: str, result: dict[str, Any], frame: Any = 
     new_alerts = [a for a in alerts if a.get("dedupe_key") not in existing_keys]
     if new_alerts:
         _notify_alert_channels(new_alerts)
+    project_id = str(result.get("project_id") or os.environ.get("PITSENTINEL_CAMERA_PROJECT_ID", "default") or "default")
+    result["project_id"] = project_id
     snapshot = {
         "camera_id": camera_id, "timestamp": result.get("timestamp"), "domain": "deep_pit", "site_id": "default",
+        "project_id": project_id,
         "detections": result.get("detections", []), "environment": result.get("environment", {}),
         "sensors": result.get("sensors", []), "risk_score": result.get("risk_score"),
         "risk_level": result.get("risk_level"), "zones": result.get("zones"),
@@ -689,7 +693,8 @@ def _persist_camera_result(camera_id: str, result: dict[str, Any], frame: Any = 
         except Exception:  # noqa: BLE001
             continue
     if reads:
-        store.record_sensor_readings(camera_id, float(result.get("timestamp") or now), reads, domain="deep_pit")
+        store.record_sensor_readings(camera_id, float(result.get("timestamp") or now), reads,
+                                     domain="deep_pit", project_id=project_id)
     result["alerts"] = alerts
     result["stats"] = store.stats()
     _set_latest(result)
@@ -804,11 +809,14 @@ def ingest_frame(frame: FrameIn, _auth: None = Depends(require_write_auth)) -> d
         if _should_store_evidence(alert, snap, now):
             store.add_evidence(alert["id"], "frame", snap, ts=now)
     readings = store.record_sensor_readings(
-        frame.camera_id, frame.timestamp, frame.sensors, domain=frame.domain, site_id=frame.site_id
+        frame.camera_id, frame.timestamp, frame.sensors, domain=frame.domain, site_id=frame.site_id,
+        project_id=getattr(frame, "project_id", "default") or "default",
     )
     result["sensor_readings_persisted"] = readings
     result["alerts"] = alerts
-    result["stats"] = store.stats()
+    result["project_id"] = getattr(frame, "project_id", "default") or "default"
+    result["stats"] = (store.project_summary(frame.project_id)["alerts"]
+                       if getattr(frame, "project_id", "default") not in ("", "default") else store.stats())
     _set_latest(result)
     _bump_state()
     if alerts:
@@ -1050,15 +1058,19 @@ def latest_state() -> dict[str, Any]:
 
 
 @app.get("/api/risk/forecast")
-def risk_forecast(horizon_hours: float = 1.0) -> dict[str, Any]:
-    """R-15 可解释风险预测：未来 1h/4h 高风险升级概率与驱动因素。"""
-    return _risk_forecast(max(1.0, min(4.0, float(horizon_hours or 1.0))))
+def risk_forecast(horizon_hours: float = 1.0, project_id: str = "default") -> dict[str, Any]:
+    """R-15 可解释风险预测：未来 1h/4h 高风险升级概率与驱动因素（可按项目过滤）。"""
+    if project_id and project_id != "default" and not store.get_project(project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    return _risk_forecast(max(1.0, min(4.0, float(horizon_hours or 1.0))), project_id=project_id)
 
 
 @app.get("/api/reports/periodic")
-def periodic_report(days: int = 7, format: str = "json"):
-    """R-16 周期监测报告：周报/月报 JSON 或 Markdown 下载。"""
-    payload = build_periodic_report(store, days=days, latest=_get_latest())
+def periodic_report(days: int = 7, format: str = "json", project_id: str = "default"):
+    """R-16 周期监测报告：周报/月报 JSON 或 Markdown 下载（可按项目过滤）。"""
+    if project_id and project_id != "default" and not store.get_project(project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    payload = build_periodic_report(store, days=days, latest=_latest_for_project(project_id), project_id=project_id or "default")
     if str(format or "").lower() in {"md", "markdown"}:
         filename = f"pitsentinel_periodic_{int(payload['period']['days'])}d.md"
         return PlainTextResponse(
@@ -1069,15 +1081,17 @@ def periodic_report(days: int = 7, format: str = "json"):
 
 
 @app.get("/api/diagnostics")
-def diagnostics() -> dict[str, Any]:
-    """R-17 设备/通信/存储健康诊断中心：汇总就绪探针、摄像头、监测点、资产与 MQTT/状态后端。"""
+def diagnostics(project_id: str = "default") -> dict[str, Any]:
+    """R-17 设备/通信/存储健康诊断中心（可按项目过滤监测点）。"""
+    if project_id and project_id != "default" and not store.get_project(project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
     ready = readiness()
     checks = ready.get("checks", {})
     cams = camera_manager.list_cameras()
     running_cams = sum(1 for c in cams if c.get("running"))
     err_cams = [c.get("camera_id") for c in cams if c.get("last_error")]
     try:
-        sensors = store.sensor_overview(hours=24)
+        sensors = store.sensor_overview(hours=24, project_id=project_id or "default")
     except Exception:  # noqa: BLE001
         sensors = []
     danger = sum(1 for s in sensors if s.get("tone") == "danger")
@@ -1110,14 +1124,17 @@ def diagnostics() -> dict[str, Any]:
     else:
         overall = "ok"
     return {"status": overall, "version": app.version, "generated_at": time.time(), "items": items,
+            "project_id": project_id or "default",
             "summary": {"ok": sum(1 for i in items if i["status"] == "ok"), "warn": sum(1 for i in items if i["status"] == "warn"),
                         "error": sum(1 for i in items if i["status"] == "error"), "idle": sum(1 for i in items if i["status"] == "idle")}}
 
 
 @app.get("/api/bim/components")
-def bim_components() -> dict[str, Any]:
-    """R-18 BIM 构件—监测点—摄像头—告警映射台账（优先使用已导入的 IFC 构件）。"""
-    return build_bim_ledger(store, camera_list=camera_manager.list_cameras())
+def bim_components(project_id: str = "default") -> dict[str, Any]:
+    """R-18 BIM 构件—监测点—摄像头—告警映射台账（优先使用已导入的 IFC 构件，可按项目过滤）。"""
+    if project_id and project_id != "default" and not store.get_project(project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    return build_bim_ledger(store, camera_list=camera_manager.list_cameras(), project_id=project_id or "default")
 
 
 @app.post("/api/bim/ifc/import")
@@ -1254,7 +1271,8 @@ def create_work_order_from_alert(alert_id: str) -> dict[str, Any]:
     if existing:
         return {"ok": True, "item": existing[0], "existing": True, "stats": store.work_order_stats()}
     title = f"处置告警：{alert.get('title') or alert_id}"
-    order = store.create_work_order(title, alert_id=alert_id, priority="high" if alert.get("severity") == "high" else "medium")
+    order = store.create_work_order(title, alert_id=alert_id, project_id=str(alert.get("project_id") or "default"),
+                                    priority="high" if alert.get("severity") == "high" else "medium")
     store.audit("api", "work_order.from_alert", "work_order", str(order["id"]), {"alert_id": alert_id})
     return {"ok": True, "item": order, "existing": False, "stats": store.work_order_stats()}
 
@@ -1599,17 +1617,28 @@ def _run_demo_scenario(scenario: str, project_id: str = "default") -> dict[str, 
     return result
 
 
+def _latest_for_project(project_id: str | None) -> dict[str, Any] | None:
+    raw = _get_latest()
+    if not raw:
+        return None
+    pid = project_id or "default"
+    if str(raw.get("project_id") or "default") != pid:
+        return None
+    return {**raw}
+
+
 def _risk_forecast(horizon_hours: float = 1.0, project_id: str | None = None) -> dict[str, Any]:
+    pid = project_id or "default"
     try:
-        sensors = store.sensor_overview(hours=24)
+        sensors = store.sensor_overview(hours=24, project_id=pid)
     except Exception:  # noqa: BLE001
         sensors = []
-    return build_risk_forecast(_get_latest(), store.list_alerts(project_id=project_id), sensors, horizon_hours)
+    return build_risk_forecast(_latest_for_project(pid), store.list_alerts(project_id=pid), sensors, horizon_hours)
 
 
 def dashboard_payload(project_id: str = "default") -> dict[str, Any]:
     latest = None
-    raw_latest = _get_latest()
+    raw_latest = _latest_for_project(project_id)
     if raw_latest is not None:
         latest = {**raw_latest}
         if "scenario" not in latest:
@@ -1627,7 +1656,7 @@ def dashboard_payload(project_id: str = "default") -> dict[str, Any]:
         "stats": store.project_summary(project_id)["alerts"] if project_id != "default" else store.stats(),
         "scenarios": list(DEMO_SCENARIOS),
         "domains": [{"id": p["id"], "name": p["name"], "category": p["category"]} for p in domain_registry.list()],
-        "forecast": _risk_forecast(1.0, project_id=project_id if project_id != "default" else None),
+        "forecast": _risk_forecast(1.0, project_id=project_id),
         "work_orders": (store.project_summary(project_id)["work_orders"] if project_id != "default" else store.work_order_stats()),
         "projects": store.list_projects(),
         "active_project": project_id,
@@ -1644,8 +1673,10 @@ def dashboard(project_id: str = "default") -> dict[str, Any]:
 
 
 @app.get("/api/events")
-async def events(request: Request) -> EventSourceResponse:
-    """SSE 实时推送：边缘端上报、场景触发、告警流转或重置时推送最新 dashboard。"""
+async def events(request: Request, project_id: str = "default") -> EventSourceResponse:
+    """SSE 实时推送：按项目推送最新 dashboard（默认 default）。"""
+    if project_id and project_id != "default" and not store.get_project(project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
     async def event_generator():
         last_version = -1
         while True:
@@ -1654,7 +1685,7 @@ async def events(request: Request) -> EventSourceResponse:
             current = _state_version()
             if current != last_version:
                 last_version = current
-                yield {"event": "dashboard", "data": json.dumps(dashboard_payload(), ensure_ascii=False)}
+                yield {"event": "dashboard", "data": json.dumps(dashboard_payload(project_id or "default"), ensure_ascii=False)}
             await asyncio.sleep(0.5)
 
     return EventSourceResponse(event_generator(), ping=15)
@@ -1755,19 +1786,22 @@ def run_domain_demo(domain_id: str, _auth: None = Depends(require_write_auth)) -
 
 
 @app.get("/api/sensors")
-def list_sensors() -> dict[str, Any]:
-    return {"items": store.list_sensors()}
+def list_sensors(project_id: str = "default") -> dict[str, Any]:
+    return {"items": store.list_sensors(project_id=project_id or "default"), "project_id": project_id or "default"}
 
 
 @app.get("/api/sensors/overview")
-def sensors_overview(hours: float = 24.0, domain: str | None = None) -> dict[str, Any]:
-    items = store.sensor_overview(hours=hours, domain=domain)
-    return {"hours": hours, "domain": domain or "", "items": items, "count": len(items)}
+def sensors_overview(hours: float = 24.0, domain: str | None = None, project_id: str = "default") -> dict[str, Any]:
+    if project_id and project_id != "default" and not store.get_project(project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    items = store.sensor_overview(hours=hours, domain=domain, project_id=project_id or "default")
+    return {"hours": hours, "domain": domain or "", "project_id": project_id or "default", "items": items, "count": len(items)}
 
 
 @app.get("/api/sensors/{sensor_id}/history")
-def sensor_history(sensor_id: str, hours: float = 24.0) -> dict[str, Any]:
-    return {"sensor_id": sensor_id, "hours": hours, "items": store.sensor_history(sensor_id, hours)}
+def sensor_history(sensor_id: str, hours: float = 24.0, project_id: str = "default") -> dict[str, Any]:
+    return {"sensor_id": sensor_id, "hours": hours, "project_id": project_id or "default",
+            "items": store.sensor_history(sensor_id, hours, project_id=project_id or "default")}
 
 
 @app.get("/api/graph")

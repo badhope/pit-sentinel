@@ -8,11 +8,12 @@ from typing import Any
 from .forecast import build_risk_forecast
 
 
-def build_periodic_report(store: Any, days: int = 7, *, latest: dict[str, Any] | None = None, now: float | None = None) -> dict[str, Any]:
+def build_periodic_report(store: Any, days: int = 7, *, latest: dict[str, Any] | None = None,
+                          now: float | None = None, project_id: str | None = None) -> dict[str, Any]:
     now = time.time() if now is None else float(now)
     days = max(1, int(days or 7))
     since = now - days * 86400.0
-    alerts = store.list_alerts()
+    alerts = store.list_alerts(project_id=project_id)
     period_alerts = [a for a in alerts if float(a.get("created_at") or 0) >= since]
     by_rule: dict[str, int] = {}
     by_severity: dict[str, int] = {}
@@ -28,7 +29,7 @@ def build_periodic_report(store: Any, days: int = 7, *, latest: dict[str, Any] |
     closure_rate = round(closed / len(period_alerts), 4) if period_alerts else 0.0
     sensors = []
     try:
-        sensors = store.sensor_overview(hours=max(24.0, days * 24.0))
+        sensors = store.sensor_overview(hours=max(24.0, days * 24.0), project_id=project_id)
     except Exception:  # noqa: BLE001
         sensors = []
     abnormal = [s for s in sensors if s.get("tone") in {"danger", "warn"}]
@@ -41,6 +42,7 @@ def build_periodic_report(store: Any, days: int = 7, *, latest: dict[str, Any] |
     return {
         "title": "基坑哨兵 · 深基坑施工安全周期监测报告",
         "project": "赛题 06 / 深基坑施工现场安全智能检测",
+        "project_id": project_id or "default",
         "generated_at": datetime.fromtimestamp(now).isoformat(timespec="seconds"),
         "period": {"days": days, "since": since, "until": now},
         "summary": {
@@ -72,7 +74,7 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines = [
         f"# {report['title']}",
         "",
-        f"> 生成时间：{report['generated_at']}；周期：最近 {report['period']['days']} 天；项目：{report['project']}",
+        f"> 生成时间：{report['generated_at']}；周期：最近 {report['period']['days']} 天；项目：{report['project']}；项目ID：{report.get('project_id', 'default')}",
         "",
         "## 1. 周期概要",
         "",
