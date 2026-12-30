@@ -1633,7 +1633,16 @@ def _risk_forecast(horizon_hours: float = 1.0, project_id: str | None = None) ->
         sensors = store.sensor_overview(hours=24, project_id=pid)
     except Exception:  # noqa: BLE001
         sensors = []
-    return build_risk_forecast(_latest_for_project(pid), store.list_alerts(project_id=pid), sensors, horizon_hours)
+    alerts = store.list_alerts(project_id=pid)
+    latest = _latest_for_project(pid)
+    if latest is None:
+        # 多项目共用一套 worker 最新帧缓存：当前项目最新帧不可用时，用本项目未闭环告警级别回退估算，
+        # 避免界面出现“风险 76 但预测当前风险 0/100”的割裂。
+        active = [a for a in alerts if str(a.get("status")) not in {"closed", "已销项"}]
+        if active:
+            rank = {"high": 85, "medium": 65, "low": 45}
+            latest = {"risk_score": max(rank.get(str(a.get("severity") or ""), 45) for a in active), "project_id": pid}
+    return build_risk_forecast(latest, alerts, sensors, horizon_hours)
 
 
 def dashboard_payload(project_id: str = "default") -> dict[str, Any]:
