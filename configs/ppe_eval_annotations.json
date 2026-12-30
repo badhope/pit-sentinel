@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "description": "基坑哨兵 PPE 检测器评测基准标注（AI 生成演示素材 base_ppe.jpg，2047x1152；3 名人员，均佩戴安全帽、穿反光背心）。仅用于阈值标定与回归对比，不代表现场真实数据精度。",
+  "image_size": [2047, 1152],
+  "classes": ["person", "hardhat", "safety_vest"],
+  "boxes": [
+    {"label": "person", "bbox": [250, 248, 580, 1040], "worker": "left"},
+    {"label": "hardhat", "bbox": [388, 226, 518, 336], "worker": "left"},
+    {"label": "safety_vest", "bbox": [283, 347, 516, 666], "worker": "left"},
+    {"label": "person", "bbox": [512, 247, 794, 1006], "worker": "middle"},
+    {"label": "hardhat", "bbox": [614, 251, 731, 353], "worker": "middle"},
+    {"label": "safety_vest", "bbox": [549, 371, 781, 658], "worker": "middle"},
+    {"label": "person", "bbox": [690, 194, 998, 970], "worker": "right"},
+    {"label": "hardhat", "bbox": [722, 198, 850, 306], "worker": "right"},
+    {"label": "safety_vest", "bbox": [752, 324, 972, 654], "worker": "right"}
+  ]
+}

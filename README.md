@@ -135,6 +135,8 @@ start.bat
 
 52. **生产安全加固收口（R-09）**：`PITSENTINEL_PRODUCTION=1` 启动时执行严格安全校验（禁止匿名管理员/CORS `*`/弱 JWT 密钥/无效鉴权配置），错误信息逐条列出修复项；新增 `.env.example` 生产配置模板与 README 生产部署章节；演示默认行为不变。
 
+53. **PPE 检测器精度评估与阈值标定（R-02）**：新增 `tools/eval_ppe_dataset.py` 与 `configs/ppe_eval_annotations.json`，用单张 AI 生成演示素材扩增 38 帧（342 个真实框：person/hardhat/safety_vest），真实 CC-BY-4.0 PPE ONNX 权重跑 0.30/0.35/0.45/0.50/0.60/0.70 阈值扫描；报告见 [`docs/PPE_EVALUATION_REPORT.md`](docs/PPE_EVALUATION_REPORT.md)（推荐 `PITSENTINEL_DET_CONF=0.50`，F1 0.9956；明确标注合成数据边界与无负样本限制）。R-01 真实姿态权重因只有 AGPL 来源，标记阻塞不采用。
+
 ## 深基坑 R1–R8 规则场景
 
 | 规则 | 场景 / 触发帧 | 判定与分级 | 前端与 3D 联动 |
@@ -191,7 +193,7 @@ start.bat
 │   ├── index.html          # 一体化前端（由 tools/build_web.py 生成）
 │   ├── assets/             # 8 类高清 PBR 贴图/法线/粗糙度、360° 环境全景、日/夜背景、监控底图、CC0 glTF 模型及授权文件
 │   └── vendor/             # three.module.js、addons/、cannon-es.js、echarts.min.js
-├── tests/                  # 141 项自动测试（140 常规 + 1 可选 Playwright E2E；含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
+├── tests/                  # 144 项自动测试（143 常规 + 1 可选 Playwright E2E；含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
 ├── tools/                  # 边缘视频入口、前端重建脚本、RF-DETR 训练/导出辅助
 ├── deploy/                 # PostGIS 初始化 SQL、OTel Collector 配置
 ├── docs/                   # 能力覆盖矩阵、现场旁路试点与评估方案、素材来源与许可清单
@@ -274,7 +276,7 @@ cd 基坑哨兵_后端
 python3 -m unittest discover -s tests -v
 ```
 
-当前 **141 项测试（140 常规 + 1 可选 Playwright E2E）**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑/姿态关键点区域、YOLOv5/v8、RF-DETR 与 YOLO-pose ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、告警分页过滤与字段级 diff、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、Alembic 初始迁移升级、应用 lifespan 启停、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 140 项常规测试全部通过（无 ONNX 模型时检测器相关用例自动跳过）；`PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 可运行真实浏览器 E2E（CI 已配置可选 `e2e` job）；
+当前 **144 项测试（143 常规 + 1 可选 Playwright E2E）**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑/姿态关键点区域、YOLOv5/v8、RF-DETR 与 YOLO-pose ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、告警分页过滤与字段级 diff、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、Alembic 初始迁移升级、应用 lifespan 启停、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 143 项常规测试全部通过（无 ONNX 模型时检测器相关用例自动跳过）；`PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 可运行真实浏览器 E2E（CI 已配置可选 `e2e` job）；
 
 ## 前端修改后的同步方式
 
