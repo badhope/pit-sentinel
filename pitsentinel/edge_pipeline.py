@@ -80,8 +80,10 @@ class EdgePipeline:
             "vehicle": "truck",
         }.get(key, key)
 
-    def _apply_ppe_assignment(self, raw: list[dict[str, Any]], poses: list[Any] | None = None) -> list[dict[str, Any]]:
-        """Track raw detections, assign Hardhat/Safety Vest to persons, smooth, emit schema labels."""
+    def _apply_ppe_assignment(
+        self, raw: list[dict[str, Any]], poses: list[Any] | None = None,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Track raw detections, assign Hardhat/Safety Vest to persons, smooth, emit schema labels + PPE 状态汇总。"""
         normalized = [{**d, "label": self._normalize_ppe_label(d.get("label", ""))} for d in raw]
         tracked = self.tracker.update(normalized)
         persons = [d for d in tracked if d["label"] == "person"]
@@ -90,7 +92,14 @@ class EdgePipeline:
         direct_ppe = [d for d in tracked if d["label"] in {"no_helmet", "no_vest"}]
         others = [d for d in tracked if d["label"] not in {"person", "hardhat", "safety_vest", "no_helmet", "no_vest"}]
         statuses = self.ppe_smoother.update(assign_ppe(persons, hardhats, vests, poses=poses)) if self.ppe_smoother else []
-        return others + persons + direct_ppe + violations_from_statuses(statuses)
+        ppe_status = [
+            {
+                "track_id": st.track_id, "has_hardhat": bool(st.has_hardhat),
+                "has_vest": bool(st.has_vest), "has_pose": bool(st.pose is not None),
+            }
+            for st in statuses
+        ]
+        return others + persons + direct_ppe + violations_from_statuses(statuses), ppe_status
 
     def process_frame(
         self,
@@ -102,11 +111,11 @@ class EdgePipeline:
         self.frame_index += 1
         raw = [d.to_schema_dict() for d in self.detector.infer(image_bgr)]
         poses = self.pose_estimator.infer_poses(image_bgr) if self.pose_estimator is not None else None
-        detections = (
-            self._apply_ppe_assignment(raw, poses=poses)
-            if self.ppe_smoother is not None
-            else self.tracker.update(raw)
-        )
+        ppe_status: list[dict[str, Any]] = []
+        if self.ppe_smoother is not None:
+            detections, ppe_status = self._apply_ppe_assignment(raw, poses=poses)
+        else:
+            detections = self.tracker.update(raw)
         if self.calibrator is not None:
             for d in detections:
                 # Skip detections without usable geometry; schema validator also guards.
@@ -142,6 +151,8 @@ class EdgePipeline:
                 "raw_events": len(raw_events),
                 "confirmed_events": len(confirmed),
             }
+        if ppe_status:
+            result["ppe_status"] = ppe_status
         if poses is not None:
             result["poses"] = [p.to_dict() if hasattr(p, "to_dict") else p for p in poses]
         if self.zone_monitor is not None:

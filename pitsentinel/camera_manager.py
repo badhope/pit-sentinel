@@ -409,15 +409,27 @@ class CameraManager:
                 entry.latest_result = result
                 detections = result.get("detections", []) or []
                 events = result.get("events", []) or []
+                ppe_status = result.get("ppe_status") or []
+                if ppe_status:
+                    # PPE 归属后 hardhat/safety_vest 原始框被归属到人员，计数改从 ppe_status 汇总
+                    hardhats_count = sum(1 for p in ppe_status if p.get("has_hardhat"))
+                    vests_count = sum(1 for p in ppe_status if p.get("has_vest"))
+                    no_helmet_count = sum(1 for p in ppe_status if not p.get("has_hardhat"))
+                    no_vest_count = sum(1 for p in ppe_status if not p.get("has_vest"))
+                else:
+                    hardhats_count = sum(1 for d in detections if d.get("label") == "hardhat")
+                    vests_count = sum(1 for d in detections if d.get("label") == "safety_vest")
+                    no_helmet_count = sum(1 for d in detections if d.get("label") == "no_helmet")
+                    no_vest_count = sum(1 for d in detections if d.get("label") == "no_vest")
                 entry.latest_counts = {
                     "detections": len(detections),
                     "persons": sum(1 for d in detections if d.get("label") in {"person", "worker"}),
                     "machinery": sum(1 for d in detections if d.get("label") in {"machinery", "excavator", "crane"}),
                     "vehicles": sum(1 for d in detections if d.get("label") in {"truck", "vehicle"}),
-                    "hardhats": sum(1 for d in detections if d.get("label") == "hardhat"),
-                    "vests": sum(1 for d in detections if d.get("label") == "safety_vest"),
-                    "no_helmet": sum(1 for d in detections if d.get("label") == "no_helmet"),
-                    "no_vest": sum(1 for d in detections if d.get("label") == "no_vest"),
+                    "hardhats": hardhats_count,
+                    "vests": vests_count,
+                    "no_helmet": no_helmet_count,
+                    "no_vest": no_vest_count,
                     "events": len(events),
                     "risk_score": int(result.get("risk_score") or 0),
                 }

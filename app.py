@@ -99,7 +99,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.16.0",
+    version="1.17.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -219,7 +219,7 @@ def _default_assets() -> list[dict[str, Any]]:
             "id": f"GW-{pid}", "name": f"{pack.name} · 边缘网关", "kind": "gateway", "domain": pid,
             "location": "现场边缘机房" if pid != "tunnel" else "隧道口弱电箱",
             "last_heartbeat": now - gateway_offsets.get(pid, 120),
-            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.16.0", "domains": pack.name},
+            "meta": {"protocol": "MQTT/HTTPS", "firmware": "edge-1.17.0", "domains": pack.name},
         })
     return assets
 
@@ -533,7 +533,10 @@ def _build_camera_pipeline(camera_id: str) -> EdgePipeline:
             detector = build_rfdetr_detector(ppe_model, conf_threshold=conf)
         else:
             from pitsentinel.detector import build_ppe_detector
-            detector = build_ppe_detector(ppe_model, conf_threshold=conf)
+            detector = build_ppe_detector(
+                ppe_model, conf_threshold=conf,
+                resize_mode=os.environ.get("PITSENTINEL_PPE_RESIZE", "letterbox"),
+            )
         ppe_assignment = True  # 多类 PPE 模型输出 Hardhat/Safety Vest，必须走归属/平滑
     else:
         person_model = Path(os.environ.get("PITSENTINEL_PERSON_MODEL", str(BASE_DIR / "models" / "yolox_s.onnx")))

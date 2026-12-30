@@ -142,3 +142,25 @@ class EdgePipelinePPETests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PPEPipelineStatusTests(unittest.TestCase):
+    def test_pipeline_emits_ppe_status_and_no_violation_when_compliant(self):
+        import numpy as np
+        from pitsentinel.detector import Detection
+        from pitsentinel.edge_pipeline import EdgePipeline
+
+        class _Det:
+            def infer(self, _img):
+                return [
+                    Detection("person", "Person", 0.9, (20, 30, 120, 230)),
+                    Detection("hardhat", "Hardhat", 0.9, (45, 20, 95, 60)),
+                    Detection("safety_vest", "Safety Vest", 0.9, (30, 90, 110, 180)),
+                ]
+        pipe = EdgePipeline(detector=_Det(), enable_temporal_gate=False,
+                            enable_ppe_assignment=True, ppe_smoothing_window=1)
+        result = pipe.process_frame(np.zeros((240, 160, 3), dtype=np.uint8), timestamp=1.0)
+        self.assertEqual(len(result.get("ppe_status", [])), 1)
+        self.assertTrue(result["ppe_status"][0]["has_hardhat"])
+        self.assertTrue(result["ppe_status"][0]["has_vest"])
+        self.assertFalse(any(d["label"] in {"no_helmet", "no_vest"} for d in result["detections"]))

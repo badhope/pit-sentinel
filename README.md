@@ -30,6 +30,12 @@
 |---|---|
 | ![真实摄像头接入与证据片段](docs/screenshots/live-cameras-clips.png) | 由 `/api/cameras` 系列接口驱动，完整程序模式下实时可用 |
 
+### 真实多类 PPE 模型推理（可选 CC-BY-4.0 权重）
+
+![真实 PPE 模型推理](docs/screenshots/live-ppe-demo.png)
+
+> 使用 `models/download_ppe_model.sh` 下载的 CC-BY-4.0 施工 PPE YOLOv8n 权重（640×640 stretch）在摄像头管线中实测：3 名人员均检出安全帽与反光衣，HUD 计数为人员 3 / 安全帽 3 / 反光衣 3 / 机械 1。模型权重不随仓库分发。
+
 | 3D 世界 · 第一人称步行/飞行 | 刚体物理 · 交通锥可被撞倒 |
 |---|---|
 | ![3D 世界](docs/screenshots/twin-world-mobile.png) | ![刚体物理](docs/screenshots/twin-physics.png) |
@@ -120,6 +126,7 @@ start.bat
 48. **界面与验收截图**：修复浅色主题下真实摄像头表单输入框对比度（变量 `--text` 未定义导致浅色字 → 改用 `--ink`）；真实后端恢复运行摄像头、MJPEG 实时流、计数条与“最近证据片段”链接在桌面/移动端均完成截图验收（`docs/screenshots/live-cameras-clips.png`、`live-cameras-clips-mobile.png`）。
 49. **画面标注升级（对照 Construction-PPE frame_annotator）**：`CameraManager._annotate` 支持绘制 COCO-17 人体骨架（关键点置信度 ≥0.5）；把 `no_helmet/no_vest` 违章框按 track_id/框 IoU 关联到对应人员框，人员框按违章显示红/橙/绿并标注 `ID P-001 | No Helmet | No Vest`，不再重复绘制两层违章框；`EdgePipeline` 结果新增 `poses` 序列化；`NOTICE` 补充 pose/annotate 归属。
 50. **评估与告警细节**：检测评估新增 `mar_100`（supervision `MeanAverageRecall`）；新增 `GET /api/alerts/{alert_id}` 单条告警详情接口。
+51. **真实多类 PPE 模型接入与实测**：新增 `models/download_ppe_model.sh`（CC-BY-4.0 施工 PPE 10 类 YOLOv8n，12MB，可选下载不入库）；`YoloV8ONNXDetector` 增加 `resize_mode=letterbox|stretch`（适配 640×640 拉伸训练权重）与小写类别映射；真实人员图片实测输出 Hardhat/Person/Safety Vest/NO-Safety Vest 等，经 `EdgePipeline(enable_ppe_assignment=True)` 触发 R6 未穿反光背心事件；补 stretch 反算与真实模型加载测试；`EdgePipeline` 新增 `ppe_status` 汇总，修复 PPE 归属后摄像头 HUD/WS 的安全帽/反光衣计数为 0 的 bug；真实后端 + 该模型 + 人员视频截图验收见 `docs/screenshots/live-ppe-demo.png`（人员 3 / 安全帽 3 / 反光衣 3）。
 
 ## 深基坑 R1–R8 规则场景
 
@@ -177,7 +184,7 @@ start.bat
 │   ├── index.html          # 一体化前端（由 tools/build_web.py 生成）
 │   ├── assets/             # 8 类高清 PBR 贴图/法线/粗糙度、360° 环境全景、日/夜背景、监控底图、CC0 glTF 模型及授权文件
 │   └── vendor/             # three.module.js、addons/、cannon-es.js、echarts.min.js
-├── tests/                  # 132 项自动测试（含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
+├── tests/                  # 136 项自动测试（含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
 ├── tools/                  # 边缘视频入口、前端重建脚本、RF-DETR 训练/导出辅助
 ├── deploy/                 # PostGIS 初始化 SQL、OTel Collector 配置
 ├── docs/                   # 能力覆盖矩阵、现场旁路试点与评估方案、素材来源与许可清单
@@ -260,7 +267,7 @@ cd 基坑哨兵_后端
 python3 -m unittest discover -s tests -v
 ```
 
-当前 **132 项测试**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑/姿态关键点区域、YOLOv5/v8、RF-DETR 与 YOLO-pose ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、告警分页过滤与字段级 diff、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、Alembic 初始迁移升级、应用 lifespan 启停、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 132 项全部通过（无 ONNX 模型时检测器相关用例自动跳过）；
+当前 **136 项测试**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑/姿态关键点区域、YOLOv5/v8、RF-DETR 与 YOLO-pose ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、告警分页过滤与字段级 diff、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、Alembic 初始迁移升级、应用 lifespan 启停、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 136 项全部通过（无 ONNX 模型时检测器相关用例自动跳过）；
 
 ## 前端修改后的同步方式
 
@@ -279,6 +286,7 @@ python3 tools/build_web.py
 cd 基坑哨兵_后端
 bash models/download_model.sh          # YOLOX-S，OpenCV Zoo，Apache-2.0
 bash models/download_excavator_model.sh # RF-DETR nano，Apache-2.0
+bash models/download_ppe_model.sh       # 可选：CC-BY-4.0 施工 PPE 10 类 YOLOv8n ONNX（12MB）
 python3 tools/infer_image.py samples/excavator_cc0.jpg --out /tmp/detected.jpg
 ```
 
@@ -303,6 +311,7 @@ PYTHONPATH=. python3 tools/run_edge_video.py /path/to/video.mp4 \
 | `PITSENTINEL_ALERT_WEBHOOK_URL` | 告警 webhook 地址（多个用逗号分隔），默认关闭 |
 | `PITSENTINEL_ALERT_WEBHOOK_COOLDOWN_S` / `PITSENTINEL_ALERT_WEBHOOK_TIMEOUT` | 同一 `dedupe_key` 冷却秒数（默认 30）与单次超时（默认 3s） |
 | `PITSENTINEL_PPE_ARCH` | `PITSENTINEL_PPE_MODEL` 的模型架构：`yolo`（默认 YOLOv5/v8）或 `rfdetr`（RF-DETR 导出 ONNX） |
+| `PITSENTINEL_PPE_RESIZE` | PPE 模型预处理：`letterbox`（默认）或 `stretch`（如 `mancalazure/construction-ppe-safety` 权重使用 640×640 拉伸训练） |
 | `PITSENTINEL_POSE_MODEL` / `PITSENTINEL_POSE_CONF` | YOLOv8-pose ONNX 路径与置信度（默认 0.5）；配置后 PPE 归属自动使用姿态关键点区域 |
 | `PITSENTINEL_RESTORE_CAMERAS` | 默认 `1`：FastAPI 启动阶段按摄像头台账恢复 `is_active=true` 任务；设为 `0` 关闭 |
 | `PITSENTINEL_RTSP_RECONNECT_ATTEMPTS` / `PITSENTINEL_RTSP_RECONNECT_DELAY_S` | RTSP 断流重连次数（默认 3，0 关闭）与重连间隔秒数（默认 2.0） |

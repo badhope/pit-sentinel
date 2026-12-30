@@ -175,6 +175,11 @@ PPE_SCHEMA_MAP = {
     "Safety Vest": "safety_vest", "NO-Safety Vest": "no_vest",
     "Person": "person", "Machinery": "machinery", "Vehicle": "truck",
     "Safety Cone": "cone", "Mask": "mask", "NO-Mask": "no_mask",
+    # 部分开源权重（如 mancalazure/construction-ppe-safety）类别名为小写
+    "hardhat": "hardhat", "no-hardhat": "no_helmet", "no_hardhat": "no_helmet",
+    "safety vest": "safety_vest", "no-safety vest": "no_vest", "no_safety_vest": "no_vest",
+    "person": "person", "machinery": "machinery", "vehicle": "truck",
+    "safety cone": "cone", "mask": "mask", "no-mask": "no_mask",
 }
 
 
@@ -195,6 +200,7 @@ class YoloV8ONNXDetector:
         input_size: tuple[int, int] = (640, 640),
         session: Any = None,
         input_name: str | None = None,
+        resize_mode: str = "letterbox",
     ) -> None:
         if session is None:
             if model_path is None:
@@ -211,23 +217,33 @@ class YoloV8ONNXDetector:
         self.conf_threshold = float(conf_threshold)
         self.nms_threshold = float(nms_threshold)
         self.input_size = input_size
+        self.resize_mode = str(resize_mode or "letterbox").lower()
+        if self.resize_mode not in {"letterbox", "stretch"}:
+            raise ValueError("resize_mode 只支持 letterbox 或 stretch")
 
-    def _preprocess(self, image_bgr: np.ndarray) -> tuple[np.ndarray, float, float, float]:
+    def _preprocess(self, image_bgr: np.ndarray) -> tuple[np.ndarray, float, float, float, float]:
         h, w = self.input_size
         src_h, src_w = image_bgr.shape[:2]
-        scale = min(h / max(1, src_h), w / max(1, src_w))
-        new_w, new_h = max(1, int(round(src_w * scale))), max(1, int(round(src_h * scale)))
-        resized = cv2.resize(image_bgr, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
-        canvas = np.full((h, w, 3), 114, dtype=np.uint8)
-        pad_x = (w - new_w) // 2
-        pad_y = (h - new_h) // 2
-        canvas[pad_y:pad_y + new_h, pad_x:pad_x + new_w] = resized
+        if self.resize_mode == "stretch":
+            # 部分权重（如 construction-ppe-safety）训练时采用 640x640 拉伸；按同方式推理避免尺度失配
+            canvas = cv2.resize(image_bgr, (w, h), interpolation=cv2.INTER_LINEAR)
+            scale_x, scale_y = w / max(1, src_w), h / max(1, src_h)
+            pad_x = pad_y = 0.0
+        else:
+            scale = min(h / max(1, src_h), w / max(1, src_w))
+            new_w, new_h = max(1, int(round(src_w * scale))), max(1, int(round(src_h * scale)))
+            resized = cv2.resize(image_bgr, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+            canvas = np.full((h, w, 3), 114, dtype=np.uint8)
+            pad_x = (w - new_w) // 2
+            pad_y = (h - new_h) // 2
+            canvas[pad_y:pad_y + new_h, pad_x:pad_x + new_w] = resized
+            scale_x = scale_y = scale
         rgb = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
         blob = np.transpose(rgb, (2, 0, 1))[None, ...].astype(np.float32)
-        return blob, scale, float(pad_x), float(pad_y)
+        return blob, scale_x, scale_y, float(pad_x), float(pad_y)
 
     def _decode(
-        self, outputs: np.ndarray, scale: float, pad_x: float, pad_y: float,
+        self, outputs: np.ndarray, scale_x: float, scale_y: float, pad_x: float, pad_y: float,
         src_w: int, src_h: int,
     ) -> list[Detection]:
         arr = np.asarray(outputs, dtype=np.float32)
@@ -259,10 +275,10 @@ class YoloV8ONNXDetector:
         # letterbox 内的 cx,cy,w,h -> 原图 xyxy
         boxes_xywh = []
         for (cx, cy, bw, bh), score in zip(xywh, scores):
-            x1 = (cx - bw / 2.0 - pad_x) / scale
-            y1 = (cy - bh / 2.0 - pad_y) / scale
-            w = bw / scale
-            h = bh / scale
+            x1 = (cx - bw / 2.0 - pad_x) / scale_x
+            y1 = (cy - bh / 2.0 - pad_y) / scale_y
+            w = bw / scale_x
+            h = bh / scale_y
             boxes_xywh.append([float(x1), float(y1), float(w), float(h)])
         keep = cv2.dnn.NMSBoxes(boxes_xywh, scores.astype(float).tolist(), self.conf_threshold, self.nms_threshold)
         indices = np.array(keep).reshape(-1) if len(keep) else np.array([], dtype=int)
@@ -282,15 +298,16 @@ class YoloV8ONNXDetector:
 
     def infer(self, image_bgr: np.ndarray) -> list[Detection]:
         src_h, src_w = image_bgr.shape[:2]
-        blob, scale, pad_x, pad_y = self._preprocess(image_bgr)
+        blob, sx, sy, pad_x, pad_y = self._preprocess(image_bgr)
         outputs = self.session.run(None, {self.input_name: blob})
-        return self._decode(outputs[0], scale, pad_x, pad_y, src_w, src_h)
+        return self._decode(outputs[0], sx, sy, pad_x, pad_y, src_w, src_h)
 
 
-def build_ppe_detector(model_path: str | Path, conf_threshold: float = 0.35) -> YoloV8ONNXDetector:
+def build_ppe_detector(model_path: str | Path, conf_threshold: float = 0.35,
+                       resize_mode: str = "letterbox") -> YoloV8ONNXDetector:
     """加载导出的施工 PPE 多类 ONNX 模型（Hardhat/Safety Vest/Person ...）。"""
     return YoloV8ONNXDetector(model_path, class_names=PPE_CLASSES, schema_map=PPE_SCHEMA_MAP,
-                              conf_threshold=conf_threshold)
+                              conf_threshold=conf_threshold, resize_mode=resize_mode)
 
 
 def read_image(path: str | Path) -> np.ndarray:

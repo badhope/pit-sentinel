@@ -1,4 +1,4 @@
-# 基坑哨兵 · 开源参考能力覆盖矩阵与验收清单（v1.16.0）
+# 基坑哨兵 · 开源参考能力覆盖矩阵与验收清单（v1.17.0）
 
 > 目标：对照 5 个参考开源项目逐模块补齐能力、修复错误，确保可运行能力只比参考多、不比参考少；不整库照搬代码，不引入 AGPL/GPL 运行时依赖，不把参考仓库、模型权重或测试数据提交进公开仓。
 
@@ -18,7 +18,7 @@
 
 | 核心能力 | 参考实现 | 基坑哨兵对应 | 超出项 / 验收 |
 |---|---|---|---|
-| PPE 多类检测 | `PPEDetector`（Ultralytics YOLOv8，10 类） | `YoloV8ONNXDetector` + `PPE_CLASSES` 10 类、`RFDETRGenericONNXDetector`、`YoloXDetector`/`ExcavatorRFDetector` 双模型 | 不依赖 ultralytics/torch；支持 YOLOv5/v8 与 RF-DETR 两种 ONNX 输出；真实 `yolox_s.onnx`/`excavator_rfdetr_nano.onnx` 已跑通 |
+| PPE 多类检测 | `PPEDetector`（Ultralytics YOLOv8，10 类） | `YoloV8ONNXDetector` + `PPE_CLASSES` 10 类（letterbox/stretch 两种预处理）、`RFDETRGenericONNXDetector`、`YoloXDetector`/`ExcavatorRFDetector` 双模型 | 不依赖 ultralytics/torch；支持 YOLOv5/v8 与 RF-DETR ONNX；**真实 CC-BY-4.0 PPE YOLOv8n 权重实测** Hardhat/Person/Safety Vest/NO-Safety Vest 并触发 R6；下载脚本 `models/download_ppe_model.sh`（权重不入库） |
 | 跟踪与平滑 | `IoUTracker` | `ByteTrackTracker`（类别感知）+ `supervision.DetectionsSmoother` | 用 ByteTrack 替代 IoU tracker，平滑框/置信度可开关；补抖动/禁用测试 |
 | PPE 归属 | `ppe_assigner.py` bbox 比例区域 | `pitsentinel/ppe.py` `head_region/torso_region/overlap_fraction/assign_ppe/PPEStatusSmoother` | 同逻辑按字典检测改写；`min_item_overlap=0.3`；保持 11 项归属/平滑测试 |
 | 姿态关键点 | `PoseEstimator`（YOLO pose） | `pitsentinel/pose.py` COCO-17 + `YoloV8PoseONNXDetector` + IoU 贪心 `match_poses` | ONNX 解码 + 姿态区域（面部 5 点/肩髋 4 点），无姿态自动回退 bbox；合成输出测试通过（真实权重未下载） |
@@ -80,19 +80,19 @@
 - **工业级配套**：证据回放与对象存储归档、SQLite/PostgreSQL 镜像、Prometheus/OTel、RBAC/OIDC、资产心跳、知识图谱、误报漏报评估、配置版本回滚、审计日志。
 - **告警/台账**：告警状态闭环、CSV 导出、分页过滤、字段级 diff、SMTP+Webhook 双通道。
 
-## 4. 验收清单（v1.16.0）
+## 4. 验收清单（v1.17.0）
 
-- 自动测试：**132 项全部通过**（本地 ONNX 模型齐备；无模型环境检测器相关用例自动跳过）
+- 自动测试：**136 项全部通过**（本地 ONNX 模型齐备；无模型环境检测器相关用例自动跳过）
 - 静态检查：`ruff check .` 通过；`tools/build_web.py` 与 `web/index.html` 一致；`shot.py prototype/index.html` 0 控制台错误 / 0 裂图
 - 真实端到端：真实后端 + `yolox_s.onnx`/`excavator_rfdetr_nano.onnx` + 18 帧测试视频，API 启停摄像头、`/snapshot` 200 JPEG、`/result` 返回 machinery/risk、Playwright 点击启动并显示 MJPEG 画面与计数
 - 迁移：`alembic upgrade head` 可在空 SQLite 建全表，AlertStore 可继续使用
-- 版本：v1.16.0；三端同步 GitHub/Gitee/GitCode；完整包已打包；线上静态页已发布
-- 界面截图：`docs/screenshots/live-cameras-clips.png`（桌面）、`live-cameras-clips-mobile.png`（移动端），由真实后端 + 真实 ONNX 模型 + 测试视频 + 历史片段索引生成
+- 版本：v1.17.0；三端同步 GitHub/Gitee/GitCode；完整包已打包；线上静态页已发布
+- 界面截图：`docs/screenshots/live-cameras-clips.png`（桌面）、`live-cameras-clips-mobile.png`（移动端）、`live-ppe-demo.png`（真实 CC-BY-4.0 PPE 模型推理：3 人员/3 安全帽/3 反光衣）
 - 清理：ONNX 权重（`models/*.onnx`）与临时测试 DB 不入公开仓/压缩包；参考仓库仅本地学习不提交
 
 ## 5. 已知边界（如实记录）
 
-1. RF-DETR **实际训练**需要 GPU、PyTorch 与数据集，本机只完成脚本与 ONNX 接入端，未执行训练。
+1. RF-DETR **实际训练**需要 GPU、PyTorch 与数据集，本机只完成脚本与 ONNX 接入端，未执行训练；PPE 多类模型现使用 CC-BY-4.0 外部 ONNX 权重（下载脚本可选，不入库）。
 2. YOLO-pose **真实权重**未下载，`YoloV8PoseONNXDetector` 与姿态 PPE 区域已用合成输出单测验证；接入真实权重只需设置 `PITSENTINEL_POSE_MODEL`。
 3. 真实 RTSP 网络摄像头未做现场长时稳定性测试，仅完成文件视频源 + 真实推理模型的端到端验证；RTSP 走同一 `OpenCVCameraSource` 实现。
 4. Frigate 的 NVR 录像/FFmpeg/PTZ/GenAI 子系统不在本项目范围，未吸收。

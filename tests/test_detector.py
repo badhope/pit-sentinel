@@ -106,3 +106,49 @@ class RfDetrGenericDetectorTests(unittest.TestCase):
         self.assertAlmostEqual((x1 + x2) / 2, 320.0, delta=1.0)
         self.assertAlmostEqual((y1 + y2) / 2, 240.0, delta=1.0)
         self.assertGreater(by_label["hardhat"].confidence, 0.9)
+
+
+class StretchResizeTests(unittest.TestCase):
+    def test_stretch_maps_box_back_to_original_aspect(self):
+        import numpy as np
+        from pitsentinel.detector import YoloV8ONNXDetector
+        # 原图 128x64（2:1），stretch 到 64x64 后中心 (32,32) 宽 20 高 20 的框应还原为 x 尺度 2 倍
+        # 构造 (1, N=1, 4+nc=5) 的输出：cx,cy,w,h,score（nc=1）
+        output = np.array([[[32.0, 32.0, 20.0, 20.0, 0.9]]], dtype=np.float32)
+        class _Sess:
+            class _I:
+                name = "images"
+            def get_inputs(self): return [self._I()]
+            def run(self, _, feeds):
+                assert feeds["images"].shape == (1, 3, 64, 64)
+                return [output]
+        det = YoloV8ONNXDetector(
+            class_names=["Person"], schema_map={"Person": "person"}, conf_threshold=0.5,
+            session=_Sess(), input_size=(64, 64), resize_mode="stretch",
+        )
+        res = det.infer(np.zeros((64, 128, 3), dtype=np.uint8))
+        self.assertEqual(len(res), 1)
+        x1, y1, x2, y2 = res[0].bbox
+        self.assertAlmostEqual((x1 + x2) / 2, 64.0, delta=1.0)  # 32 * 2
+        self.assertAlmostEqual((y1 + y2) / 2, 32.0, delta=1.0)
+        self.assertAlmostEqual((x2 - x1) / (y2 - y1), 2.0, delta=0.05)
+
+    def test_lowercase_ppe_class_mapping(self):
+        from pitsentinel.detector import PPE_SCHEMA_MAP
+        self.assertEqual(PPE_SCHEMA_MAP["hardhat"], "hardhat")
+        self.assertEqual(PPE_SCHEMA_MAP["machinery"], "machinery")
+        self.assertEqual(PPE_SCHEMA_MAP["vehicle"], "truck")
+        self.assertEqual(PPE_SCHEMA_MAP["no-safety vest"], "no_vest")
+
+
+PPE_MODEL = ROOT / "models" / "ppe_construction_yolov8n.onnx"
+
+
+@unittest.skipUnless(PPE_MODEL.exists(), "multi-class PPE ONNX model not downloaded")
+class PpeModelSmokeTests(unittest.TestCase):
+    def test_downloaded_ppe_model_loads_and_runs(self):
+        import numpy as np
+        from pitsentinel.detector import build_ppe_detector
+        det = build_ppe_detector(PPE_MODEL, conf_threshold=0.5, resize_mode="stretch")
+        res = det.infer(np.zeros((480, 640, 3), dtype=np.uint8))
+        self.assertIsInstance(res, list)

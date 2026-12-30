@@ -38,3 +38,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+Model Notice (not bundled in repository)
+
+Construction Site PPE Detector (YOLOv8n), mancalazure/construction-ppe-safety
+https://huggingface.co/mancalazure/construction-ppe-safety
+License: CC BY 4.0 (see model card and data.yaml; base dataset Roboflow Universe construction-site-safety v28, CC BY 4.0)
+Usage: optional external ONNX weights downloaded by models/download_ppe_model.sh; not committed to this repository.
+Classes (index order): Hardhat, Mask, NO-Hardhat, NO-Mask, NO-Safety Vest, Person, Safety Cone, Safety Vest, machinery, vehicle

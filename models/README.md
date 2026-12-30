@@ -31,3 +31,14 @@
 
 - `pitsentinel.pose.YoloV8PoseONNXDetector` 支持 YOLOv8-pose 导出的 ONNX（输出 `(1,56,N)` 或 `(1,N,56)`，COCO-17 关键点），设置 `PITSENTINEL_POSE_MODEL=/path/pose.onnx` 后，摄像头管线会把姿态与人员框按 IoU 匹配，`head_region`/`torso_region` 优先使用面部/肩髋关键点，无姿态时退回人体框比例区域。
 - 建议使用 Apache-2.0 或可商用许可的姿态权重自行导出；训练/导出不在运行时依赖内。
+
+
+## ppe_construction_yolov8n.onnx（CC-BY-4.0，可选多类 PPE 权重）
+
+- 来源：https://huggingface.co/mancalazure/construction-ppe-safety （`best.onnx`）
+- 许可证：CC BY 4.0（模型卡与 data.yaml 标注；基础数据集 Roboflow Universe construction-site-safety v28，CC BY 4.0）
+- 输入：`images [1,3,640,640]`，训练采用 640×640 **stretch** 预处理；输出 `output0 [1,14,8400]`（4 box + 10 类分数，NMS 需要消费端自行执行，本项目检测器已内置 NMS）
+- 类别顺序：`Hardhat, Mask, NO-Hardhat, NO-Mask, NO-Safety Vest, Person, Safety Cone, Safety Vest, machinery, vehicle`
+- 下载：`bash models/download_ppe_model.sh`（12MB，不随仓库/压缩包分发；需在公开使用时保留 CC-BY-4.0 署名）
+- 接入：`PITSENTINEL_PPE_MODEL=models/ppe_construction_yolov8n.onnx`、`PITSENTINEL_PPE_RESIZE=stretch`；摄像管线自动启用 PPE 归属 + 平滑，模型输出 `Hardhat/Safety Vest` 经 `ppe.py` 归属到人员后生成 `no_helmet/no_vest` 触发 R6。
+- 实测：在真实施工人员图片上可输出 `Hardhat/Person/Safety Vest/NO-Safety Vest` 等类别，`EdgePipeline(enable_ppe_assignment=True)` 可触发 R6「未穿反光背心」事件。
