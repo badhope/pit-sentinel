@@ -253,3 +253,16 @@
 | R-23 | 现场试点数据验收 | `[ ]` | 真实 IFC、真实监测数据、真实摄像头接入验收 |
 
 完成记录（v1.24.0）：全量 165 passed / 1 skipped；ruff 通过；`web/index.html` 与 `prototype/index.html` 同步；详细边界见 `docs/REAL_ENGINEERING_V1.24.md`。
+
+
+---
+
+## 十、v1.25.0 现实工程化 III（R-21 ~ R-23，部分完成）
+
+| 编号 | 条目 | 状态 | 完成内容 |
+|---|---|---|---|
+| R-21 | 多项目隔离 | `[x]` | `projects` 表 + `/api/projects`；告警自动加 `project_id` 列并迁移；告警/工单/仪表盘/演示场景按项目过滤；告警去重按项目隔离；前端项目台账面板 |
+| R-22 | GB/T 28181 通道台账 | `[x]` | `gb28181_channels` 表 + `/api/gb28181/channels*`（20 位编号校验、项目归属、网关、UDP/TCP、心跳、删除）；明确 registry_only 边界 |
+| R-23 | 现场试点数据验收 | `[~]` | 待真实项目 IFC、真实监测数据与摄像头联调；不伪造现场验收结论 |
+
+完成记录（v1.25.0）：全量 167 passed / 1 skipped；ruff 通过；`web/index.html` 与 `prototype/index.html` 同步；详细边界见 `docs/REAL_ENGINEERING_V1.25.md`。

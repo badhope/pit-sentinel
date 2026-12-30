@@ -72,6 +72,7 @@ class FrameIn(BaseModel):
     # 工程场景域，对应 configs/domains/<domain>.json；默认赛题 06 深基坑。
     domain: str = Field(default="deep_pit", min_length=1, max_length=64)
     site_id: str = Field(default="default", min_length=1, max_length=64)
+    project_id: str = Field(default="default", min_length=1, max_length=64)
     detections: list[DetectionIn] = Field(default_factory=list)
     environment: EnvironmentState = Field(default_factory=EnvironmentState)
     sensors: list[SensorReading] = Field(default_factory=list)

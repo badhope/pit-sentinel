@@ -445,3 +445,11 @@ Apache License 2.0，详见 [LICENSE](LICENSE)。
 - **隐患工单闭环**：告警可一键生成工单（同告警未关闭工单幂等），支持责任人、优先级、截止时间、处置备注与 `open → in_progress → closed` 流转，统计逾期；`/api/dashboard` 返回工单统计。
 - **前端**：三维现场页新增「导入 IFC」与「隐患工单闭环」面板。
 - 详细边界与接口见 [`docs/REAL_ENGINEERING_V1.24.md`](docs/REAL_ENGINEERING_V1.24.md)；测试 165 passed / 1 skipped。
+
+
+## v1.25.0 现实工程化 III（多项目隔离 / GB/T 28181 通道台账）
+
+- **多项目台账**：`/api/projects` CRUD；告警新增 `project_id`（老库自动迁移，默认项目 `default`）；`/api/alerts?project_id=`、`/api/dashboard?project_id=`、`/api/work-orders?project_id=` 按项目过滤，`/api/frames` 与演示场景写入可指定项目。
+- **GB/T 28181 通道台账**：`/api/gb28181/channels` 登记 20 位设备/通道编号、网关地址端口、UDP/TCP、启用状态与心跳；明确 `signaling: registry_only`，不伪造 SIP 信令联调。
+- **前端**：三维现场页新增「项目台账与国标视频通道」面板。
+- 详细边界见 [`docs/REAL_ENGINEERING_V1.25.md`](docs/REAL_ENGINEERING_V1.25.md)；测试 167 passed / 1 skipped。

@@ -172,7 +172,42 @@ class AlertStore:
             );
             CREATE INDEX IF NOT EXISTS idx_work_orders_status ON work_orders(status, created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_work_orders_alert ON work_orders(alert_id);
+            CREATE TABLE IF NOT EXISTS projects (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                code TEXT NOT NULL DEFAULT '',
+                location TEXT NOT NULL DEFAULT '',
+                owner TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                meta TEXT NOT NULL DEFAULT '{}',
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS gb28181_channels (
+                channel_id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL DEFAULT 'default',
+                name TEXT NOT NULL DEFAULT '',
+                device_id TEXT NOT NULL,
+                parent_id TEXT NOT NULL DEFAULT '',
+                gateway_host TEXT NOT NULL DEFAULT '',
+                gateway_port INTEGER NOT NULL DEFAULT 5060,
+                transport TEXT NOT NULL DEFAULT 'UDP',
+                enabled INTEGER NOT NULL DEFAULT 1,
+                last_heartbeat REAL,
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            );
             """
+        )
+        # v1.24.0 起 alerts 增加 project_id；老库用 ALTER 原地迁移，不丢历史告警。
+        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(alerts)").fetchall()}
+        if "project_id" not in cols:
+            self.conn.execute("ALTER TABLE alerts ADD COLUMN project_id TEXT NOT NULL DEFAULT 'default'")
+        self.conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_project ON alerts(project_id, status, created_at DESC)")
+        now_seed = time.time()
+        self.conn.execute(
+            "INSERT OR IGNORE INTO projects(id, name, code, location, owner, status, meta, created_at, updated_at) "
+            "VALUES('default', '默认工程项目', 'DEFAULT', '未设置', '', 'active', '{}', ?, ?)", (now_seed, now_seed)
         )
         # 轻量迁移台账：记录已应用的 schema 版本，避免升级时无从追踪手工 ALTER。
         self.conn.execute(
@@ -184,6 +219,7 @@ class AlertStore:
             ("0003_v19_parity", "迁移台账与多摄像头/检测评估配套"),
             ("0004_v20_cameras", "摄像头注册表 CRUD 与激活状态持久化"),
             ("0005_v124_ifc_work_orders", "IFC 解析导入台账与隐患工单闭环"),
+            ("0006_v125_projects_gb28181", "项目台账/多项目过滤与 GB/T 28181 通道登记"),
         ]
         now_mig = time.time()
         for version, description in migrations:
@@ -214,13 +250,15 @@ class AlertStore:
             pass
 
     def upsert_events(
-        self, camera_id: str, timestamp: float, events: list[dict[str, Any]], domain: str = "deep_pit"
+        self, camera_id: str, timestamp: float, events: list[dict[str, Any]], domain: str = "deep_pit",
+        project_id: str = "default",
     ) -> list[dict[str, Any]]:
         with self._lock:
-            return self._upsert_events(camera_id, timestamp, events, domain)
+            return self._upsert_events(camera_id, timestamp, events, domain, project_id=project_id)
 
     def _upsert_events(
-        self, camera_id: str, timestamp: float, events: list[dict[str, Any]], domain: str = "deep_pit"
+        self, camera_id: str, timestamp: float, events: list[dict[str, Any]], domain: str = "deep_pit",
+        project_id: str = "default",
     ) -> list[dict[str, Any]]:
         now = time.time()
         results: list[dict[str, Any]] = []
@@ -228,8 +266,8 @@ class AlertStore:
             dedupe = e["dedupe_key"]
             ev_domain = str(e.get("domain") or (e.get("evidence") or {}).get("domain") or domain or "deep_pit")
             existing = self.conn.execute(
-                "SELECT * FROM alerts WHERE dedupe_key=? AND status!='closed' ORDER BY created_at DESC LIMIT 1",
-                (dedupe,),
+                "SELECT * FROM alerts WHERE dedupe_key=? AND status!='closed' AND project_id=? ORDER BY created_at DESC LIMIT 1",
+                (dedupe, project_id or "default"),
             ).fetchone()
             if existing:
                 new_evidence = json.dumps(e.get("evidence", {}), ensure_ascii=False)
@@ -259,14 +297,14 @@ class AlertStore:
                     """
                     INSERT INTO alerts
                     (id, dedupe_key, camera_id, rule, severity, title, detail, suggestion,
-                     confidence, evidence, status, domain, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
+                     confidence, evidence, status, domain, project_id, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)
                     """,
                     (
                         aid, dedupe, camera_id, e["rule"], e["severity"], e["title"],
                         e["detail"], e["suggestion"], float(e["confidence"]),
                         json.dumps(e.get("evidence", {}), ensure_ascii=False),
-                        ev_domain, float(timestamp), now,
+                        ev_domain, project_id or "default", float(timestamp), now,
                     ),
                 )
                 row = self.conn.execute("SELECT * FROM alerts WHERE id=?", (aid,)).fetchone()
@@ -350,12 +388,17 @@ class AlertStore:
             ).fetchall()
             return {r["dedupe_key"] for r in rows}
 
-    def list_alerts(self, status: str | None = None) -> list[dict[str, Any]]:
+    def list_alerts(self, status: str | None = None, project_id: str | None = None) -> list[dict[str, Any]]:
+        where, args = [], []
+        if status:
+            where.append("status=?")
+            args.append(status)
+        if project_id:
+            where.append("project_id=?")
+            args.append(project_id)
+        clause = (" WHERE " + " AND ".join(where)) if where else ""
         with self._lock:
-            if status:
-                rows = self.conn.execute("SELECT * FROM alerts WHERE status=? ORDER BY created_at DESC", (status,)).fetchall()
-            else:
-                rows = self.conn.execute("SELECT * FROM alerts ORDER BY created_at DESC").fetchall()
+            rows = self.conn.execute(f"SELECT * FROM alerts{clause} ORDER BY created_at DESC", tuple(args)).fetchall()
             return [self._row_to_dict(r) for r in rows]
 
     def get_alert(self, alert_id: str) -> dict[str, Any] | None:
@@ -680,6 +723,120 @@ class AlertStore:
         return {"open": counts.get("open", 0), "in_progress": counts.get("in_progress", 0),
                 "closed": counts.get("closed", 0), "active": counts.get("open", 0) + counts.get("in_progress", 0),
                 "total": sum(counts.values()), "overdue": int(overdue)}
+
+    # ---------------- v1.25.0 项目台账 / 多项目隔离 ----------------
+
+    def _project_row(self, row: sqlite3.Row) -> dict[str, Any]:
+        d = dict(row)
+        try:
+            d["meta"] = json.loads(d.get("meta") or "{}")
+        except Exception:  # noqa: BLE001
+            d["meta"] = {}
+        return d
+
+    def list_projects(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self.conn.execute("SELECT * FROM projects ORDER BY (id='default') DESC, id").fetchall()
+            return [self._project_row(r) for r in rows]
+
+    def get_project(self, project_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.conn.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
+            return self._project_row(row) if row is not None else None
+
+    def upsert_project(self, project_id: str, name: str, code: str = "", location: str = "", owner: str = "",
+                       status: str = "active", meta: dict[str, Any] | None = None) -> dict[str, Any]:
+        if not project_id or not all(c.isalnum() or c in "-_" for c in project_id):
+            raise ValueError("project id 只能包含字母/数字/中划线/下划线")
+        if status not in {"active", "paused", "archived"}:
+            raise ValueError("invalid project status")
+        now = time.time()
+        with self._lock:
+            self.conn.execute(
+                "INSERT INTO projects(id, name, code, location, owner, status, meta, created_at, updated_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, code=excluded.code, "
+                "location=excluded.location, owner=excluded.owner, status=excluded.status, meta=excluded.meta, updated_at=excluded.updated_at",
+                (project_id, name.strip() or project_id, code, location, owner, status,
+                 json.dumps(meta or {}, ensure_ascii=False), now, now),
+            )
+            self.conn.commit()
+            return self.get_project(project_id)  # type: ignore[return-value]
+
+    def delete_project(self, project_id: str) -> bool:
+        if project_id == "default":
+            raise ValueError("不能删除默认项目")
+        with self._lock:
+            cur = self.conn.execute("DELETE FROM projects WHERE id=?", (project_id,))
+            self.conn.commit()
+            return cur.rowcount > 0
+
+    def project_summary(self, project_id: str) -> dict[str, Any]:
+        with self._lock:
+            a = {r["status"]: r["n"] for r in self.conn.execute(
+                "SELECT status, COUNT(*) AS n FROM alerts WHERE project_id=? GROUP BY status", (project_id,)).fetchall()}
+            w = {r["status"]: r["n"] for r in self.conn.execute(
+                "SELECT status, COUNT(*) AS n FROM work_orders WHERE project_id=? GROUP BY status", (project_id,)).fetchall()}
+        return {"project_id": project_id, "alerts": {"pending": a.get("pending", 0), "confirmed": a.get("confirmed", 0),
+                "in_progress": a.get("in_progress", 0), "closed": a.get("closed", 0), "active": sum(v for k, v in a.items() if k != "closed"),
+                "total": sum(a.values())},
+                "work_orders": {"open": w.get("open", 0), "in_progress": w.get("in_progress", 0), "closed": w.get("closed", 0),
+                "active": w.get("open", 0) + w.get("in_progress", 0), "total": sum(w.values())}}
+
+    # ---------------- v1.25.0 GB/T 28181 通道台账 ----------------
+
+    def list_gb28181_channels(self, project_id: str | None = None) -> list[dict[str, Any]]:
+        with self._lock:
+            if project_id:
+                rows = self.conn.execute("SELECT * FROM gb28181_channels WHERE project_id=? ORDER BY channel_id", (project_id,)).fetchall()
+            else:
+                rows = self.conn.execute("SELECT * FROM gb28181_channels ORDER BY project_id, channel_id").fetchall()
+            return [dict(r) for r in rows]
+
+    def get_gb28181_channel(self, channel_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.conn.execute("SELECT * FROM gb28181_channels WHERE channel_id=?", (channel_id,)).fetchone()
+            return dict(row) if row is not None else None
+
+    def upsert_gb28181_channel(self, channel_id: str, device_id: str, name: str = "", project_id: str = "default",
+                               parent_id: str = "", gateway_host: str = "", gateway_port: int = 5060,
+                               transport: str = "UDP", enabled: bool = True) -> dict[str, Any]:
+        if not (len(channel_id) == 20 and channel_id.isdigit()):
+            raise ValueError("GB/T 28181 通道编号须为 20 位数字")
+        if not (len(device_id) == 20 and device_id.isdigit()):
+            raise ValueError("GB/T 28181 设备编号须为 20 位数字")
+        if parent_id and not (len(parent_id) == 20 and parent_id.isdigit()):
+            raise ValueError("GB/T 28181 父设备编号须为 20 位数字")
+        if transport.upper() not in {"UDP", "TCP"}:
+            raise ValueError("transport 仅支持 UDP/TCP")
+        if not (1 <= int(gateway_port) <= 65535):
+            raise ValueError("gateway_port 超出范围")
+        now = time.time()
+        with self._lock:
+            self.conn.execute(
+                "INSERT INTO gb28181_channels(channel_id, project_id, name, device_id, parent_id, gateway_host, gateway_port, transport, enabled, created_at, updated_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(channel_id) DO UPDATE SET project_id=excluded.project_id, name=excluded.name, "
+                "device_id=excluded.device_id, parent_id=excluded.parent_id, gateway_host=excluded.gateway_host, "
+                "gateway_port=excluded.gateway_port, transport=excluded.transport, enabled=excluded.enabled, updated_at=excluded.updated_at",
+                (channel_id, project_id or "default", name or channel_id, device_id, parent_id, gateway_host,
+                 int(gateway_port), transport.upper(), 1 if enabled else 0, now, now),
+            )
+            self.conn.commit()
+            return self.get_gb28181_channel(channel_id)  # type: ignore[return-value]
+
+    def heartbeat_gb28181_channel(self, channel_id: str, ts: float | None = None) -> dict[str, Any] | None:
+        now = float(ts if ts is not None else time.time())
+        with self._lock:
+            cur = self.conn.execute("UPDATE gb28181_channels SET last_heartbeat=?, updated_at=? WHERE channel_id=?", (now, now, channel_id))
+            if cur.rowcount == 0:
+                return None
+            self.conn.commit()
+            return self.get_gb28181_channel(channel_id)
+
+    def delete_gb28181_channel(self, channel_id: str) -> bool:
+        with self._lock:
+            cur = self.conn.execute("DELETE FROM gb28181_channels WHERE channel_id=?", (channel_id,))
+            self.conn.commit()
+            return cur.rowcount > 0
 
     def audit(self, actor: str, action: str, resource_type: str = "", resource_id: str = "",
               detail: Any = None, trace_id: str = "") -> int:

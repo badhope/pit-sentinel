@@ -146,7 +146,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.24.0",
+    version="1.25.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -666,7 +666,8 @@ def _persist_camera_result(camera_id: str, result: dict[str, Any], frame: Any = 
     global LATEST
     events = result.get("events", [])
     existing_keys = store.active_dedupe_keys([e.get("dedupe_key", "") for e in events])
-    alerts = store.upsert_events(camera_id, result.get("timestamp", time.time()), events, domain="deep_pit")
+    project_id = str((result.get("project_id") or "default"))
+    alerts = store.upsert_events(camera_id, result.get("timestamp", time.time()), events, domain="deep_pit", project_id=project_id)
     new_alerts = [a for a in alerts if a.get("dedupe_key") not in existing_keys]
     if new_alerts:
         _notify_alert_channels(new_alerts)
@@ -734,6 +735,28 @@ class WorkOrderUpdate(BaseModel):
     notes: str | None = None
 
 
+class ProjectIn(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=120)
+    code: str = ""
+    location: str = ""
+    owner: str = ""
+    status: Literal["active", "paused", "archived"] = "active"
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
+class GB28181ChannelIn(BaseModel):
+    channel_id: str = Field(min_length=20, max_length=20)
+    device_id: str = Field(min_length=20, max_length=20)
+    name: str = ""
+    project_id: str = "default"
+    parent_id: str = ""
+    gateway_host: str = ""
+    gateway_port: int = 5060
+    transport: Literal["UDP", "TCP", "udp", "tcp"] = "UDP"
+    enabled: bool = True
+
+
 class CameraStartPayload(BaseModel):
     camera_id: str = Field(min_length=1, max_length=64)
     name: str = Field(default="", max_length=128)
@@ -759,7 +782,10 @@ def ingest_frame(frame: FrameIn, _auth: None = Depends(require_write_auth)) -> d
     except KeyError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     existing_keys = store.active_dedupe_keys([e.get("dedupe_key", "") for e in result["events"]])
-    alerts = store.upsert_events(frame.camera_id, frame.timestamp, result["events"], domain=frame.domain)
+    if frame.project_id != "default" and not store.get_project(frame.project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    alerts = store.upsert_events(frame.camera_id, frame.timestamp, result["events"], domain=frame.domain,
+                                 project_id=getattr(frame, "project_id", "default") or "default")
     new_alerts = [a for a in alerts if a.get("dedupe_key") not in existing_keys]
     if new_alerts:
         _notify_alert_channels(new_alerts)
@@ -1123,6 +1149,79 @@ def bim_ifc_clear() -> dict[str, Any]:
     return {"ok": True}
 
 
+@app.get("/api/projects")
+def list_projects() -> dict[str, Any]:
+    items = store.list_projects()
+    summaries = {}
+    for p in items:
+        summaries[p["id"]] = store.project_summary(p["id"])
+    return {"items": items, "summaries": summaries, "ts": time.time()}
+
+
+@app.post("/api/projects")
+def create_project(payload: ProjectIn, request: Request) -> dict[str, Any]:
+    try:
+        item = store.upsert_project(payload.id, payload.name, code=payload.code, location=payload.location,
+                                    owner=payload.owner, status=payload.status, meta=payload.meta)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store.audit("api", "project.upsert", "project", payload.id, {"name": item["name"]},
+                trace_id=getattr(request.state, "trace_id", ""))
+    return {"ok": True, "item": item, "summary": store.project_summary(payload.id)}
+
+
+@app.delete("/api/projects/{project_id}")
+def delete_project(project_id: str) -> dict[str, Any]:
+    try:
+        ok = store.delete_project(project_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not ok:
+        raise HTTPException(status_code=404, detail="项目不存在")
+    store.audit("api", "project.delete", "project", project_id, {})
+    return {"ok": True}
+
+
+@app.get("/api/gb28181/channels")
+def list_gb28181_channels(project_id: str | None = None) -> dict[str, Any]:
+    items = store.list_gb28181_channels(project_id=project_id)
+    return {"items": items, "total": len(items), "protocol": "GB/T 28181", "signaling": "registry_only",
+            "note": "本接口仅维护国标通道台账与心跳状态，不实现 SIP 信令/媒体流网关；接入实际网关时由网关回写心跳与流地址。"}
+
+
+@app.post("/api/gb28181/channels")
+def upsert_gb28181_channel(payload: GB28181ChannelIn, request: Request) -> dict[str, Any]:
+    if payload.project_id != "default" and not store.get_project(payload.project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    try:
+        item = store.upsert_gb28181_channel(payload.channel_id, payload.device_id, name=payload.name,
+                                            project_id=payload.project_id, parent_id=payload.parent_id,
+                                            gateway_host=payload.gateway_host, gateway_port=payload.gateway_port,
+                                            transport=payload.transport, enabled=payload.enabled)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store.audit("api", "gb28181.upsert", "gb28181_channel", payload.channel_id,
+                {"device_id": payload.device_id, "project_id": payload.project_id},
+                trace_id=getattr(request.state, "trace_id", ""))
+    return {"ok": True, "item": item}
+
+
+@app.post("/api/gb28181/channels/{channel_id}/heartbeat")
+def heartbeat_gb28181_channel(channel_id: str) -> dict[str, Any]:
+    item = store.heartbeat_gb28181_channel(channel_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="通道不存在")
+    return {"ok": True, "item": item}
+
+
+@app.delete("/api/gb28181/channels/{channel_id}")
+def delete_gb28181_channel(channel_id: str) -> dict[str, Any]:
+    if not store.delete_gb28181_channel(channel_id):
+        raise HTTPException(status_code=404, detail="通道不存在")
+    store.audit("api", "gb28181.delete", "gb28181_channel", channel_id, {})
+    return {"ok": True}
+
+
 @app.get("/api/work-orders")
 def list_work_orders(status: str | None = None, alert_id: str | None = None,
                      project_id: str | None = None, limit: int = 200) -> dict[str, Any]:
@@ -1135,6 +1234,8 @@ def list_work_orders(status: str | None = None, alert_id: str | None = None,
 def create_work_order(payload: WorkOrderCreate, request: Request) -> dict[str, Any]:
     if payload.alert_id and not store.get_alert(payload.alert_id):
         raise HTTPException(status_code=404, detail="关联告警不存在")
+    if payload.project_id and payload.project_id != "default" and not store.get_project(payload.project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
     order = store.create_work_order(payload.title, alert_id=payload.alert_id, project_id=payload.project_id,
                                     priority=payload.priority, assignee=payload.assignee,
                                     due_at=payload.due_at, notes=payload.notes)
@@ -1176,9 +1277,9 @@ def update_work_order(order_id: int, payload: WorkOrderUpdate, request: Request)
 def list_alerts(
     status: str | None = None, domain: str | None = None, camera_id: str | None = None,
     severity: str | None = None, since: float | None = None, until: float | None = None,
-    limit: int | None = None, offset: int = 0,
+    limit: int | None = None, offset: int = 0, project_id: str | None = None,
 ) -> dict[str, Any]:
-    rows = store.list_alerts(status)
+    rows = store.list_alerts(status, project_id=project_id)
     if domain:
         rows = [a for a in rows if a.get("domain") == domain]
     if camera_id:
@@ -1196,7 +1297,8 @@ def list_alerts(
         rows = rows[start:start + take]
     elif start:
         rows = rows[start:]
-    return {"items": rows, "stats": store.stats(), "total": total, "limit": limit, "offset": start}
+    stats = store.project_summary(project_id)["alerts"] if project_id else store.stats()
+    return {"items": rows, "stats": stats, "total": total, "limit": limit, "offset": start}
 
 
 @app.get("/api/alerts/export.csv")
@@ -1483,9 +1585,11 @@ def demo_frame(scenario: Literal["cross", "intrusion", "ramp", "sensor", "edge",
         ],
     ).model_dump()
 
-def _run_demo_scenario(scenario: str) -> dict[str, Any]:
+def _run_demo_scenario(scenario: str, project_id: str = "default") -> dict[str, Any]:
     """直接执行一次赛题 06 演示帧：规则引擎计算 -> SQLite 写入 -> 返回结果。"""
-    frame = FrameIn.model_validate(demo_frame(scenario))  # type: ignore[arg-type]
+    payload = demo_frame(scenario)
+    payload["project_id"] = project_id or "default"
+    frame = FrameIn.model_validate(payload)  # type: ignore[arg-type]
     result = ingest_frame(frame)
     result["scenario"] = scenario
     cur = _get_latest()
@@ -1495,15 +1599,15 @@ def _run_demo_scenario(scenario: str) -> dict[str, Any]:
     return result
 
 
-def _risk_forecast(horizon_hours: float = 1.0) -> dict[str, Any]:
+def _risk_forecast(horizon_hours: float = 1.0, project_id: str | None = None) -> dict[str, Any]:
     try:
         sensors = store.sensor_overview(hours=24)
     except Exception:  # noqa: BLE001
         sensors = []
-    return build_risk_forecast(_get_latest(), store.list_alerts(), sensors, horizon_hours)
+    return build_risk_forecast(_get_latest(), store.list_alerts(project_id=project_id), sensors, horizon_hours)
 
 
-def dashboard_payload() -> dict[str, Any]:
+def dashboard_payload(project_id: str = "default") -> dict[str, Any]:
     latest = None
     raw_latest = _get_latest()
     if raw_latest is not None:
@@ -1519,19 +1623,24 @@ def dashboard_payload() -> dict[str, Any]:
         "service": "pitsentinel",
         "version": app.version,
         "latest": latest,
-        "alerts": store.list_alerts(),
-        "stats": store.stats(),
+        "alerts": store.list_alerts(project_id=project_id),
+        "stats": store.project_summary(project_id)["alerts"] if project_id != "default" else store.stats(),
         "scenarios": list(DEMO_SCENARIOS),
         "domains": [{"id": p["id"], "name": p["name"], "category": p["category"]} for p in domain_registry.list()],
-        "forecast": _risk_forecast(1.0),
-        "work_orders": store.work_order_stats(),
+        "forecast": _risk_forecast(1.0, project_id=project_id if project_id != "default" else None),
+        "work_orders": (store.project_summary(project_id)["work_orders"] if project_id != "default" else store.work_order_stats()),
+        "projects": store.list_projects(),
+        "active_project": project_id,
+        "project_summary": store.project_summary(project_id),
     }
 
 
 @app.get("/api/dashboard")
-def dashboard() -> dict[str, Any]:
-    """前端一体化页面使用的聚合状态：最新检测结果 + SQLite 告警 + 统计。"""
-    return dashboard_payload()
+def dashboard(project_id: str = "default") -> dict[str, Any]:
+    """前端一体化页面使用的聚合状态：最新检测结果 + SQLite 告警 + 统计（支持按项目过滤）。"""
+    if project_id and project_id != "default" and not store.get_project(project_id):
+        raise HTTPException(status_code=404, detail="项目不存在")
+    return dashboard_payload(project_id or "default")
 
 
 @app.get("/api/events")
@@ -1552,9 +1661,10 @@ async def events(request: Request) -> EventSourceResponse:
 
 
 @app.post("/api/demo/run/{scenario}")
-def run_demo(scenario: Literal["cross", "intrusion", "ramp", "sensor", "edge", "ppe", "surcharge", "rain"], _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+def run_demo(scenario: Literal["cross", "intrusion", "ramp", "sensor", "edge", "ppe", "surcharge", "rain"],
+             project_id: str = "default", _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     """执行演示场景（POST 版本），用于前端点击场景后走真实规则引擎与数据库。"""
-    return _run_demo_scenario(scenario)
+    return _run_demo_scenario(scenario, project_id=project_id)
 
 
 def _seed_demo_sensor_series() -> None:

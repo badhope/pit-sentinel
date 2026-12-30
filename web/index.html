@@ -1047,6 +1047,10 @@ html[data-theme="dark"] .asset-kind.gateway{background:#261f3d;border-color:#4a3
           <div class="panel-head"><h2>隐患工单闭环 <span class="sub">告警 → 责任人 → 处置 → 销项；逾期工单红标提示</span></h2><span class="tag" id="woSummaryTag">加载中…</span></div>
           <div id="woList" class="bim-grid"><div class="empty">加载中…</div></div>
         </div>
+        <div class="panel bim-panel">
+          <div class="panel-head"><h2>项目台账与国标视频通道 <span class="sub">多项目告警/工单统计 · GB/T 28181 通道登记与心跳（不代替 SIP 网关）</span></h2><span class="tag" id="projSummaryTag">加载中…</span></div>
+          <div id="projList" class="bim-grid"><div class="empty">加载中…</div></div>
+        </div>
         <div class="asset-preload" hidden aria-hidden="true">
           <img id="asset-soil" crossorigin="anonymous" alt="" src="./assets/soil_texture_opt.jpg">
           <img id="asset-wall" crossorigin="anonymous" alt="" src="./assets/pit_wall_texture_opt.jpg">
@@ -1487,6 +1491,7 @@ function switchView(view){
   if(view === 'system' && typeof SystemUI !== 'undefined' && SystemUI.setTab) SystemUI.setTab(state.sysTab || 'overview');
   if(view === 'twin' && state.apiEnabled && typeof BIMUI !== 'undefined') BIMUI.load(true);
   if(view === 'twin' && state.apiEnabled && typeof WOUI !== 'undefined') WOUI.load(true);
+  if(view === 'twin' && state.apiEnabled && typeof PROJECTUI !== 'undefined') PROJECTUI.load(true);
 }
 document.addEventListener('click', e => {
   const nav = e.target.closest('[data-view-btn]');
@@ -2054,6 +2059,7 @@ const API = {
       SensorsUI.load(true);
       if(typeof BIMUI !== 'undefined') BIMUI.load(true);
       if(typeof WOUI !== 'undefined') WOUI.load(true);
+      if(typeof PROJECTUI !== 'undefined') PROJECTUI.load(true);
       if(typeof LiveCamerasUI !== 'undefined') LiveCamerasUI.load(true);
       this.connectEvents();
     } catch(e){
@@ -2774,6 +2780,30 @@ const BIMUI = {
       const badge = tone === 'danger' ? 'red' : (tone === 'warn' ? 'orange' : 'green');
       return `<div class="bim-card ${tone}" data-bim-id="${esc(it.component_id)}"><div class="bim-top"><b>${esc(it.name)}</b><span class="tag ${badge}">${esc(it.risk_level)}</span></div><div class="bim-meta">${esc(it.component_id)} · ${esc(it.category)} · ${esc(it.ifc_class || '')}</div><div class="bim-line">监测：${esc(sensorTxt)}</div><div class="bim-line">视频：${esc(camTxt)} · 关联未闭环告警 ${it.alert_count || 0} 条</div>${(it.reasons || []).length ? `<div class="bim-reason">${esc(it.reasons.join(' · '))}</div>` : ''}</div>`;
     }).join('') : '<div class="empty" style="grid-column:1/-1">暂无 BIM 构件映射</div>';
+  }
+};
+const PROJECTUI = {
+  loaded: false, data: null, channels: [],
+  async load(force=false){
+    const host = $('#projList'), tag = $('#projSummaryTag'); if(!host) return;
+    if(!state.apiEnabled){ if(tag) tag.textContent = '静态演示模式'; host.innerHTML = '<div class="empty" style="grid-column:1/-1">连接 FastAPI 后端后显示项目台账与国标通道</div>'; return; }
+    if(this.loaded && !force && this.data){ this.render(); return; }
+    try {
+      const [pj, ch] = await Promise.all([API.request('/api/projects'), API.request('/api/gb28181/channels')]);
+      this.data = pj; this.channels = ch.items || []; this.loaded = true; this.render();
+    } catch(e){ if(tag) tag.textContent = '加载失败'; host.innerHTML = '<div class="empty" style="grid-column:1/-1">项目台账加载失败</div>'; }
+  },
+  render(){
+    const host = $('#projList'), tag = $('#projSummaryTag'); if(!host) return;
+    const projects = (this.data && this.data.items) || [], sums = (this.data && this.data.summaries) || {};
+    if(tag) tag.textContent = `项目 ${projects.length} 个 · 国标通道 ${this.channels.length} 路`;
+    const cards = projects.map(p => {
+      const s = sums[p.id] || {}, a = s.alerts || {}, w = s.work_orders || {};
+      const tone = p.status === 'active' ? 'ok' : 'warn', badge = p.status === 'active' ? 'green' : 'orange';
+      return `<div class="bim-card ${tone}"><div class="bim-top"><b>${esc(p.name)}</b><span class="tag ${badge}">${esc(p.status)}</span></div><div class="bim-meta">${esc(p.id)} · ${esc(p.code || '无编号')} · ${esc(p.location || '未设置地点')} · 负责人 ${esc(p.owner || '未指派')}</div><div class="bim-line">告警：活跃 ${a.active || 0} / 已销项 ${a.closed || 0} · 工单：进行中 ${w.active || 0} / 已关闭 ${w.closed || 0}</div></div>`;
+    });
+    const chCards = this.channels.map(c => `<div class="bim-card ok"><div class="bim-top"><b>${esc(c.name || c.channel_id)}</b><span class="tag ${c.last_heartbeat ? 'green' : 'orange'}">${c.last_heartbeat ? '有心跳' : '未上报'}</span></div><div class="bim-meta">通道 ${esc(c.channel_id)} · 设备 ${esc(c.device_id)}</div><div class="bim-line">项目 ${esc(c.project_id)} · 网关 ${esc(c.gateway_host || '未配置')}:${c.gateway_port || 5060} · ${esc(c.transport)}</div></div>`);
+    host.innerHTML = (cards.length || chCards.length) ? [...cards, ...chCards].join('') : '<div class="empty" style="grid-column:1/-1">暂无项目台账</div>';
   }
 };
 const WOUI = {
