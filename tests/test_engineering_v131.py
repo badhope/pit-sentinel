@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 import app as app_module
 from pitsentinel.notify import ReminderNotifier
 from pitsentinel.rtsp import probe_rtsp
+import pitsentinel.camera_api as camera_api_module
 from pitsentinel.store import AlertStore
 
 
@@ -107,7 +108,7 @@ class EngineeringV131Tests(unittest.TestCase):
         self.assertEqual(probe_rtsp("http://example.invalid/x")["error"], "invalid_rtsp_uri")
         app_module.store.save_camera("cam-rtsp", "RTSP 测试", "rtsp", "rtsp://192.0.2.10:554/stream1", project_id="p1")
         app_module.store.save_camera("cam-file", "文件", "file", "/tmp/demo.mp4", project_id="p1")
-        with patch.object(app_module, "probe_rtsp", return_value={"ok": True, "ffprobe_available": True, "error": "", "video": {"codec_name": "h264", "width": 1920, "height": 1080}}):
+        with patch.object(camera_api_module, "probe_rtsp", return_value={"ok": True, "ffprobe_available": True, "error": "", "video": {"codec_name": "h264", "width": 1920, "height": 1080}}):
             r = self.client.post("/api/cameras/cam-rtsp/probe")
         self.assertEqual(r.status_code, 200, r.text)
         self.assertTrue(r.json()["ok"])

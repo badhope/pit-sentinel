@@ -93,3 +93,11 @@
 - 鉴权/隔离强化：项目 claim 仅能在获授权项目内写；修复通配 claim 优先级、评估检测未鉴权、审计未登录读取、告警/HSE/摄像头/BIM/证据列表跨项目泄漏；新增 5 项隔离回归测试。
 - 全量测试 208 项：207 passed / 1 skipped；E2E 通过；ruff / node --check 通过。
 
+
+
+## v1.34.0 后端继续拆分：摄像头与项目/BIM/国标路由工厂化
+
+- 新增 `pitsentinel/camera_api.py`（`build_camera_router`），承接摄像头配置、启停、RTSP 探测、片段/快照、MJPEG 流与检测结果接口。
+- 新增 `pitsentinel/asset_project_api.py`（`build_asset_project_router`），承接项目/成员、保留策略清理、BIM/IFC 导入与绑定、GB/T 28181 通道路由。
+- `app.py` 净减 500+ 行（约 1820 行），删除未使用的 `accessible_exists`，保持抽离路由的项目级鉴权与列表过滤。
+- 新增 `tests/test_engineering_v134.py` 3 项回归；全量 210 passed / 1 skipped。

@@ -381,3 +381,15 @@
 - **文档**：新增 `docs/ARCHITECTURE.md` 与 `docs/REAL_ENGINEERING_V1.33.md`。
 - **验证**：全量 208 项 207 passed / 1 skipped；E2E 1 passed；ruff、node --check、静态检查通过。
 - **外部阻塞保持不变**：R-01、R-10、R-30 现场联调、R-31 真实权重/现场评估、真实工地试点、监管平台凭证；不伪造。
+
+
+---
+
+## 十九、v1.34.0 后端继续拆分：摄像头与项目/BIM/国标路由工厂化
+
+- **新增 `pitsentinel/camera_api.py`**：摄像头启动/恢复/注册启动/配置更新/删除/停止/列表/WS 计数/片段/快照/MJPEG 流/检测结果/RTSP 探测全部路由抽为 `build_camera_router` 工厂，仍沿用 `write_auth`、`_ensure_project_access` 与 `_read_scope` 实现项目隔离。
+- **新增 `pitsentinel/asset_project_api.py`**：项目 CRUD/成员、保留策略与清理、BIM 构件/绑定、IFC 导入/清理、GB/T 28181 通道台账路由抽为 `build_asset_project_router` 工厂，`list_projects` 按可读项目集合过滤。
+- **清理与收敛**：`app.py` 由约 2350 行降到约 1820 行（净减 500+ 行），仅保留路由装配与剩余领域接口；移除 `access.py` 中未使用的 `accessible_exists`；修复拆出后 `probe_rtsp` 测试补丁目标与模块边界。
+- **回归测试**：新增 `tests/test_engineering_v134.py` 3 项，覆盖模块边界、抽离后摄像头/项目/BIM/国标接口的跨项目 403 与列表过滤。
+- **验证**：全量 211 项 210 passed / 1 skipped；`ruff check .`、`node --check`、`python3 tools/build_web.py` 一致性通过。
+- **外部阻塞保持**：R-01、R-10、R-30 现场联调、R-31 真实权重/现场评估、R-23 真实工地数据、监管平台凭证；不伪造。

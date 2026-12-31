@@ -207,15 +207,3 @@ def filter_project_rows(rows: list[dict[str, Any]], allowed: set[str] | None,
     if allowed is None:
         return rows
     return [r for r in rows if str(r.get(key) or "default") in allowed]
-
-
-def accessible_exists(ctx: dict[str, Any], configured: bool, project_id: str | None) -> bool:
-    if not configured or ctx.get("role") == "admin":
-        return True
-    pid = project_id or "default"
-    if pid == "default":
-        return True
-    claims = ctx.get("projects") or {}
-    if isinstance(claims, dict) and (pid in claims or "*" in claims):
-        return True
-    return False

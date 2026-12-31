@@ -413,5 +413,6 @@ Apache License 2.0，详见 [LICENSE](LICENSE)。
 
 ## 版本记录
 
+- v1.34.0：后端继续拆分，摄像头路由抽到 `camera_api.py`，项目/成员/BIM-IFC/保留策略/GB28181 路由抽到 `asset_project_api.py`；`app.py` 收敛到约 1820 行，抽离后跨项目鉴权与列表过滤回归通过。
 - v1.33.0：前端拆分为 `prototype/` 四文件并可复现构建；后端拆出 `access.py` / `api_models.py` / `hse_api.py`；强化项目级读写隔离（项目 claim 不再提权到全局写，告警/HSE/摄像头/BIM/审计/证据列表按可读项目过滤）；清理旧目录名与过期说明。
 - 完整历史变更见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)，架构约定见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)，最新计划与外部阻塞见 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
