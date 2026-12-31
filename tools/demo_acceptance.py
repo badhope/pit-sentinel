@@ -73,6 +73,10 @@ def _looks_like_mp4(raw: bytes) -> bool:
 def run_acceptance(report_path: Path, json_path: Path, screenshot_dir: Path, video: str = "") -> dict:
     from playwright.sync_api import sync_playwright
 
+    screenshot_dir = Path(screenshot_dir)
+    if not screenshot_dir.is_absolute():
+        screenshot_dir = ROOT / screenshot_dir
+    screenshot_dir = screenshot_dir.resolve()
     screenshot_dir.mkdir(parents=True, exist_ok=True)
     tmp = tempfile.TemporaryDirectory(prefix="pit_acceptance_")
     tmp_path = Path(tmp.name)
@@ -163,7 +167,11 @@ def run_acceptance(report_path: Path, json_path: Path, screenshot_dir: Path, vid
                 page.wait_for_timeout(1500)
                 target = screenshot_dir / name
                 page.screenshot(path=str(target))
-                shots.append({"path": str(target.relative_to(ROOT)), "bytes": target.stat().st_size})
+                try:
+                    shot_path = str(target.resolve().relative_to(ROOT.resolve()))
+                except ValueError:
+                    shot_path = str(target.resolve())
+                shots.append({"path": shot_path, "bytes": target.stat().st_size})
                 page.close()
             browser.close()
         result.update({

@@ -115,3 +115,4 @@
 - 新增 `pitsentinel/alert_api.py`（`build_alert_router`）：告警列表/CSV 导出/详情/片段/证据包与归档/流转、隐患工单创建/更新/复核/由告警转单；列表与 CSV 共用 `_alert_rows` 筛选与项目读取范围。
 - 新增 `pitsentinel/agent_api.py`（`build_agent_router`）：Agent 状态、任务、SSE 流、取消、审批、派单任务与指标路由工厂。
 - `app.py` 从 1828 行收敛到约 1399 行，删除已迁出的重复路由块；新增 `tests/test_engineering_v135.py` 3 项；全量 213 passed / 1 skipped。
+- `tools/demo_acceptance.py` 截图路径解析修复（相对目录按仓库根解析、目录外路径不再抛 `relative_to` 异常）；真实后端验收 8/8 场景、12 条告警，新增 `docs/screenshots/acceptance-overview.png`、`docs/screenshots/acceptance-overview-mobile.png`。

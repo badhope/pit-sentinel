@@ -1,11 +1,11 @@
 {
-  "generated_at": "2026-12-30T12:07:33",
+  "generated_at": "2026-12-31T10:15:14",
   "scenarios": [
     {
       "scenario": "cross",
       "rule": "cross",
       "alert_ids": [
-        "A-AD2D1B8A47"
+        "A-AB5C2DCD6F"
       ],
       "titles": [
         "机械交叉作业间距不足"
@@ -17,7 +17,7 @@
       "scenario": "intrusion",
       "rule": "intrusion",
       "alert_ids": [
-        "A-A15E1D3A04"
+        "A-3C3FDAAEEE"
       ],
       "titles": [
         "人员进入机械旋转半径"
@@ -29,7 +29,7 @@
       "scenario": "ramp",
       "rule": "ramp",
       "alert_ids": [
-        "A-6FE3912A4F"
+        "A-63B53CCDEA"
       ],
       "titles": [
         "坡道行驶状态异常"
@@ -41,8 +41,8 @@
       "scenario": "sensor",
       "rule": "cross/sensor",
       "alert_ids": [
-        "A-AD2D1B8A47",
-        "A-F538160B4D"
+        "A-AB5C2DCD6F",
+        "A-A16068A6B9"
       ],
       "titles": [
         "机械交叉作业间距不足",
@@ -55,7 +55,7 @@
       "scenario": "edge",
       "rule": "edge",
       "alert_ids": [
-        "A-14C1C39B37"
+        "A-E20FCC8EB9"
       ],
       "titles": [
         "人员临边作业风险"
@@ -67,8 +67,8 @@
       "scenario": "ppe",
       "rule": "ppe",
       "alert_ids": [
-        "A-8ACBD1C380",
-        "A-EFB096B675"
+        "A-A857BB3212",
+        "A-EBCCA6DA59"
       ],
       "titles": [
         "未佩戴安全帽（机械作业区）",
@@ -81,8 +81,8 @@
       "scenario": "surcharge",
       "rule": "sensor/surcharge",
       "alert_ids": [
-        "A-4A57BA4C8E",
-        "A-2B34C6CE4C"
+        "A-9CAF569992",
+        "A-092BEA17C9"
       ],
       "titles": [
         "地表沉降异常",
@@ -95,9 +95,9 @@
       "scenario": "rain",
       "rule": "sensor/rain",
       "alert_ids": [
-        "A-BA87418E89",
-        "A-4A57BA4C8E",
-        "A-743F5B7722"
+        "A-4836BD8088",
+        "A-9CAF569992",
+        "A-A3DCF681AF"
       ],
       "titles": [
         "地下水位变化异常",
@@ -108,10 +108,10 @@
       "risk_score": 98
     }
   ],
-  "version": "1.23.0",
+  "version": "1.35.0",
   "health_status": "ok",
   "dashboard": {
-    "version": "1.23.0",
+    "version": "1.35.0",
     "stats": {
       "pending": 9,
       "confirmed": 1,
@@ -139,7 +139,7 @@
   "alerts_total": 12,
   "alerts": [
     {
-      "id": "A-BA87418E89",
+      "id": "A-4836BD8088",
       "rule": "sensor",
       "severity": "medium",
       "title": "地下水位变化异常",
@@ -147,7 +147,7 @@
       "domain": "deep_pit"
     },
     {
-      "id": "A-743F5B7722",
+      "id": "A-A3DCF681AF",
       "rule": "rain",
       "severity": "high",
       "title": "暴雨工况地下水位骤升",
@@ -155,7 +155,7 @@
       "domain": "deep_pit"
     },
     {
-      "id": "A-4A57BA4C8E",
+      "id": "A-9CAF569992",
       "rule": "sensor",
       "severity": "medium",
       "title": "地表沉降异常",
@@ -163,7 +163,7 @@
       "domain": "deep_pit"
     },
     {
-      "id": "A-2B34C6CE4C",
+      "id": "A-092BEA17C9",
       "rule": "surcharge",
       "severity": "high",
       "title": "坑边堆载超限 + 地表沉降异常",
@@ -171,7 +171,7 @@
       "domain": "deep_pit"
     },
     {
-      "id": "A-8ACBD1C380",
+      "id": "A-A857BB3212",
       "rule": "ppe",
       "severity": "high",
       "title": "未佩戴安全帽（机械作业区）",
@@ -179,7 +179,7 @@
       "domain": "deep_pit"
     },
     {
-      "id": "A-EFB096B675",
+      "id": "A-EBCCA6DA59",
       "rule": "ppe",
       "severity": "high",
       "title": "未穿反光背心（机械作业区）",
@@ -187,7 +187,7 @@
       "domain": "deep_pit"
     },
     {
-      "id": "A-14C1C39B37",
+      "id": "A-E20FCC8EB9",
       "rule": "edge",
       "severity": "high",
       "title": "人员临边作业风险",
@@ -195,7 +195,7 @@
       "domain": "deep_pit"
     },
     {
-      "id": "A-F538160B4D",
+      "id": "A-A16068A6B9",
       "rule": "sensor",
       "severity": "high",
       "title": "支撑轴力变化速率异常",
@@ -203,7 +203,7 @@
       "domain": "deep_pit"
     },
     {
-      "id": "A-6FE3912A4F",
+      "id": "A-63B53CCDEA",
       "rule": "ramp",
       "severity": "high",
       "title": "坡道行驶状态异常",
@@ -211,7 +211,7 @@
       "domain": "deep_pit"
     },
     {
-      "id": "A-A15E1D3A04",
+      "id": "A-3C3FDAAEEE",
       "rule": "intrusion",
       "severity": "high",
       "title": "人员进入机械旋转半径",
@@ -219,7 +219,7 @@
       "domain": "deep_pit"
     },
     {
-      "id": "A-AD2D1B8A47",
+      "id": "A-AB5C2DCD6F",
       "rule": "cross",
       "severity": "medium",
       "title": "机械交叉作业间距不足",
@@ -227,7 +227,7 @@
       "domain": "deep_pit"
     },
     {
-      "id": "A-A737D3397E",
+      "id": "A-81BC600F33",
       "rule": "sensor",
       "severity": "high",
       "title": "支撑轴力变化速率异常",
@@ -237,84 +237,84 @@
   ],
   "evidence": [
     {
-      "alert_id": "A-BA87418E89",
+      "alert_id": "A-4836BD8088",
       "rule": "sensor",
       "snapshots": 1,
       "timeline": 1,
       "clips": 0
     },
     {
-      "alert_id": "A-743F5B7722",
+      "alert_id": "A-A3DCF681AF",
       "rule": "rain",
       "snapshots": 1,
       "timeline": 1,
       "clips": 0
     },
     {
-      "alert_id": "A-4A57BA4C8E",
+      "alert_id": "A-9CAF569992",
       "rule": "sensor",
       "snapshots": 2,
       "timeline": 1,
       "clips": 0
     },
     {
-      "alert_id": "A-2B34C6CE4C",
+      "alert_id": "A-092BEA17C9",
       "rule": "surcharge",
       "snapshots": 1,
       "timeline": 1,
       "clips": 0
     },
     {
-      "alert_id": "A-8ACBD1C380",
+      "alert_id": "A-A857BB3212",
       "rule": "ppe",
       "snapshots": 1,
       "timeline": 1,
       "clips": 0
     },
     {
-      "alert_id": "A-EFB096B675",
+      "alert_id": "A-EBCCA6DA59",
       "rule": "ppe",
       "snapshots": 1,
       "timeline": 1,
       "clips": 0
     },
     {
-      "alert_id": "A-14C1C39B37",
+      "alert_id": "A-E20FCC8EB9",
       "rule": "edge",
       "snapshots": 1,
       "timeline": 1,
       "clips": 0
     },
     {
-      "alert_id": "A-F538160B4D",
+      "alert_id": "A-A16068A6B9",
       "rule": "sensor",
       "snapshots": 1,
       "timeline": 1,
       "clips": 0
     },
     {
-      "alert_id": "A-6FE3912A4F",
+      "alert_id": "A-63B53CCDEA",
       "rule": "ramp",
       "snapshots": 1,
       "timeline": 3,
       "clips": 0
     },
     {
-      "alert_id": "A-A15E1D3A04",
+      "alert_id": "A-3C3FDAAEEE",
       "rule": "intrusion",
       "snapshots": 1,
       "timeline": 1,
       "clips": 0
     },
     {
-      "alert_id": "A-AD2D1B8A47",
+      "alert_id": "A-AB5C2DCD6F",
       "rule": "cross",
       "snapshots": 3,
       "timeline": 2,
       "clips": 0
     },
     {
-      "alert_id": "A-A737D3397E",
+      "alert_id": "A-81BC600F33",
       "rule": "sensor",
       "snapshots": 1,
       "timeline": 4,
@@ -326,15 +326,15 @@
   "screenshots": [
     {
       "path": "docs/screenshots/acceptance-overview.png",
-      "bytes": 738512
+      "bytes": 740864
     },
     {
       "path": "docs/screenshots/acceptance-overview-mobile.png",
-      "bytes": 204591
+      "bytes": 202016
     }
   ],
   "tests": {
-    "collected": 163,
+    "collected": 214,
     "note": "pytest --collect-only 真实收集数（含可选 E2E）"
   },
   "boundary": "演示场景为规则引擎合成数据；真实摄像头片段需传 --video 且本机有可用 ONNX 权重；未进行 RTSP 现场长时验收见 RTSP_SOAK_REPORT.md。"
