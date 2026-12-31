@@ -1,11 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-import csv
-import io
 import json
 import os
-import threading
 import shutil
 import time
 import uuid
@@ -16,32 +13,26 @@ from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from sse_starlette.sse import EventSourceResponse
 
 from pitsentinel.agent.config import AgentSettings
 from pitsentinel.agent.mcp_server import create_mcp_app
 from pitsentinel.agent.orchestrator import AgentService
-from pitsentinel.agent.store import TERMINAL_STATUSES
 from pitsentinel import access as access_mod
 from pitsentinel.api_models import (
-    AlertAction,
-    AgentTaskCreate,
-    AgentApprovalAction,
     ThresholdConfigPayload,
     ConfigRollbackPayload,
     AssetHeartbeatPayload,
-    EvidenceArchivePayload,
     DetectionEvalPayload,
     EvaluationCaseIn,
-    WorkOrderCreate,
-    WorkOrderUpdate,
-    WorkOrderVerifyIn,
 )
 from pitsentinel.hse_api import build_hse_router
 from pitsentinel.camera_api import build_camera_router
 from pitsentinel.asset_project_api import build_asset_project_router
+from pitsentinel.alert_api import build_alert_router
+from pitsentinel.agent_api import build_agent_router
 from pitsentinel.auth import ROLE_PERMISSIONS, AuthManager
 from pitsentinel import behaviors as behavior_mod
 from pitsentinel.camera_manager import CameraManager
@@ -162,7 +153,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.34.0",
+    version="1.35.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -897,342 +888,24 @@ def diagnostics(project_id: str = "default") -> dict[str, Any]:
                         "error": sum(1 for i in items if i["status"] == "error"), "idle": sum(1 for i in items if i["status"] == "idle")}}
 
 
-@app.get("/api/work-orders")
-def list_work_orders(status: str | None = None, alert_id: str | None = None,
-                     project_id: str = "default", limit: int = 200) -> dict[str, Any]:
-    if project_id and project_id != "default" and not store.get_project(project_id):
-        raise HTTPException(status_code=404, detail="项目不存在")
-    rows = store.list_work_orders(status=status, alert_id=alert_id, project_id=project_id or "default",
-                                  limit=max(1, min(limit, 500)))
-    return {"items": rows, "stats": store.work_order_stats(project_id=project_id or "default"), "ts": time.time()}
+app.include_router(build_alert_router(
+    get_store=lambda: store,
+    get_camera_manager=lambda: camera_manager,
+    get_object_store=lambda: object_store,
+    get_agent_service=get_agent_service,
+    write_auth=require_write_auth,
+    ensure_project_access=_ensure_project_access,
+    read_scope=_read_scope,
+    alert_stats=_alert_stats,
+    bump_state=_bump_state,
+))
 
-
-@app.post("/api/work-orders")
-def create_work_order(payload: WorkOrderCreate, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    if payload.alert_id and not store.get_alert(payload.alert_id):
-        raise HTTPException(status_code=404, detail="关联告警不存在")
-    if payload.project_id and payload.project_id != "default" and not store.get_project(payload.project_id):
-        raise HTTPException(status_code=404, detail="项目不存在")
-    _ensure_project_access(request, payload.project_id, need_write=True)
-    order = store.create_work_order(payload.title, alert_id=payload.alert_id, project_id=payload.project_id,
-                                    priority=payload.priority, assignee=payload.assignee,
-                                    due_at=payload.due_at, notes=payload.notes,
-                                    source_type=payload.source_type, source_id=payload.source_id,
-                                    evidence_before=payload.evidence_before, evidence_after=payload.evidence_after)
-    store.audit("api", "work_order.create", "work_order", str(order["id"]),
-                {"title": order["title"], "alert_id": order["alert_id"], "project_id": order.get("project_id") or "default"},
-                trace_id=getattr(request.state, "trace_id", ""))
-    return {"ok": True, "item": order, "stats": store.work_order_stats(project_id=order.get("project_id") or "default")}
-
-
-@app.post("/api/work-orders/{order_id}/verify")
-def verify_work_order(order_id: int, payload: WorkOrderVerifyIn, request: Request,
-                      _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    """CAPA 整改复核：复核人确认后关闭工单；可补充整改后照片/证据地址。"""
-    existing = store.get_work_order(order_id)
-    if existing is None:
-        raise HTTPException(status_code=404, detail="工单不存在")
-    _ensure_project_access(request, existing.get("project_id"), need_write=True)
-    try:
-        order = store.verify_work_order(order_id, payload.verified_by, notes=payload.notes, evidence_after=payload.evidence_after)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    store.audit(payload.verified_by, "work_order.verify", "work_order", str(order_id),
-                {"project_id": order.get("project_id"), "notes": payload.notes}, trace_id=getattr(request.state, "trace_id", ""))
-    return {"ok": True, "item": order, "stats": store.work_order_stats(project_id=order.get("project_id") or "default")}
-
-
-@app.post("/api/work-orders/from-alert/{alert_id}")
-def create_work_order_from_alert(alert_id: str, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    alert = store.get_alert(alert_id)
-    if not alert:
-        raise HTTPException(status_code=404, detail="告警不存在")
-    _ensure_project_access(request, alert.get("project_id"), need_write=True)
-    existing = [w for w in store.list_work_orders(alert_id=alert_id) if w.get("status") != "closed"]
-    if existing:
-        return {"ok": True, "item": existing[0], "existing": True,
-                "stats": store.work_order_stats(project_id=existing[0].get("project_id") or "default")}
-    title = f"处置告警：{alert.get('title') or alert_id}"
-    order = store.create_work_order(title, alert_id=alert_id, project_id=str(alert.get("project_id") or "default"),
-                                    priority="high" if alert.get("severity") == "high" else "medium")
-    store.audit("api", "work_order.from_alert", "work_order", str(order["id"]), {"alert_id": alert_id})
-    return {"ok": True, "item": order, "existing": False,
-            "stats": store.work_order_stats(project_id=order.get("project_id") or "default")}
-
-
-@app.patch("/api/work-orders/{order_id}")
-def update_work_order(order_id: int, payload: WorkOrderUpdate, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    changes = payload.model_dump(exclude_unset=True)
-    existing = store.get_work_order(order_id)
-    if existing is None:
-        raise HTTPException(status_code=404, detail="工单不存在")
-    _ensure_project_access(request, existing.get("project_id"), need_write=True)
-    if changes.get("project_id"):
-        _ensure_project_access(request, changes.get("project_id"), need_write=True)
-    try:
-        order = store.update_work_order(order_id, changes)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail="工单不存在") from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    store.audit("api", "work_order.update", "work_order", str(order_id), changes,
-                trace_id=getattr(request.state, "trace_id", ""))
-    return {"ok": True, "item": order, "stats": store.work_order_stats()}
-
-
-@app.get("/api/alerts")
-def list_alerts(
-    request: Request, status: str | None = None, domain: str | None = None, camera_id: str | None = None,
-    severity: str | None = None, since: float | None = None, until: float | None = None,
-    limit: int | None = None, offset: int = 0, project_id: str | None = None,
-) -> dict[str, Any]:
-    scope_pid, allowed = _read_scope(request, project_id)
-    rows = access_mod.filter_project_rows(store.list_alerts(status, project_id=scope_pid), allowed)
-    if domain:
-        rows = [a for a in rows if a.get("domain") == domain]
-    if camera_id:
-        rows = [a for a in rows if a.get("camera_id") == camera_id]
-    if severity:
-        rows = [a for a in rows if a.get("severity") == severity]
-    if since is not None:
-        rows = [a for a in rows if float(a.get("created_at") or 0) >= float(since)]
-    if until is not None:
-        rows = [a for a in rows if float(a.get("created_at") or 0) <= float(until)]
-    total = len(rows)
-    start = max(0, int(offset or 0))
-    if limit is not None:
-        take = max(1, min(2000, int(limit)))
-        rows = rows[start:start + take]
-    elif start:
-        rows = rows[start:]
-    stats = _alert_stats(scope_pid, allowed)
-    return {"items": rows, "stats": stats, "total": total, "limit": limit, "offset": start}
-
-
-@app.get("/api/alerts/export.csv")
-def export_alerts_csv(
-    request: Request, status: str | None = None, domain: str | None = None,
-    camera_id: str | None = None, severity: str | None = None,
-    since: float | None = None, until: float | None = None, project_id: str | None = None,
-) -> StreamingResponse:
-    """服务端导出告警台账 CSV（UTF-8 BOM，Excel 可直接打开；对应参考项目 violations/export）。"""
-    scope_pid, allowed = _read_scope(request, project_id)
-    rows = access_mod.filter_project_rows(store.list_alerts(status, project_id=scope_pid), allowed)
-    if domain:
-        rows = [a for a in rows if a.get("domain") == domain]
-    if camera_id:
-        rows = [a for a in rows if a.get("camera_id") == camera_id]
-    if severity:
-        rows = [a for a in rows if a.get("severity") == severity]
-    if since is not None:
-        rows = [a for a in rows if float(a.get("created_at") or 0) >= float(since)]
-    if until is not None:
-        rows = [a for a in rows if float(a.get("created_at") or 0) <= float(until)]
-    buf = io.StringIO()
-    writer = csv.writer(buf)
-    writer.writerow([
-        "id", "dedupe_key", "camera_id", "domain", "rule", "severity", "title",
-        "status", "status_label", "confidence", "created_at", "updated_at", "detail", "suggestion",
-    ])
-    for a in rows:
-        writer.writerow([
-            a.get("id", ""), a.get("dedupe_key", ""), a.get("camera_id", ""), a.get("domain", ""),
-            a.get("rule", ""), a.get("severity", ""), a.get("title", ""), a.get("status", ""),
-            a.get("status_label", ""), a.get("confidence", ""), a.get("created_at", ""), a.get("updated_at", ""),
-            a.get("detail", ""), a.get("suggestion", ""),
-        ])
-    headers = {"Content-Disposition": 'attachment; filename="pitsentinel_alerts.csv"'}
-    return StreamingResponse(iter(["\ufeff" + buf.getvalue()]), media_type="text/csv; charset=utf-8", headers=headers)
-
-
-@app.get("/api/alerts/{alert_id}")
-def get_alert(alert_id: str, request: Request) -> dict[str, Any]:
-    alert = store.get_alert(alert_id)
-    if alert is None:
-        raise HTTPException(status_code=404, detail="告警不存在")
-    _ensure_project_access(request, alert.get("project_id"))
-    return {"alert": alert}
-
-
-@app.get("/api/alerts/{alert_id}/clips")
-def alert_clips(alert_id: str, request: Request) -> dict[str, Any]:
-    alert = store.get_alert(alert_id)
-    if alert is None:
-        raise HTTPException(status_code=404, detail="告警不存在")
-    _ensure_project_access(request, alert.get("project_id"))
-    items = camera_manager.find_clips(str(alert.get("dedupe_key") or ""))
-    return {"alert_id": alert_id, "dedupe_key": alert.get("dedupe_key"), "items": items, "count": len(items)}
-
-
-@app.post("/api/alerts/{alert_id}/clips/archive")
-def archive_alert_clips(
-    alert_id: str, request: Request, _auth: dict[str, Any] = Depends(require_write_auth),
-) -> dict[str, Any]:
-    """把告警关联的本地 MP4 片段与触发帧 JPEG 归档到对象存储（S3 / 本地 data/objects）。"""
-    alert = store.get_alert(alert_id)
-    if alert is None:
-        raise HTTPException(status_code=404, detail="告警不存在")
-    _ensure_project_access(request, alert.get("project_id"), need_write=True)
-    _perm = _auth
-    clips = camera_manager.find_clips(str(alert.get("dedupe_key") or ""))
-    archived: list[dict[str, Any]] = []
-    for clip in clips:
-        camera_id = clip.get("camera_id", "")
-        for field, media_type in (("clip", "video/mp4"), ("snapshot", "image/jpeg")):
-            name = clip.get(field)
-            if not name:
-                continue
-            path = camera_manager.resolve_clip(camera_id, name)
-            if path is None:
-                continue
-            key = f"evidence/clips/{alert.get('project_id') or 'default'}/{alert_id}/{clip.get('clip_id', 'clip')}/{name}"
-            try:
-                data = path.read_bytes()
-                meta = object_store.put(key, data, media_type)
-            except Exception as exc:  # noqa: BLE001
-                archived.append({"clip_id": clip.get("clip_id"), "kind": field, "ok": False, "error": type(exc).__name__})
-                continue
-            archived.append({"clip_id": clip.get("clip_id"), "kind": field, "ok": True, **meta})
-    store.audit(str(_perm.get("subject") or "api"), "evidence.clips.archive", "alert", alert_id,
-                {"clips": len(clips), "archived": len([a for a in archived if a.get("ok")])},
-                trace_id=getattr(request.state, "trace_id", ""))
-    return {"alert_id": alert_id, "clips": len(clips), "archived": archived}
-
-
-@app.get("/api/alerts/{alert_id}/evidence")
-def alert_evidence(alert_id: str, request: Request) -> dict[str, Any]:
-    """告警证据包：结构化证据、帧快照、生命周期时间线与关联监测时序。"""
-    alert = store.get_alert(alert_id)
-    if alert is None:
-        raise HTTPException(status_code=404, detail="告警不存在")
-    _ensure_project_access(request, alert.get("project_id"))
-    return _build_alert_evidence(alert_id)
-
-
-def _build_alert_evidence(alert_id: str) -> dict[str, Any]:
-    alert = store.get_alert(alert_id)
-    if alert is None:
-        raise HTTPException(status_code=404, detail="告警不存在")
-    snapshots = store.list_evidence(alert_id, 20)
-    audits = store.resource_audit(alert_id, 100)
-    timeline: list[dict[str, Any]] = [{
-        "ts": alert.get("created_at"), "seq": 0, "kind": "created", "action": "alert.created",
-        "actor": "edge", "detail": {
-            "title": alert.get("title"), "severity": alert.get("severity"),
-            "rule": alert.get("rule"), "confidence": alert.get("confidence"),
-        },
-    }]
-    for i, item in enumerate(audits, start=1):
-        timeline.append({
-            "ts": item.get("ts"), "seq": i, "kind": "audit", "action": item.get("action"),
-            "actor": item.get("actor"), "detail": item.get("detail") or {},
-        })
-    try:
-        tasks = get_agent_service().store.list_dispatch_tasks(200)
-    except Exception:  # noqa: BLE001
-        tasks = []
-    for t in tasks:
-        if t.get("alert_id") == alert_id:
-            timeline.append({
-                "ts": t.get("created_at"), "seq": 500 + len(timeline), "kind": "task", "action": "agent.dispatch",
-                "actor": t.get("assignee") or "agent", "detail": {
-                    "task_id": t.get("id"), "status": t.get("status"),
-                    "due_minutes": t.get("due_minutes"), "note": t.get("note", ""),
-                },
-            })
-    timeline.sort(key=lambda x: (float(x.get("ts") or 0), int(x.get("seq") or 0)))
-    ev = alert.get("evidence") or {}
-    sensor_id = ev.get("sensor_id")
-    if not sensor_id:
-        for snap in snapshots:
-            sev = ((snap.get("payload") or {}).get("evidence") or {})
-            if sev.get("sensor_id"):
-                sensor_id = sev["sensor_id"]
-                break
-    sensor_series: list[dict[str, Any]] = []
-    if sensor_id:
-        sensor_series = store.sensor_series_around(str(sensor_id), float(alert.get("created_at") or time.time()), 21600.0)
-    clips = camera_manager.find_clips(str(alert.get("dedupe_key") or ""))
-    return {
-        "alert": alert, "snapshots": snapshots, "timeline": timeline,
-        "sensor_id": sensor_id, "sensor_series": sensor_series,
-        "evidence": ev, "clips": clips,
-    }
-
-
-@app.post("/api/alerts/{alert_id}/evidence/archive")
-def archive_alert_evidence(
-    alert_id: str, request: Request, body: EvidenceArchivePayload | None = None,
-    _auth: dict[str, Any] = Depends(require_write_auth),
-) -> dict[str, Any]:
-    """把告警证据包归档为 JSON 对象（S3 兼容对象存储或本地 data/objects）。"""
-    alert = store.get_alert(alert_id)
-    if alert is None:
-        raise HTTPException(status_code=404, detail="告警不存在")
-    _ensure_project_access(request, alert.get("project_id"), need_write=True)
-    _perm = _auth
-    bundle = _build_alert_evidence(alert_id)
-    now = time.time()
-    payload = {
-        "archived_at": now, "archived_by": _perm.get("subject") or "api",
-        "note": (body.note if body else "") or "", "alert_id": alert_id, "bundle": bundle,
-    }
-    data = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
-    pid = str(alert.get("project_id") or "default")
-    key = f"evidence/{pid}/{alert_id}/{int(now * 1000)}-{uuid.uuid4().hex[:8]}.json"
-    try:
-        meta = object_store.put(key, data, "application/json")
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=503, detail=f"对象存储不可用：{type(exc).__name__}")
-    store.audit(str(_perm.get("subject") or "api"), "evidence.archive", "alert", alert_id,
-                {"key": key, "size": meta.get("size"), "backend": meta.get("backend")},
-                trace_id=getattr(request.state, "trace_id", ""))
-    return {"archive": {**meta, "alert_id": alert_id, "created_at": now, "subject": _perm.get("subject") or "api"}}
-
-
-@app.get("/api/evidence/archives")
-def list_alert_evidence_archives(request: Request, alert_id: str | None = None,
-                                 project_id: str | None = None, limit: int = 50) -> dict[str, Any]:
-    scope_pid, allowed = _read_scope(request, project_id)
-    prefix = f"evidence/{scope_pid}/" if scope_pid else "evidence/"
-    try:
-        all_items = object_store.list(prefix)
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=503, detail=f"对象存储不可用：{type(exc).__name__}")
-    if allowed is not None and scope_pid is None:
-        known = {p["id"] for p in store.list_projects()}
-
-        def _archive_project(key: str) -> str:
-            parts = key.split("/")
-            pid = parts[2] if len(parts) >= 3 and parts[1] == "clips" else (parts[1] if len(parts) >= 2 else "default")
-            return pid if pid in known or pid == "default" else "default"
-
-        all_items = [it for it in all_items if _archive_project(str(it.get("key") or "")) in allowed]
-    if alert_id:
-        needle = f"/{alert_id}/"
-        all_items = [it for it in all_items
-                     if needle in str(it.get("key") or "") or str(it.get("key") or "").startswith(f"evidence/{alert_id}/")]
-    items = all_items[: max(1, min(200, int(limit or 50)))]
-    return {"items": items, "total": len(all_items), "backend": object_store.status().get("backend")}
-
-
-@app.post("/api/alerts/{alert_id}/transition")
-def transition_alert(alert_id: str, body: AlertAction, request: Request,
-                     _auth: dict[str, Any] = Depends(require_write_auth)) -> dict[str, Any]:
-    _perm = _auth
-    existing = store.get_alert(alert_id)
-    if existing is None:
-        raise HTTPException(status_code=404, detail="告警不存在")
-    _ensure_project_access(request, existing.get("project_id"), need_write=True)
-    try:
-        actor = body.actor if _perm.get("mode") == "open" else (_perm.get("subject") or body.actor)
-        alert = store.transition(alert_id, body.action, actor=actor)
-    except KeyError:
-        raise HTTPException(status_code=404, detail="告警不存在")
-    except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
-    _bump_state()
-    return {"alert": alert, "stats": store.stats()}
+app.include_router(build_agent_router(
+    get_store=lambda: store,
+    get_agent_service=get_agent_service,
+    write_auth=require_write_auth,
+    require_permission=require_permission,
+))
 
 
 @app.get("/api/demo/{scenario}")
@@ -1719,108 +1392,6 @@ def rollback_thresholds(version_id: int, request: Request, body: ConfigRollbackP
     store.audit(actor, "config.thresholds.rollback", "config", "engine",
                 {"from_version": version_id, "payload": payload}, trace_id=getattr(request.state, "trace_id", ""))
     return {"config": payload, "versions": store.list_config_versions(10), "rolled_back_to": version_id}
-
-
-# ---------- Agent 任务接口（Badseed 蓝本：任务 / 事件 / 审批 / SSE 快照 / 本地降级） ----------
-
-def _start_agent_task_thread(service: AgentService, task_id: str) -> None:
-    thread = threading.Thread(
-        target=service.run_task_sync, args=(task_id,), daemon=True, name=f"pitsentinel-agent-{task_id}"
-    )
-    thread.start()
-
-
-@app.get("/api/agent/status")
-def agent_status() -> dict[str, Any]:
-    return get_agent_service().status()
-
-
-@app.post("/api/agent/tasks")
-def create_agent_task(body: AgentTaskCreate, request: Request, _perm: dict[str, Any] = Depends(require_permission("agent.task"))) -> dict[str, Any]:
-    service = get_agent_service()
-    try:
-        task = service.create_task(
-            body.prompt, session_id=body.session_id or "", role=body.role,
-            mode=body.mode, model=body.model or "",
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    store.audit("api", "agent.task.create", "agent_task", task["id"],
-                {"mode": body.mode, "role": body.role}, trace_id=getattr(request.state, "trace_id", ""))
-    _start_agent_task_thread(service, task["id"])
-    return {"task": task}
-
-
-@app.get("/api/agent/tasks")
-def list_agent_tasks(limit: int = 20) -> dict[str, Any]:
-    return {"tasks": get_agent_service().list_tasks(limit)}
-
-
-@app.get("/api/agent/tasks/{task_id}")
-def get_agent_task(task_id: str) -> dict[str, Any]:
-    task = get_agent_service().get_task(task_id)
-    if task is None:
-        raise HTTPException(status_code=404, detail="Agent 任务不存在")
-    return {"task": task}
-
-
-@app.get("/api/agent/tasks/{task_id}/stream")
-async def stream_agent_task(task_id: str, request: Request) -> EventSourceResponse:
-    service = get_agent_service()
-    if service.get_task(task_id) is None:
-        raise HTTPException(status_code=404, detail="Agent 任务不存在")
-
-    async def event_generator():
-        last = ""
-        while True:
-            if await request.is_disconnected():
-                break
-            task = service.get_task(task_id)
-            if task is None:
-                break
-            payload = json.dumps({"task": task}, ensure_ascii=False)
-            if payload != last:
-                last = payload
-                yield {"event": "task", "data": payload}
-            if task["status"] in TERMINAL_STATUSES:
-                break
-            await asyncio.sleep(0.2)
-
-    return EventSourceResponse(
-        event_generator(), ping=15, headers={"X-Pitsentinel-SSE-Schema": "pitsentinel.agent.v1"}
-    )
-
-
-@app.post("/api/agent/tasks/{task_id}/cancel")
-def cancel_agent_task(task_id: str, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    try:
-        task = get_agent_service().cancel_task(task_id)
-    except KeyError:
-        raise HTTPException(status_code=404, detail="Agent 任务不存在")
-    return {"task": task}
-
-
-@app.post("/api/agent/tasks/{task_id}/events/{event_id}/approval")
-def approve_agent_event(task_id: str, event_id: int, body: AgentApprovalAction, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    try:
-        event = get_agent_service().decide_approval(task_id, event_id, body.decision)
-        store.audit("api", f"agent.approval.{body.decision}", "agent_event", str(event_id),
-                    {"task_id": task_id}, trace_id=getattr(request.state, "trace_id", ""))
-    except KeyError:
-        raise HTTPException(status_code=404, detail="审批事件不存在")
-    except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
-    return {"event": event, "task": get_agent_service().get_task(task_id)}
-
-
-@app.get("/api/agent/dispatch-tasks")
-def list_agent_dispatch_tasks(limit: int = 50) -> dict[str, Any]:
-    return {"items": get_agent_service().store.list_dispatch_tasks(limit)}
-
-
-@app.get("/api/agent/metrics")
-def agent_metrics() -> dict[str, Any]:
-    return get_agent_service().metrics()
 
 
 # ---------- MCP 只读工具面（官方 FastMCP，外部 Agent 可连接；写工具不经 MCP 暴露） ----------

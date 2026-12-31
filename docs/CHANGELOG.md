@@ -102,3 +102,16 @@
 - `app.py` 净减 500+ 行（约 1820 行），删除未使用的 `accessible_exists`，保持抽离路由的项目级鉴权与列表过滤。
 - 新增 `tests/test_engineering_v134.py` 3 项回归；全量 210 passed / 1 skipped。
 - 真实后端演示验收 8/8 场景通过（12 条告警），新增桌面/移动端实测截图 `docs/screenshots/v134-overview.png`、`v134-overview-mobile.png`；计划书 `基坑哨兵_后续完善计划书_v1.34.0.md`。
+
+## v1.35.0 后端模块化继续：告警/证据/工单与 Agent 路由抽离
+
+- 新增 `pitsentinel/alert_api.py`（`build_alert_router`）：工单 CRUD/复核/告警转工单、告警列表/CSV、证据包与归档、告警流转；列表与 CSV 复用统一过滤逻辑。
+- 新增 `pitsentinel/agent_api.py`（`build_agent_router`）：Agent 状态/任务/SSE/审批/派单/指标路由。
+- `app.py` 收敛至约 1399 行；新增 `tests/test_engineering_v135.py` 3 项回归，全量 213 passed / 1 skipped。
+
+
+## v1.35.0 告警/工单/证据与 Agent 路由工厂化
+
+- 新增 `pitsentinel/alert_api.py`（`build_alert_router`）：告警列表/CSV 导出/详情/片段/证据包与归档/流转、隐患工单创建/更新/复核/由告警转单；列表与 CSV 共用 `_alert_rows` 筛选与项目读取范围。
+- 新增 `pitsentinel/agent_api.py`（`build_agent_router`）：Agent 状态、任务、SSE 流、取消、审批、派单任务与指标路由工厂。
+- `app.py` 从 1828 行收敛到约 1399 行，删除已迁出的重复路由块；新增 `tests/test_engineering_v135.py` 3 项；全量 213 passed / 1 skipped。

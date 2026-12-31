@@ -96,7 +96,7 @@
 - 多 worker 状态外置：memory/sqlite/redis 后端；双 uvicorn 共享 SQLite 互读 latest/版本号；测试 3 项，文档 `docs/MULTI_WORKER_STATE.md`（R-12）
 - 真实端到端：真实后端 + `yolox_s.onnx`/`excavator_rfdetr_nano.onnx` + 18 帧测试视频，API 启停摄像头、`/snapshot` 200 JPEG、`/result` 返回 machinery/risk、Playwright 点击启动并显示 MJPEG 画面与计数
 - 迁移：`alembic upgrade head` 可在空 SQLite 建全表，AlertStore 可继续使用
-- 版本：v1.33.0；三端同步 GitHub/Gitee/GitCode；完整包已打包；R-15~R-23 见 `V1.23`~`V1.26`，v1.27 绑定/保留清理见 `REAL_ENGINEERING_V1.27.md`，v1.28 细看审计与外部缺口见 `AUDIT_V1.28_EXTERNAL_GAP.md`；v1.33 全量 208 项：207 passed / 1 skipped（含 1 项可选 E2E）；外部对标未完成项 R-26~R-32 见 ROADMAP 十三节
+- 版本：v1.35.0；三端同步 GitHub/Gitee/GitCode；完整包已打包；R-15~R-23 见 `V1.23`~`V1.26`，v1.27 绑定/保留清理见 `REAL_ENGINEERING_V1.27.md`，v1.28 细看审计与外部缺口见 `AUDIT_V1.28_EXTERNAL_GAP.md`；v1.35 全量 214 项：213 passed / 1 skipped（含 1 项可选 E2E）；外部对标未完成项 R-26~R-32 见 ROADMAP 十三节
 - 界面截图：`docs/screenshots/live-cameras-clips.png`（桌面）、`live-cameras-clips-mobile.png`（移动端）、`live-ppe-demo.png`（真实 CC-BY-4.0 PPE 模型推理：3 人员/3 安全帽/3 反光衣）、`alert-clips.png`（告警证据片段与触发帧，桌面）、`alert-clips-mobile.png`（移动端）
 - 清理：ONNX 权重（`models/*.onnx`）与临时测试 DB 不入公开仓/压缩包；参考仓库仅本地学习不提交
 

@@ -394,3 +394,27 @@
 - **验证**：全量 211 项 210 passed / 1 skipped；`ruff check .`、`node --check`、`python3 tools/build_web.py` 一致性通过。
 - **外部阻塞保持**：R-01、R-10、R-30 现场联调、R-31 真实权重/现场评估、R-23 真实工地数据、监管平台凭证；不伪造。
 - **真实界面验收（2026-12-31）**：`tools/demo_acceptance.py` 真实 uvicorn + 临时 SQLite 跑通 8/8 演示场景（12 条告警），Playwright 桌面 1440×1000 / 移动 390×844 截图确认抽离后摄像头/项目/BIM 路由仍驱动总览正常渲染（后端已连接 · SQLite）；截图 `docs/screenshots/v134-overview.png`、`docs/screenshots/v134-overview-mobile.png`。
+
+---
+
+## 二十、v1.35.0 后端模块化继续：告警/证据/工单与 Agent 路由抽离
+
+- **新增 `pitsentinel/alert_api.py`**：隐患工单 CRUD/CAPA 复核/告警转工单、告警列表/筛选/CSV 导出、告警详情/片段/证据包/对象存储归档/流转，抽为 `build_alert_router` 工厂；列表与 CSV 导出共用 `_alert_rows` 过滤逻辑，减少重复代码。
+- **新增 `pitsentinel/agent_api.py`**：Agent 状态/任务创建/任务列表/详情/SSE 快照流/取消/审批/派单任务/指标，抽为 `build_agent_router` 工厂；写接口继续挂 `write_auth` / `require_permission("agent.task")`。
+- **装配层继续收敛**：`app.py` 从约 1828 行降到约 1399 行，仅保留装配、生命周期、实时帧/摄像头写帧、演示与系统/传感/评估/阈值等剩余接口。
+- **回归测试**：新增 `tests/test_engineering_v135.py` 3 项，覆盖模块边界、告警/工单跨项目 403 与列表过滤、本项目告警转工单幂等/流转/复核、Agent 路由响应。
+- **验证**：全量 214 项 213 passed / 1 skipped；E2E 1 passed；`ruff check .`、`node --check`、`python3 tools/build_web.py` 一致性通过；真实后端 `tools/demo_acceptance.py` 8/8 场景、12 条告警并重拍桌面/移动端截图。
+- **真实界面验收（2026-12-31）**：真实 uvicorn + 临时 SQLite 跑完 8/8 演示场景（12 条告警），Playwright 桌面 1440×1000 / 移动 390×844 确认告警/工单/Agent 路由抽离后总览与告警列表正常渲染；截图 `docs/screenshots/v135-overview.png`、`docs/screenshots/v135-overview-mobile.png`。
+- **外部阻塞保持不变**：R-01、R-10、R-30 现场联调、R-31 真实权重/现场评估、R-23 真实工地数据、监管平台凭证；不伪造。
+
+
+---
+
+## 二十、v1.35.0 告警/工单/证据与 Agent 路由工厂化
+
+- **新增 `pitsentinel/alert_api.py`**：告警列表/CSV 导出/详情/片段/证据包/归档/流转与隐患工单 CRUD/复核/转单全部路由抽为 `build_alert_router` 工厂；列表与 CSV 导出复用 `_alert_rows` 统一项目读取范围与筛选条件，避免重复过滤逻辑。
+- **新增 `pitsentinel/agent_api.py`**：Agent 状态、任务创建/列表/详情/SSE 流/取消、审批、派单任务与指标路由抽为 `build_agent_router` 工厂，依赖 `get_store` / `get_agent_service` / `write_auth` / `require_permission` 注入。
+- **清理与收敛**：`app.py` 从 1828 行降到约 1399 行（净减 400+ 行），移除重复的告警筛选与 Agent 路由块，仅保留装配层、帧接入/演示/事件/传感器/评估/配置等接口。
+- **回归测试**：新增 `tests/test_engineering_v135.py` 3 项，覆盖模块边界、抽离后告警/工单跨项目隔离与幂等转单、Agent 路由可响应。
+- **验证**：全量 214 项 213 passed / 1 skipped；`ruff check .`、`node --check`、`python3 tools/build_web.py` 一致性通过。
+- **外部阻塞保持**：R-01、R-10、R-30 现场联调、R-31 真实权重/现场评估、R-23 真实工地数据、监管平台凭证；不伪造。
