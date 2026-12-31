@@ -33,7 +33,7 @@ def canonical_json(value) -> str:
 def tool_fingerprint(name: str, args: dict) -> str:
     """工具名 + 规范化参数 -> 短哈希。"""
     raw = f"{name}\x00{canonical_json(args)}"
-    return hashlib.sha1(raw.encode("utf-8", errors="replace")).hexdigest()[:16]
+    return hashlib.sha256(raw.encode("utf-8", errors="replace")).hexdigest()[:16]
 
 
 def estimate_tokens(messages: list[dict]) -> int:

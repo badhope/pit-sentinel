@@ -18,15 +18,30 @@ import numpy as np
 import supervision as sv
 
 
-def _tracker_int(value: Any, fallback: int) -> int:
-    """把外部字符串轨迹号（如 P-001）转为 supervision 需要的非负整数。"""
-    if isinstance(value, (int, np.integer)):
-        return int(value) if int(value) >= 0 else -1
-    text = str(value or "")
-    digits = "".join(ch for ch in text if ch.isdigit())
-    if digits:
-        return int(digits)
-    return fallback
+class _TrackIdMap:
+    """把 (label, track_id) 稳定映射为唯一的非负整数。
+
+    supervision 的 PolygonZone / LineZone 以整数 tracker_id 维护状态；不同类别
+    可能出现相同尾号（如 P-001 与 T-001），直接抽数字会碰撞，导致区域内人数/
+    越线状态被合并。这里为每个 (label, track_id) 分配自增整数，首次分配为 1，
+    兼容既有 API 输出与测试。
+    """
+
+    def __init__(self) -> None:
+        self._ids: dict[tuple[str, str], int] = {}
+        self._next = 1
+
+    def __call__(self, det: dict[str, Any]) -> int:
+        raw = det.get("track_id")
+        if raw is None or str(raw).strip() == "":
+            return -1
+        key = (str(det.get("label") or ""), str(raw))
+        existing = self._ids.get(key)
+        if existing is None:
+            existing = self._next
+            self._next += 1
+            self._ids[key] = existing
+        return existing
 
 
 @dataclass
@@ -38,6 +53,7 @@ class _ZoneState:
     min_confidence: float
     zone: sv.PolygonZone
     inside_since: dict[int, float]
+    tracker_ids: _TrackIdMap
 
 
 class ZoneMonitor:
@@ -59,7 +75,7 @@ class ZoneMonitor:
                 name=name, polygon=polygon, labels=labels,
                 loitering_seconds=max(0.0, float(raw.get("loitering_seconds", 0.0))),
                 min_confidence=max(0.0, min(1.0, float(raw.get("min_confidence", 0.0)))),
-                zone=zone, inside_since={},
+                zone=zone, inside_since={}, tracker_ids=_TrackIdMap(),
             ))
 
     def update(self, detections: list[dict[str, Any]], timestamp: float | None = None) -> dict[str, dict[str, Any]]:
@@ -75,9 +91,7 @@ class ZoneMonitor:
                 xyxy = np.asarray([d["bbox"][:4] for d in rows], dtype=float)
                 label_to_id = {label: i for i, label in enumerate(state.labels)}
                 class_ids = np.asarray([label_to_id[str(d.get("label"))] for d in rows], dtype=int)
-                tracker_ids = np.asarray(
-                    [_tracker_int(d.get("track_id"), -1) for d in rows], dtype=int
-                )
+                tracker_ids = np.asarray([state.tracker_ids(d) for d in rows], dtype=int)
                 dets = sv.Detections(xyxy=xyxy, class_id=class_ids, tracker_id=tracker_ids)
             else:
                 dets = sv.Detections(
@@ -87,7 +101,7 @@ class ZoneMonitor:
                 )
             inside_mask = state.zone.trigger(dets)
             inside_tracks: list[int] = []
-            if len(dets) > 0:
+            if len(dets) > 0 and inside_mask is not None and dets.tracker_id is not None:
                 for i in np.flatnonzero(inside_mask):
                     tid = int(dets.tracker_id[i])
                     if tid >= 0 and tid not in inside_tracks:
@@ -122,7 +136,9 @@ class LineMonitor:
     """越线计数（基于 supervision.LineZone，用于坡道/通道人员或车辆越线统计）。"""
 
     def __init__(self, lines: list[dict[str, Any]] | None = None) -> None:
-        self._lines: list[tuple[str, tuple[str, ...], sv.LineZone, float]] = []
+        # 保存构造参数：supervision 0.34 的 LineZone 没有 reset()，重置时按原参数重建
+        self._line_specs: list[tuple[str, tuple[str, ...], dict[str, Any], float]] = []
+        self._lines: list[tuple[str, tuple[str, ...], sv.LineZone, float, _TrackIdMap]] = []
         for raw in lines or []:
             name = str(raw.get("name") or "").strip() or f"line-{len(self._lines) + 1}"
             start = raw.get("start") or []
@@ -130,19 +146,20 @@ class LineMonitor:
             if len(start) < 2 or len(end) < 2:
                 raise ValueError(f"越线 {name!r} 需要 start/end 各 2 个坐标")
             labels = tuple(str(x) for x in (raw.get("labels") or ["person"]))
-            zone = sv.LineZone(
-                start=sv.Point(float(start[0]), float(start[1])),
-                end=sv.Point(float(end[0]), float(end[1])),
-                triggering_anchors=(sv.Position.BOTTOM_CENTER,),
-                minimum_crossing_threshold=max(1, int(raw.get("minimum_crossing_threshold", 1))),
-                max_absent_frames=max(1, int(raw.get("max_absent_frames", 15))),
-            )
+            kwargs: dict[str, Any] = {
+                "start": sv.Point(float(start[0]), float(start[1])),
+                "end": sv.Point(float(end[0]), float(end[1])),
+                "triggering_anchors": (sv.Position.BOTTOM_CENTER,),
+                "minimum_crossing_threshold": max(1, int(raw.get("minimum_crossing_threshold", 1))),
+                "max_absent_frames": max(1, int(raw.get("max_absent_frames", 15))),
+            }
             min_conf = max(0.0, min(1.0, float(raw.get("min_confidence", 0.0))))
-            self._lines.append((name, labels, zone, min_conf))
+            self._line_specs.append((name, labels, kwargs, min_conf))
+            self._lines.append((name, labels, sv.LineZone(**kwargs), min_conf, _TrackIdMap()))
 
     def update(self, detections: list[dict[str, Any]], timestamp: float | None = None) -> dict[str, dict[str, Any]]:
         out: dict[str, dict[str, Any]] = {}
-        for name, labels, zone, min_conf in self._lines:
+        for name, labels, zone, min_conf, tracker_ids in self._lines:
             rows = [
                 d for d in detections
                 if str(d.get("label") or "") in labels and len(d.get("bbox") or []) >= 4
@@ -153,7 +170,7 @@ class LineMonitor:
                 dets = sv.Detections(
                     xyxy=np.asarray([d["bbox"][:4] for d in rows], dtype=float),
                     class_id=np.asarray([label_to_id[str(d.get("label"))] for d in rows], dtype=int),
-                    tracker_id=np.asarray([_tracker_int(d.get("track_id"), -1) for d in rows], dtype=int),
+                    tracker_id=np.asarray([tracker_ids(d) for d in rows], dtype=int),
                 )
             else:
                 dets = sv.Detections(
@@ -172,5 +189,6 @@ class LineMonitor:
         return out
 
     def reset(self) -> None:
-        for _, _, zone, _ in self._lines:
-            zone.reset()
+        for idx, (name, labels, kwargs, min_conf) in enumerate(self._line_specs):
+            _, _, _, _, tracker_ids = self._lines[idx]
+            self._lines[idx] = (name, labels, sv.LineZone(**kwargs), min_conf, tracker_ids)

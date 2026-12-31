@@ -96,14 +96,15 @@ class KnowledgeBase:
         )
         sources: list[str] = []
         indexed = 0
+        seen_sources: set[str] = set()
         with self._lock:
             for path in files:
                 rel = str(path.relative_to(self.knowledge_dir))
                 text = path.read_text(encoding="utf-8", errors="ignore")
                 chunks = _chunk_markdown(text)
+                self.conn.execute("DELETE FROM knowledge_chunks WHERE source=?", (rel,))
                 if not chunks:
                     continue
-                self.conn.execute("DELETE FROM knowledge_chunks WHERE source=?", (rel,))
                 for ch in chunks:
                     self.conn.execute(
                         "INSERT INTO knowledge_chunks(source, title, section, content) VALUES (?, ?, ?, ?)",
@@ -111,6 +112,16 @@ class KnowledgeBase:
                     )
                 indexed += len(chunks)
                 sources.append(rel)
+                seen_sources.add(rel)
+            # 清理磁盘上已删除（或已清空）文档的旧分块，避免检索命中幽灵来源
+            if seen_sources:
+                placeholders = ",".join("?" for _ in seen_sources)
+                self.conn.execute(
+                    f"DELETE FROM knowledge_chunks WHERE source NOT IN ({placeholders})",  # nosec B608 - 占位符仅由固定 ? 拼接
+                    tuple(sorted(seen_sources)),
+                )
+            else:
+                self.conn.execute("DELETE FROM knowledge_chunks")
             if self._fts:
                 self.conn.execute("INSERT INTO knowledge_fts(knowledge_fts) VALUES('rebuild')")
             self.conn.commit()

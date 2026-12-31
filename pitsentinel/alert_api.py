@@ -44,8 +44,13 @@ def build_alert_router(
 
     @router.post("/api/work-orders")
     def create_work_order(payload: WorkOrderCreate, request: Request, _auth: None = Depends(write_auth)) -> dict[str, Any]:
-        if payload.alert_id and not _store().get_alert(payload.alert_id):
-            raise HTTPException(status_code=404, detail="关联告警不存在")
+        if payload.alert_id:
+            linked = _store().get_alert(payload.alert_id)
+            if linked is None:
+                raise HTTPException(status_code=404, detail="关联告警不存在")
+            alert_pid = str(linked.get("project_id") or "default")
+            if payload.project_id != alert_pid:
+                raise HTTPException(status_code=400, detail="关联告警不属于该工单项目")
         if payload.project_id and payload.project_id != "default" and not _store().get_project(payload.project_id):
             raise HTTPException(status_code=404, detail="项目不存在")
         ensure_project_access(request, payload.project_id, need_write=True)
@@ -101,6 +106,13 @@ def build_alert_router(
         ensure_project_access(request, existing.get("project_id"), need_write=True)
         if changes.get("project_id"):
             ensure_project_access(request, changes.get("project_id"), need_write=True)
+            new_pid = str(changes.get("project_id") or "default")
+            if new_pid != "default" and not _store().get_project(new_pid):
+                raise HTTPException(status_code=404, detail="项目不存在")
+            if existing.get("alert_id"):
+                linked = _store().get_alert(str(existing["alert_id"]))
+                if linked is not None and str(linked.get("project_id") or "default") != new_pid:
+                    raise HTTPException(status_code=400, detail="关联告警不属于目标项目")
         try:
             order = _store().update_work_order(order_id, changes)
         except KeyError as exc:
@@ -109,7 +121,7 @@ def build_alert_router(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         _store().audit("api", "work_order.update", "work_order", str(order_id), changes,
                     trace_id=getattr(request.state, "trace_id", ""))
-        return {"ok": True, "item": order, "stats": _store().work_order_stats()}
+        return {"ok": True, "item": order, "stats": _store().work_order_stats(project_id=order.get("project_id") or "default")}
 
     def _alert_rows(request: Request, project_id: str | None, status: str | None,
                     domain: str | None, camera_id: str | None, severity: str | None,
@@ -208,7 +220,8 @@ def build_alert_router(
                 path = get_camera_manager().resolve_clip(camera_id, name)
                 if path is None:
                     continue
-                key = f"evidence/clips/{alert.get('project_id') or 'default'}/{alert_id}/{clip.get('clip_id', 'clip')}/{name}"
+                pid = str(alert.get("project_id") or "default")
+                key = f"evidence/{pid}/clips/{alert_id}/{clip.get('clip_id', 'clip')}/{name}"
                 try:
                     data = path.read_bytes()
                     meta = get_object_store().put(key, data, media_type)
@@ -272,7 +285,10 @@ def build_alert_router(
                     break
         sensor_series: list[dict[str, Any]] = []
         if sensor_id:
-            sensor_series = _store().sensor_series_around(str(sensor_id), float(alert.get("created_at") or time.time()), 21600.0)
+            sensor_series = _store().sensor_series_around(
+                str(sensor_id), float(alert.get("created_at") or time.time()), 21600.0,
+                project_id=str(alert.get("project_id") or "default"),
+            )
         clips = get_camera_manager().find_clips(str(alert.get("dedupe_key") or ""))
         return {
             "alert": alert, "snapshots": snapshots, "timeline": timeline,
@@ -303,7 +319,7 @@ def build_alert_router(
         try:
             meta = get_object_store().put(key, data, "application/json")
         except Exception as exc:  # noqa: BLE001
-            raise HTTPException(status_code=503, detail=f"对象存储不可用：{type(exc).__name__}")
+            raise HTTPException(status_code=503, detail=f"对象存储不可用：{type(exc).__name__}") from exc
         _store().audit(str(_perm.get("subject") or "api"), "evidence.archive", "alert", alert_id,
                     {"key": key, "size": meta.get("size"), "backend": meta.get("backend")},
                     trace_id=getattr(request.state, "trace_id", ""))
@@ -313,11 +329,19 @@ def build_alert_router(
     def list_alert_evidence_archives(request: Request, alert_id: str | None = None,
                                      project_id: str | None = None, limit: int = 50) -> dict[str, Any]:
         scope_pid, allowed = read_scope(request, project_id)
-        prefix = f"evidence/{scope_pid}/" if scope_pid else "evidence/"
+        prefixes = ([f"evidence/{scope_pid}/", f"evidence/clips/{scope_pid}/"] if scope_pid else ["evidence/"])
+        all_items: list[dict[str, Any]] = []
+        seen_keys: set[str] = set()
         try:
-            all_items = get_object_store().list(prefix)
+            for prefix in prefixes:
+                for it in get_object_store().list(prefix):
+                    key = str(it.get("key") or "")
+                    if key and key in seen_keys:
+                        continue
+                    seen_keys.add(key)
+                    all_items.append(it)
         except Exception as exc:  # noqa: BLE001
-            raise HTTPException(status_code=503, detail=f"对象存储不可用：{type(exc).__name__}")
+            raise HTTPException(status_code=503, detail=f"对象存储不可用：{type(exc).__name__}") from exc
         if allowed is not None and scope_pid is None:
             known = {p["id"] for p in _store().list_projects()}
 
@@ -345,11 +369,13 @@ def build_alert_router(
         try:
             actor = body.actor if _perm.get("mode") == "open" else (_perm.get("subject") or body.actor)
             alert = _store().transition(alert_id, body.action, actor=actor)
-        except KeyError:
-            raise HTTPException(status_code=404, detail="告警不存在")
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="告警不存在") from exc
         except ValueError as exc:
-            raise HTTPException(status_code=409, detail=str(exc))
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         bump_state()
-        return {"alert": alert, "stats": _store().stats()}
+        pid = str(alert.get("project_id") or existing.get("project_id") or "default")
+        stats = _store().project_summary(pid)["alerts"] if pid != "default" else _store().stats()
+        return {"alert": alert, "stats": stats}
 
     return router

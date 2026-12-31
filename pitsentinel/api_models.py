@@ -156,7 +156,7 @@ class GB28181ChannelIn(BaseModel):
 
 
 class CameraStartPayload(BaseModel):
-    camera_id: str = Field(min_length=1, max_length=64)
+    camera_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
     name: str = Field(default="", max_length=128)
     source_type: Literal["rtsp", "file", "webcam"] = "rtsp"
     source_uri: str = Field(min_length=1, max_length=512)

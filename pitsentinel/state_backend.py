@@ -176,7 +176,7 @@ class RedisStateBackend:
             raise RuntimeError("PITSENTINEL_STATE_BACKEND=redis 需要安装 redis：pip install redis") from exc
         self.url = url
         self.prefix = prefix
-        self.client = redis.Redis.from_url(url, decode_responses=True, socket_timeout=3.0)
+        self.client: Any = redis.Redis.from_url(url, decode_responses=True, socket_timeout=3.0)
         self.client.ping()
 
     @staticmethod

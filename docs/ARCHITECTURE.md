@@ -1,4 +1,4 @@
-# 基坑哨兵 · 代码架构与模块边界（v1.36.0）
+# 基坑哨兵 · 代码架构与模块边界（v1.37.0）
 
 > 本文件是代码结构与扩展约定入口；`app.py` 负责装配与接口层，可复用逻辑全部下沉到 `pitsentinel/` 模块。
 
@@ -30,7 +30,7 @@ pitsentinel/（后端领域模块）
 ├── store.py                         SQLite 台账（告警/监测/工单/HSE/IFC/项目/审计/保留策略）
 ├── engine.py / zones.py / temporal.py / tracking.py / ppe.py / detector.py / pose.py  视觉与规则内核
 ├── camera_manager.py / edge_pipeline.py / rtsp.py / clips.py  摄像头、边管线、RTSP 探测、证据片段
-├── ifc_bim.py / bim.py              IFC STEP 元数据解析、BIM 构件—监测点/摄像头绑定台账
+├── ifc_bim.py / bim.py              IFC STEP 元数据解析（ifcopenshell）、BIM 构件—监测点/摄像头绑定台账
 ├── forecast.py / reports.py / behaviors.py  风险预测、周期报告、安全行为规则/模型适配
 ├── gb28181_gateway.py               GB/T 28181 本地 UDP SIP 信令接收器（代码侧）
 ├── mqtt_ingest.py / state_backend.py / object_store.py / pg_mirror.py / notify.py / metrics.py  集成与基础设施

@@ -33,9 +33,10 @@ def sensor_pressure(sensors: list[dict[str, Any]]) -> tuple[float, list[str]]:
         rate_abs = abs(float(s.get("rate_1h_abs") or 0.0))
         if rate_abs > 0:
             rel = rate_abs / 1.0  # 1.0 单位/h 视为满额压力（水位 m/h、沉降 mm/h 等按配置缩放）
-            if rel > rate_max and not rate_driver:
+            # 百分比速率与绝对速率按归一化压力比较，取更严重者，不能被先写入的百分比驱动挡住
+            if rel > rate_max:
                 rate_max = rel
-                rate_driver = f"{s.get('sensor_id')} 1h 变化 {rate_abs} {s.get('unit', '')}"
+                rate_driver = f"{s.get('sensor_id')} 1h 变化 {rate_abs} {s.get('unit', '')}".strip()
     pressure = _clamp(0.18 * len(danger) + 0.07 * len(warn) + 0.12 * min(1.0, rate_max))
     drivers: list[str] = []
     if danger:

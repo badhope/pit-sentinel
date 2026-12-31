@@ -121,3 +121,12 @@
 
 - 新增 `pitsentinel/ops_api.py`（`build_ops_router`）与 `pitsentinel/config_eval_api.py`（`build_config_eval_router`），承接工程域、传感器、图谱、资产、审计、系统指标、检测评估与阈值配置路由。
 - `app.py` 收敛至约 1219 行；新增 `tests/test_engineering_v136.py` 3 项回归；全量 216 passed / 1 skipped。
+
+
+## v1.37.0 全仓 bug 扫描、安全加固与外部库替换
+
+- **外部库替换**：`pitsentinel/ifc_bim.py` 改用 `ifcopenshell` 解析 IFC（含最小样例头补齐与非法 schema 转 `ValueError`），`requirements.txt` 增加 `ifcopenshell>=0.7`；OIDC discovery 改用 `httpx` 并校验 http(s) URL。
+- **安全/隔离修复**：`/api/state` 与 `/api/graph` 按项目 + RBAC 可读范围过滤；工单关联告警跨项目校验；告警片段归档新 key `evidence/{pid}/clips/...` 且旧 key 可查；证据传感器序列按项目过滤；`camera_id` 防止路径穿越；MQTT paho-mqtt 2.x `CallbackAPIVersion`；OIDC `project_memberships` 列表解析；通知失败不占用冷却与邮件头注入清理。
+- **健壮性修复**：`forecast.sensor_pressure` 绝对速率覆盖、`LineMonitor.reset()` 重建、BIM 摄像头列表空值、RAG 删除陈旧分块、多处类型收窄与 `int(cur.lastrowid or 0)`。
+- **质量门禁**：`mypy` 74 文件 0 错误；`bandit` 中高危 0 项；`ruff`、JS 语法检查通过；全量 234 项 233 passed / 1 skipped。
+- **真实后端验收与审计**：8/8 场景、12 条告警、version 1.37.0；桌面/移动截图 `docs/screenshots/v137-overview.png`、`v137-overview-mobile.png`；全仓扫描与复核明细见 [`docs/AUDIT_V1.37_FULL_SCAN.md`](AUDIT_V1.37_FULL_SCAN.md)。

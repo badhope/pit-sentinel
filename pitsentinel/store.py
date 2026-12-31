@@ -369,7 +369,7 @@ class AlertStore:
             """)
             pcol = "project_id" if "project_id" in comp_cols else "'default'"
             self.conn.execute(
-                f"INSERT OR REPLACE INTO ifc_components_v2(component_id, project_id, import_id, global_id, name, ifc_class, category, storey, data) "
+                "INSERT OR REPLACE INTO ifc_components_v2(component_id, project_id, import_id, global_id, name, ifc_class, category, storey, data) "  # nosec B608 - pcol 为固定字面量二选一
                 f"SELECT component_id, {pcol}, import_id, global_id, name, ifc_class, category, storey, data FROM ifc_components"
             )
             self.conn.execute("DROP TABLE ifc_components")
@@ -589,21 +589,24 @@ class AlertStore:
             self.conn.commit()
             return cur.rowcount > 0
 
-    def active_dedupe_keys(self, dedupe_keys: list[str]) -> set[str]:
+    def active_dedupe_keys(self, dedupe_keys: list[str], project_id: str | None = None) -> set[str]:
         """返回给定 dedupe_key 中当前仍活跃（未关闭）的集合，用于识别新建告警。"""
         keys = [str(k) for k in dedupe_keys if k]
         if not keys:
             return set()
         placeholders = ",".join("?" for _ in keys)
+        sql = f"SELECT DISTINCT dedupe_key FROM alerts WHERE status!='closed' AND dedupe_key IN ({placeholders})"  # nosec B608 - 占位符仅由固定 ? 拼接
+        args: list[Any] = list(keys)
+        if project_id:
+            sql += " AND project_id=?"
+            args.append(str(project_id))
         with self._lock:
-            rows = self.conn.execute(
-                f"SELECT DISTINCT dedupe_key FROM alerts WHERE status!='closed' AND dedupe_key IN ({placeholders})",
-                keys,
-            ).fetchall()
+            rows = self.conn.execute(sql, args).fetchall()
             return {r["dedupe_key"] for r in rows}
 
     def list_alerts(self, status: str | None = None, project_id: str | None = None) -> list[dict[str, Any]]:
-        where, args = [], []
+        where: list[str] = []
+        args: list[Any] = []
         if status:
             where.append("status=?")
             args.append(status)
@@ -612,7 +615,7 @@ class AlertStore:
             args.append(project_id)
         clause = (" WHERE " + " AND ".join(where)) if where else ""
         with self._lock:
-            rows = self.conn.execute(f"SELECT * FROM alerts{clause} ORDER BY created_at DESC", tuple(args)).fetchall()
+            rows = self.conn.execute(f"SELECT * FROM alerts{clause} ORDER BY created_at DESC", tuple(args)).fetchall()  # nosec B608 - clause 仅静态 where 片段
             return [self._row_to_dict(r) for r in rows]
 
     def get_alert(self, alert_id: str) -> dict[str, Any] | None:
@@ -825,8 +828,14 @@ class AlertStore:
                  json.dumps({"storeys": result.get("storeys") or [], "counts": result.get("counts") or {},
                              "building_name": result.get("building_name") or ""}, ensure_ascii=False), now),
             )
-            import_id = int(cur.lastrowid)
+            import_id = int(cur.lastrowid or 0)
             self.conn.execute("DELETE FROM ifc_components WHERE project_id=?", (project_id,))
+            # 重新导入后清理不再存在的构件绑定，避免旧台账绑定到新模型同名构件
+            self.conn.execute(
+                "DELETE FROM bim_bindings WHERE project_id=? AND component_id NOT IN "
+                "(SELECT component_id FROM ifc_components WHERE project_id=?)",
+                (project_id, project_id),
+            )
             for c in components:
                 self.conn.execute(
                     "INSERT OR REPLACE INTO ifc_components(component_id, project_id, import_id, global_id, name, ifc_class, category, storey, data) "
@@ -884,9 +893,11 @@ class AlertStore:
             if project_id:
                 self.conn.execute("DELETE FROM ifc_components WHERE project_id=?", (project_id,))
                 self.conn.execute("DELETE FROM ifc_imports WHERE project_id=?", (project_id,))
+                self.conn.execute("DELETE FROM bim_bindings WHERE project_id=?", (project_id,))
             else:
                 self.conn.execute("DELETE FROM ifc_components")
                 self.conn.execute("DELETE FROM ifc_imports")
+                self.conn.execute("DELETE FROM bim_bindings")
             self.conn.commit()
 
     # ---------------- v1.24.0 隐患工单闭环 ----------------
@@ -905,7 +916,7 @@ class AlertStore:
                  "open", notes, source_type or "", source_id or "", evidence_before or "", evidence_after or "", now, now),
             )
             self.conn.commit()
-            return self.get_work_order(int(cur.lastrowid))  # type: ignore[return-value]
+            return self.get_work_order(int(cur.lastrowid or 0))  # type: ignore[return-value]
 
     def get_work_order(self, order_id: int) -> dict[str, Any] | None:
         with self._lock:
@@ -914,7 +925,8 @@ class AlertStore:
 
     def list_work_orders(self, status: str | None = None, alert_id: str | None = None,
                          project_id: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
-        where, args = [], []
+        where: list[str] = []
+        args: list[Any] = []
         if status:
             where.append("status=?")
             args.append(status)
@@ -927,7 +939,7 @@ class AlertStore:
         clause = (" WHERE " + " AND ".join(where)) if where else ""
         args.append(int(limit))
         with self._lock:
-            rows = self.conn.execute(f"SELECT * FROM work_orders{clause} ORDER BY id DESC LIMIT ?", tuple(args)).fetchall()
+            rows = self.conn.execute(f"SELECT * FROM work_orders{clause} ORDER BY id DESC LIMIT ?", tuple(args)).fetchall()  # nosec B608 - clause 仅静态 where 片段
             return [dict(r) for r in rows]
 
     def update_work_order(self, order_id: int, changes: dict[str, Any]) -> dict[str, Any]:
@@ -953,7 +965,7 @@ class AlertStore:
             sets.append("closed_at=NULL")
         args.append(int(order_id))
         with self._lock:
-            cur = self.conn.execute(f"UPDATE work_orders SET {', '.join(sets)} WHERE id=?", tuple(args))
+            cur = self.conn.execute(f"UPDATE work_orders SET {', '.join(sets)} WHERE id=?", tuple(args))  # nosec B608 - 列名来自 allowed 白名单
             if cur.rowcount == 0:
                 raise KeyError(f"work order not found: {order_id}")
             self.conn.commit()
@@ -983,7 +995,7 @@ class AlertStore:
             args = [project_id]
         with self._lock:
             rows = self.conn.execute(
-                "SELECT status, COUNT(*) AS n FROM work_orders" + where + " GROUP BY status", tuple(args)
+                "SELECT status, COUNT(*) AS n FROM work_orders" + where + " GROUP BY status", tuple(args)  # nosec B608 - where 仅固定静态片段
             ).fetchall()
             counts = {r["status"]: r["n"] for r in rows}
             overdue_sql = "SELECT COUNT(*) AS n FROM work_orders WHERE status!='closed' AND due_at IS NOT NULL AND due_at<?"
@@ -1087,7 +1099,7 @@ class AlertStore:
             for table in ("alerts", "work_orders", "sensor_readings", "gb28181_channels", "ifc_components", "cameras", "project_members"):
                 try:
                     refs[table] = int(self.conn.execute(
-                        f"SELECT COUNT(*) AS n FROM {table} WHERE project_id=?", (project_id,)).fetchone()["n"])
+                        f"SELECT COUNT(*) AS n FROM {table} WHERE project_id=?", (project_id,)).fetchone()["n"])  # nosec B608 - table 为固定元组元素
                 except Exception:  # noqa: BLE001
                     refs[table] = 0
             if any(refs.values()):
@@ -1276,6 +1288,7 @@ class AlertStore:
                                "cutoffs": {"alerts_closed": cut_alerts, "sensor_readings": cut_sensors,
                                            "audit_log": cut_audit, "alert_evidence": cut_evidence},
                                "counts": {}, "deleted": False}
+        plan: list[tuple[str, str, str, tuple[Any, ...]]] = []
         with self._lock:
             if pid:
                 alert_count_sql = "SELECT COUNT(*) AS n FROM alerts WHERE status='closed' AND updated_at<? AND project_id=?"
@@ -1341,9 +1354,18 @@ class AlertStore:
     INCIDENT_COLS = {"project_id", "title", "level", "location", "occurred_at", "description", "timeline", "root_cause",
                      "corrective_actions", "status"}
 
+    _HSE_TABLES = {"personnel", "certificates", "training_records", "inspections", "hazards",
+                   "work_permits", "incidents"}
+
+    def _safe_hse_table(self, table: str) -> str:
+        if table not in self._HSE_TABLES:
+            raise ValueError(f"unsupported HSE table: {table}")
+        return table
+
     def _hse_row(self, table: str, row_id: int) -> dict[str, Any] | None:
+        table = self._safe_hse_table(table)
         with self._lock:
-            row = self.conn.execute(f"SELECT * FROM {table} WHERE id=?", (int(row_id),)).fetchone()
+            row = self.conn.execute(f"SELECT * FROM {table} WHERE id=?", (int(row_id),)).fetchone()  # nosec B608 - table 已过白名单
         if row is None:
             return None
         d = dict(row)
@@ -1359,6 +1381,7 @@ class AlertStore:
         return d
 
     def _hse_insert(self, table: str, data: dict[str, Any], cols: set[str]) -> int:
+        table = self._safe_hse_table(table)
         clean = {k: v for k, v in data.items() if k in cols and v is not None}
         now = time.time()
         clean.setdefault("created_at", now)
@@ -1367,19 +1390,20 @@ class AlertStore:
         keys = list(clean)
         with self._lock:
             cur = self.conn.execute(
-                f"INSERT INTO {table}({', '.join(keys)}) VALUES({', '.join('?' for _ in keys)})",
+                f"INSERT INTO {table}({', '.join(keys)}) VALUES({', '.join('?' for _ in keys)})",  # nosec B608 - table/列名均已白名单
                 tuple(clean[k] for k in keys))
             self.conn.commit()
-            return int(cur.lastrowid)
+            return int(cur.lastrowid or 0)
 
     def _hse_update(self, table: str, row_id: int, changes: dict[str, Any], cols: set[str]) -> dict[str, Any]:
+        table = self._safe_hse_table(table)
         clean = {k: v for k, v in changes.items() if k in cols and v is not None}
         if not clean:
             raise ValueError("no updatable fields")
         clean["updated_at"] = time.time()
         keys = list(clean)
         with self._lock:
-            cur = self.conn.execute(f"UPDATE {table} SET {', '.join(k + '=?' for k in keys)} WHERE id=?",
+            cur = self.conn.execute(f"UPDATE {table} SET {', '.join(k + '=?' for k in keys)} WHERE id=?",  # nosec B608 - table/列名均已白名单
                                     tuple(clean[k] for k in keys) + (int(row_id),))
             if cur.rowcount == 0:
                 raise KeyError("记录不存在")
@@ -1408,14 +1432,15 @@ class AlertStore:
         return self._hse_row("personnel", rid)  # type: ignore[return-value]
 
     def list_personnel(self, project_id: str | None = None, status: str | None = None) -> list[dict[str, Any]]:
-        where, args = [], []
+        where: list[str] = []
+        args: list[Any] = []
         if project_id:
             where.append("project_id=?"); args.append(project_id)  # noqa: E702
         if status:
             where.append("status=?"); args.append(status)  # noqa: E702
         clause = (" WHERE " + " AND ".join(where)) if where else ""
         with self._lock:
-            rows = [dict(r) for r in self.conn.execute(f"SELECT * FROM personnel{clause} ORDER BY id DESC", tuple(args)).fetchall()]
+            rows = [dict(r) for r in self.conn.execute(f"SELECT * FROM personnel{clause} ORDER BY id DESC", tuple(args)).fetchall()]  # nosec B608 - clause 仅静态 where 片段
             certs = [dict(r) for r in self.conn.execute("SELECT * FROM certificates ORDER BY expires_at").fetchall()]
         by_person: dict[int, list[dict[str, Any]]] = {}
         for c in certs:
@@ -1437,14 +1462,15 @@ class AlertStore:
         return self._hse_row("certificates", rid)  # type: ignore[return-value]
 
     def list_certificates(self, project_id: str | None = None, personnel_id: int | None = None, days: int = 30) -> list[dict[str, Any]]:
-        where, args = [], []
+        where: list[str] = []
+        args: list[Any] = []
         if project_id:
             where.append("project_id=?"); args.append(project_id)  # noqa: E702
         if personnel_id:
             where.append("personnel_id=?"); args.append(int(personnel_id))  # noqa: E702
         clause = (" WHERE " + " AND ".join(where)) if where else ""
         with self._lock:
-            rows = [dict(r) for r in self.conn.execute(f"SELECT * FROM certificates{clause} ORDER BY expires_at", tuple(args)).fetchall()]
+            rows = [dict(r) for r in self.conn.execute(f"SELECT * FROM certificates{clause} ORDER BY expires_at", tuple(args)).fetchall()]  # nosec B608 - clause 仅静态 where 片段
             people = {int(r["id"]): r["name"] for r in self.conn.execute("SELECT id, name FROM personnel").fetchall()}
         for r in rows:
             r["state"] = self._cert_state(r.get("expires_at"), days=days)
@@ -1476,14 +1502,15 @@ class AlertStore:
         return self._hse_row("training_records", rid)  # type: ignore[return-value]
 
     def list_training(self, project_id: str | None = None, personnel_id: int | None = None) -> list[dict[str, Any]]:
-        where, args = [], []
+        where: list[str] = []
+        args: list[Any] = []
         if project_id:
             where.append("project_id=?"); args.append(project_id)  # noqa: E702
         if personnel_id:
             where.append("personnel_id=?"); args.append(int(personnel_id))  # noqa: E702
         clause = (" WHERE " + " AND ".join(where)) if where else ""
         with self._lock:
-            return [dict(r) for r in self.conn.execute(f"SELECT * FROM training_records{clause} ORDER BY trained_at DESC", tuple(args)).fetchall()]
+            return [dict(r) for r in self.conn.execute(f"SELECT * FROM training_records{clause} ORDER BY trained_at DESC", tuple(args)).fetchall()]  # nosec B608 - clause 仅静态 where 片段
 
     def personnel_summary(self, project_id: str | None = None, days: int = 30) -> dict[str, Any]:
         people = self.list_personnel(project_id=project_id)
@@ -1536,7 +1563,7 @@ class AlertStore:
             clause = " WHERE project_id=?"; args.append(project_id)  # noqa: E702
         args.append(int(limit))
         with self._lock:
-            rows = [dict(r) for r in self.conn.execute(f"SELECT * FROM inspections{clause} ORDER BY inspected_at DESC, id DESC LIMIT ?", tuple(args)).fetchall()]
+            rows = [dict(r) for r in self.conn.execute(f"SELECT * FROM inspections{clause} ORDER BY inspected_at DESC, id DESC LIMIT ?", tuple(args)).fetchall()]  # nosec B608 - clause 仅静态 where 片段
         return rows
 
     def create_hazard(self, project_id: str, title: str, category: str = "", likelihood: int = 3, severity: int = 3,
@@ -1554,7 +1581,8 @@ class AlertStore:
         return self._hse_row("hazards", hid)  # type: ignore[return-value]
 
     def list_hazards(self, project_id: str | None = None, status: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
-        where, args = [], []
+        where: list[str] = []
+        args: list[Any] = []
         if project_id:
             where.append("project_id=?"); args.append(project_id)  # noqa: E702
         if status:
@@ -1562,7 +1590,7 @@ class AlertStore:
         clause = (" WHERE " + " AND ".join(where)) if where else ""
         args.append(int(limit))
         with self._lock:
-            return [dict(r) for r in self.conn.execute(f"SELECT * FROM hazards{clause} ORDER BY risk_score DESC, id DESC LIMIT ?", tuple(args)).fetchall()]
+            return [dict(r) for r in self.conn.execute(f"SELECT * FROM hazards{clause} ORDER BY risk_score DESC, id DESC LIMIT ?", tuple(args)).fetchall()]  # nosec B608 - clause 仅静态 where 片段
 
     def update_hazard(self, hid: int, changes: dict[str, Any]) -> dict[str, Any]:
         cur = self._hse_row("hazards", hid)
@@ -1590,7 +1618,8 @@ class AlertStore:
         return self._hse_row("work_permits", pid)  # type: ignore[return-value]
 
     def list_permits(self, project_id: str | None = None, status: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
-        where, args = [], []
+        where: list[str] = []
+        args: list[Any] = []
         if project_id:
             where.append("project_id=?"); args.append(project_id)  # noqa: E702
         if status:
@@ -1598,7 +1627,7 @@ class AlertStore:
         clause = (" WHERE " + " AND ".join(where)) if where else ""
         args.append(int(limit))
         with self._lock:
-            return [dict(r) for r in self.conn.execute(f"SELECT * FROM work_permits{clause} ORDER BY id DESC LIMIT ?", tuple(args)).fetchall()]
+            return [dict(r) for r in self.conn.execute(f"SELECT * FROM work_permits{clause} ORDER BY id DESC LIMIT ?", tuple(args)).fetchall()]  # nosec B608 - clause 仅静态 where 片段
 
     def decide_permit(self, pid: int, decision: str, approver: str = "", conditions: str | None = None) -> dict[str, Any]:
         if decision not in {"approve", "reject", "revoke"}:
@@ -1630,7 +1659,7 @@ class AlertStore:
             clause = " WHERE project_id=?"; args.append(project_id)  # noqa: E702
         args.append(int(limit))
         with self._lock:
-            rows = [dict(r) for r in self.conn.execute(f"SELECT * FROM incidents{clause} ORDER BY occurred_at DESC, id DESC LIMIT ?", tuple(args)).fetchall()]
+            rows = [dict(r) for r in self.conn.execute(f"SELECT * FROM incidents{clause} ORDER BY occurred_at DESC, id DESC LIMIT ?", tuple(args)).fetchall()]  # nosec B608 - clause 仅静态 where 片段
         for d in rows:
             try:
                 d["timeline"] = json.loads(d.get("timeline") or "[]")
@@ -1667,7 +1696,7 @@ class AlertStore:
                  str(trace_id or ""), str(project_id or "")),
             )
             self.conn.commit()
-            row_id = int(cur.lastrowid)
+            row_id = int(cur.lastrowid or 0)
         self._mirror("audit", {"ts": now, "actor": actor, "action": action, "resource_type": resource_type,
                                "resource_id": resource_id, "detail": detail, "trace_id": trace_id})
         return row_id
@@ -1680,7 +1709,7 @@ class AlertStore:
                 (now, str(actor or "admin"), json.dumps(payload, ensure_ascii=False, default=str)),
             )
             self.conn.commit()
-            row_id = int(cur.lastrowid)
+            row_id = int(cur.lastrowid or 0)
         self._mirror("config_version", {"ts": now, "actor": actor, "payload": payload})
         return row_id
 
@@ -1737,7 +1766,7 @@ class AlertStore:
                 (str(alert_id), str(alert_id), max(1, int(keep))),
             )
             self.conn.commit()
-            row_id = int(cur.lastrowid)
+            row_id = int(cur.lastrowid or 0)
         self._mirror("evidence", {"alert_id": alert_id, "ts": ts if ts is not None else time.time(),
                                    "kind": kind, "payload": payload})
         return row_id
@@ -1789,14 +1818,18 @@ class AlertStore:
             out.append(d)
         return out
 
-    def sensor_series_around(self, sensor_id: str, center_ts: float, window_s: float = 3600.0, limit: int = 1000) -> list[dict[str, Any]]:
+    def sensor_series_around(self, sensor_id: str, center_ts: float, window_s: float = 3600.0, limit: int = 1000,
+                             project_id: str | None = None) -> list[dict[str, Any]]:
         lo, hi = float(center_ts) - float(window_s), float(center_ts) + float(window_s)
+        sql = """SELECT * FROM sensor_readings WHERE sensor_id=? AND timestamp BETWEEN ? AND ?"""
+        args: list[Any] = [str(sensor_id), lo, hi]
+        if project_id:
+            sql += " AND project_id=?"
+            args.append(str(project_id))
+        sql += " ORDER BY timestamp ASC LIMIT ?"
+        args.append(max(1, min(5000, int(limit or 1000))))
         with self._lock:
-            rows = self.conn.execute(
-                """SELECT * FROM sensor_readings WHERE sensor_id=? AND timestamp BETWEEN ? AND ?
-                   ORDER BY timestamp ASC LIMIT ?""",
-                (str(sensor_id), lo, hi, max(1, min(5000, int(limit or 1000)))),
-            ).fetchall()
+            rows = self.conn.execute(sql, args).fetchall()
         out = []
         for r in rows:
             try:
@@ -1808,6 +1841,7 @@ class AlertStore:
                 "camera_id": r["camera_id"], "sensor_id": r["sensor_id"],
                 "kind": r["kind"], "value": r["value"], "unit": r["unit"],
                 "quality": r["quality"], "timestamp": r["timestamp"],
+                "project_id": r["project_id"],
             })
             out.append(payload)
         return out
@@ -1914,7 +1948,7 @@ class AlertStore:
                  int(bool(predicted)), int(bool(ground_truth)), str(category or ""), str(note or "")),
             )
             self.conn.commit()
-            row_id = int(cur.lastrowid)
+            row_id = int(cur.lastrowid or 0)
         case = {
             "id": row_id, "ts": now, "actor": actor, "alert_id": alert_id or "", "domain": domain or "deep_pit",
             "rule": rule or "", "predicted": bool(predicted), "ground_truth": bool(ground_truth),

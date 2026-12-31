@@ -20,7 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
+from typing import Any
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -56,13 +56,14 @@ def _free_port() -> int:
 
 
 def _req(base: str, path: str, method: str = "GET", payload: dict | None = None, timeout: float = 20.0):
+    import httpx
+
     data = None if payload is None else json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(base + path, data=data, method=method)
-    if data is not None:
-        req.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        raw = r.read()
-        return json.loads(raw) if "json" in r.headers.get("Content-Type", "") else raw
+    headers = {"Content-Type": "application/json"} if data is not None else None
+    with httpx.Client(timeout=timeout) as client:
+        resp = client.request(method, base + path, content=data, headers=headers)
+        resp.raise_for_status()
+        return resp.json() if "json" in resp.headers.get("Content-Type", "") else resp.content
 
 
 def bench_rule_engine(iterations: int) -> dict:
@@ -75,12 +76,13 @@ def bench_rule_engine(iterations: int) -> dict:
     frame = FrameIn(
         camera_id="BENCH", timestamp=time.time(),
         detections=[
-            DetectionIn(label="excavator", confidence=0.93, bbox=[100, 120, 320, 380]),
-            DetectionIn(label="truck", confidence=0.88, bbox=[420, 160, 650, 390]),
-            DetectionIn(label="person", confidence=0.91, bbox=[330, 240, 370, 330]),
+            DetectionIn(label="excavator", confidence=0.93, bbox=(100.0, 120.0, 320.0, 380.0)),
+            DetectionIn(label="truck", confidence=0.88, bbox=(420.0, 160.0, 650.0, 390.0)),
+            DetectionIn(label="person", confidence=0.91, bbox=(330.0, 240.0, 370.0, 330.0)),
         ],
-        ramp=RampState(speed_kmh=18.0, lateral_offset_m=0.42, slope_ratio=1.25),
-        environment=EnvironmentState(),
+        environment=EnvironmentState(
+            ramp=RampState(speed_kmh=18.0, lateral_offset_m=0.42, slope_ratio=1.25),
+        ),
     )
     # 预热并确保每次都是同一规则路径
     for _ in range(10):
@@ -149,14 +151,14 @@ def bench_inference(frames: int) -> dict:
 
     if video.exists():
         cap = cv2.VideoCapture(str(video))
-        imgs = []
+        imgs: list[Any] = []
         idx = 0
         while len(imgs) < frames:
-            ok, im = cap.read()
+            ok, frame_bgr = cap.read()
             if not ok:
                 break
             if idx % 3 == 0:
-                imgs.append(im)
+                imgs.append(frame_bgr)
             idx += 1
         cap.release()
     else:

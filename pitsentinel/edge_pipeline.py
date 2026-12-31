@@ -9,7 +9,7 @@ import httpx
 from .calibration import HomographyCalibration
 from .engine import RiskEngine, risk_summary
 from .ppe import PPEStatusSmoother, assign_ppe, violations_from_statuses
-from .schemas import EnvironmentState, FrameIn, SensorReading
+from .schemas import DetectionIn, EnvironmentState, FrameIn, SensorReading
 from .temporal import EventGate
 from .tracking import ByteTrackTracker
 from .review import ReviewClassifier
@@ -131,10 +131,11 @@ class EdgePipeline:
             s if isinstance(s, SensorReading) else SensorReading.model_validate(s)
             for s in (sensors or [])
         ]
+        det_models = [d if isinstance(d, DetectionIn) else DetectionIn.model_validate(d) for d in detections]
         frame = FrameIn(
             camera_id=self.camera_id,
             timestamp=time.time() if timestamp is None else timestamp,
-            detections=detections,
+            detections=det_models,
             environment=env,
             sensors=reads,
         )

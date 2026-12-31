@@ -138,6 +138,9 @@ class MQTTIngestor:
             import paho.mqtt.client as mqtt  # 延迟导入：未安装 paho-mqtt 不影响服务启动
         except Exception as exc:  # noqa: BLE001
             raise RuntimeError("未安装 paho-mqtt：请执行 pip install paho-mqtt 或安装 requirements-mqtt.txt") from exc
+        # paho-mqtt 2.x 必须显式传递 CallbackAPIVersion；回调沿用 4 参数旧签名，故用 VERSION1
+        if hasattr(mqtt, "CallbackAPIVersion"):
+            return mqtt.Client(mqtt.CallbackAPIVersion.VERSION1, client_id=self.client_id)
         return mqtt.Client(client_id=self.client_id)
 
     def start(self) -> bool:

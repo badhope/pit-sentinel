@@ -246,7 +246,7 @@
 
 | 编号 | 条目 | 状态 | 完成内容 |
 |---|---|---|---|
-| R-19 | 真实 IFC 解析与导入 | `[x]` | `pitsentinel/ifc_bim.py` 内置 STEP 解析器 + `/api/bim/ifc/import|imports` + 台账优先 IFC + 前端导入按钮；`tests/test_engineering_v124.py` |
+| R-19 | 真实 IFC 解析与导入 | `[x]` | `pitsentinel/ifc_bim.py` 基于 ifcopenshell 的 IFC 解析 + `/api/bim/ifc/import|imports` + 台账优先 IFC + 前端导入按钮；`tests/test_engineering_v124.py` |
 | R-20 | 隐患工单闭环 | `[x]` | `work_orders` 表 + `/api/work-orders*` + 告警一键生成幂等 + 状态/责任人/期限/逾期统计 + 仪表盘汇总 + 前端工单面板 |
 | R-21 | 多项目隔离 | `[x]` | 项目/租户维度贯穿告警、工单、台账与看板（下一候选） |
 | R-22 | GB/T 28181 通道台账 | `[x]` | 国标视频通道登记与网关配置（不伪造信令联调） |
@@ -430,4 +430,18 @@
 - **装配层继续收敛**：`app.py` 从约 1399 行降到约 1219 行，保留装配、生命周期、健康检查、实时帧接入、态势/预测/报告/诊断与演示主流程。
 - **回归测试**：新增 `tests/test_engineering_v136.py` 3 项，覆盖模块边界、传感器/审计项目隔离与指标版本、阈值与评估权限校验。
 - **验证**：全量 217 项 216 passed / 1 skipped；`ruff check .`、`node --check`、`python3 tools/build_web.py` 一致性通过；真实后端演示验收与截图见下。
+- **外部阻塞保持不变**：R-01、R-10、R-30 现场联调、R-31 真实权重/现场评估、R-23 真实工地数据、监管平台凭证；不伪造。
+
+
+---
+
+## 二十二、v1.37.0 全仓 bug 扫描、安全加固与外部库替换
+
+- **外部库替换**：`pitsentinel/ifc_bim.py` 重写为基于开源 `ifcopenshell`（requirements.txt 增加 `ifcopenshell>=0.7`），移除手写 STEP 词法解析器；OIDC discovery 改用已依赖的 `httpx` 并限制 http(s) 与超时。
+- **跨项目隔离修复**：`/api/state` 增加 `Request`/`project_id` 与 RBAC 可读范围校验；`/api/graph` 按可读项目过滤告警与派单任务；工单创建/改项目校验关联告警项目归属；告警片段归档 key 统一 `evidence/{pid}/clips/...` 并兼容旧 key 查询；告警证据传感器时序按告警项目过滤。
+- **安全与健壮性修复**：`camera_id` 增加正则/路径穿越校验（Pydantic + CameraManager + ClipRecorder 安全目录键）；`mqtt_ingest.py` 适配 paho-mqtt 2.x `CallbackAPIVersion.VERSION1`；`auth.py` 项目角色支持 OIDC `project_memberships` 列表；`WebhookNotifier`/邮件通知失败不占用冷却并清理邮件头；`forecast.sensor_pressure` 绝对速率不被小百分比速率阻塞；`zones.LineMonitor.reset()` 重建 `LineZone`；`bim.py` 摄像头列表空值防护；`agent/rag.py` 清理已删除文档的陈旧分块。
+- **静态检查清零**：`python3 -m mypy app.py pitsentinel tools --ignore-missing-imports` → 74 files, 0 errors；`python3 -m bandit -q -r app.py pitsentinel tools --severity-level medium` → 0 中危/高危（SQL 动态子句均经白名单/固定片段并标注 nosec）；`ruff check .` 通过；`node --check` 通过。
+- **回归测试**：新增 `tests/test_engineering_v137.py`（8 项）与 `tests/test_audit_v137_security.py`（9 项）；全量 234 项 233 passed / 1 skipped。
+- **真实后端验收**：`tools/demo_acceptance.py` 8/8 场景、12 条告警、version 1.37.0；Playwright 桌面 1440×1000 / 移动 390×844 截图 `docs/screenshots/v137-overview.png`、`docs/screenshots/v137-overview-mobile.png`，确认「后端已连接 · SQLite」与总览正常渲染。
+- **审计归档**：完整扫描方法、逐模块缺陷与修复、外部库替换、剩余 LOW 项复核、真实截图与外部边界见 [`docs/AUDIT_V1.37_FULL_SCAN.md`](AUDIT_V1.37_FULL_SCAN.md)。
 - **外部阻塞保持不变**：R-01、R-10、R-30 现场联调、R-31 真实权重/现场评估、R-23 真实工地数据、监管平台凭证；不伪造。

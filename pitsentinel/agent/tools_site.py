@@ -15,6 +15,10 @@ from .vision import VisionInspector
 SEVERITY_LABELS = {"high": "高风险", "medium": "中风险", "low": "低风险"}
 
 
+def _severity_label(value: Any) -> Any:
+    return SEVERITY_LABELS.get(value, value) if isinstance(value, str) else value
+
+
 @dataclass
 class SiteToolContext:
     dashboard: Callable[[], dict[str, Any]]
@@ -42,7 +46,7 @@ def build_site_tools(registry: ToolRegistry, ctx: SiteToolContext) -> None:
             "latest_scenario": latest.get("scenario"),
             "latest_events": [
                 {"rule": e.get("rule"), "severity": e.get("severity"),
-                 "severity_label": SEVERITY_LABELS.get(e.get("severity"), e.get("severity")),
+                 "severity_label": _severity_label(e.get("severity")),
                  "title": e.get("title")}
                 for e in latest.get("events", [])
             ],
@@ -57,7 +61,7 @@ def build_site_tools(registry: ToolRegistry, ctx: SiteToolContext) -> None:
                 {
                     "id": a.get("id"), "domain": a.get("domain"), "rule": a.get("rule"),
                     "severity": a.get("severity"),
-                    "severity_label": SEVERITY_LABELS.get(a.get("severity"), a.get("severity")),
+                    "severity_label": _severity_label(a.get("severity")),
                     "title": a.get("title"), "status": a.get("status"),
                     "status_label": a.get("status_label"), "detail": a.get("detail"),
                     "updated_at": a.get("updated_at"),
@@ -75,7 +79,7 @@ def build_site_tools(registry: ToolRegistry, ctx: SiteToolContext) -> None:
             "alert": {
                 "id": alert.get("id"), "domain": alert.get("domain"), "rule": alert.get("rule"),
                 "severity": alert.get("severity"),
-                "severity_label": SEVERITY_LABELS.get(alert.get("severity"), alert.get("severity")),
+                "severity_label": _severity_label(alert.get("severity")),
                 "title": alert.get("title"), "detail": alert.get("detail"),
                 "suggestion": alert.get("suggestion"), "confidence": alert.get("confidence"),
                 "status": alert.get("status"), "status_label": alert.get("status_label"),
@@ -153,7 +157,7 @@ def build_site_tools(registry: ToolRegistry, ctx: SiteToolContext) -> None:
             "counts_by_rule": by_rule,
             "active_alerts": [
                 {"id": a.get("id"), "rule": a.get("rule"), "severity": a.get("severity"),
-                 "severity_label": SEVERITY_LABELS.get(a.get("severity"), a.get("severity")),
+                 "severity_label": _severity_label(a.get("severity")),
                  "title": a.get("title"), "status": a.get("status"),
                  "status_label": a.get("status_label") or a.get("status")}
                 for a in active[:10]

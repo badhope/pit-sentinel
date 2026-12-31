@@ -29,7 +29,9 @@ DEEP_PIT_RULES = {
 }
 
 
-def build_graph(registry: DomainRegistry, store: Any, domain: str | None = None, dispatch_tasks: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def build_graph(registry: DomainRegistry, store: Any, domain: str | None = None,
+                dispatch_tasks: list[dict[str, Any]] | None = None,
+                alerts: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     g = nx.DiGraph()
 
     def add(node_id: str, category: int, label: str, **attrs: Any) -> None:
@@ -58,7 +60,8 @@ def build_graph(registry: DomainRegistry, store: Any, domain: str | None = None,
             add(rnode, 1, label, kind="rule", rule=rid, domain=pid)
             connect(dod, rnode, "包含规则")
 
-    alerts = store.list_alerts()
+    # 路由层按 RBAC/项目可读范围过滤后传入 alerts；未传时保持旧的内部查询行为
+    alerts = list(store.list_alerts()) if alerts is None else list(alerts)
     if domain:
         alerts = [a for a in alerts if (a.get("domain") or "deep_pit") == domain]
     alerts = alerts[:120]

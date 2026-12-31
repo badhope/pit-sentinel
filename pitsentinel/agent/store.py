@@ -177,7 +177,7 @@ class AgentStore:
         with self._lock:
             sets = ", ".join(f"{k}=?" for k in clean)
             vals = list(clean.values()) + [task_id]
-            self.conn.execute(f"UPDATE agent_tasks SET {sets} WHERE id=?", vals)
+            self.conn.execute(f"UPDATE agent_tasks SET {sets} WHERE id=?", vals)  # nosec B608 - 列名来自 _TASK_FIELDS 白名单
             self.conn.commit()
             row = self.conn.execute("SELECT * FROM agent_tasks WHERE id=?", (task_id,)).fetchone()
             if row is None:
@@ -208,7 +208,7 @@ class AgentStore:
                 (task_id, type, name, summary, _text(input), _text(output), status, approval, now, done_at),
             )
             self.conn.commit()
-            return int(cur.lastrowid)
+            return int(cur.lastrowid or 0)
 
     def get_event(self, event_id: int) -> dict[str, Any] | None:
         with self._lock:
@@ -228,7 +228,7 @@ class AgentStore:
         with self._lock:
             if clean:
                 sets = ", ".join(f"{k}=?" for k in clean)
-                self.conn.execute(f"UPDATE agent_events SET {sets} WHERE id=?", [*clean.values(), event_id])
+                self.conn.execute(f"UPDATE agent_events SET {sets} WHERE id=?", [*clean.values(), event_id])  # nosec B608 - 列名来自 _EVENT_FIELDS 白名单
                 self.conn.commit()
             row = self.conn.execute("SELECT * FROM agent_events WHERE id=?", (event_id,)).fetchone()
             if row is None:

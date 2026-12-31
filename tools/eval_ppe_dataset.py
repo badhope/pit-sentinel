@@ -13,7 +13,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -100,7 +102,7 @@ def prepare_dataset(base_image: Path, out_dir: Path) -> dict:
 
 def _counts(preds: list[list[dict]], targets: list[list[dict]], classes: list[str], iou_thr: float = 0.5) -> dict:
     tp = fp = fn = 0
-    for p_rows, t_rows in zip(preds, targets):
+    for p_rows, t_rows in zip(preds, targets, strict=True):
         for cls in classes:
             ps = [p for p in p_rows if p["label"] == cls]
             ts = [t for t in t_rows if t["label"] == cls]
@@ -144,10 +146,12 @@ def evaluate(base_image: Path, out_dir: Path, model_path: Path, report_path: Pat
         conf_threshold=0.05, resize_mode="stretch",
     )
     classes = list(meta["classes"])
-    all_preds = []
-    targets = []
+    all_preds: list[list[dict[str, Any]]] = []
+    targets: list[list[dict[str, Any]]] = []
     for item in data["images"]:
         img = cv2.imread(str(out_dir / "images" / item["image"]))
+        if img is None:
+            continue
         raw = detector.infer(img)
         all_preds.append([
             {"bbox": [round(float(v), 1) for v in d.bbox], "label": d.label, "confidence": round(float(d.confidence), 4)}
@@ -234,7 +238,7 @@ def write_report(path: Path, payload: dict) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-image", default=str(ROOT / "samples" / "ppe_eval_base.jpg"))
-    ap.add_argument("--out", default="/tmp/ppe_eval")
+    ap.add_argument("--out", default=str(Path(tempfile.gettempdir()) / "ppe_eval"))
     ap.add_argument("--model", default=str(ROOT / "models" / "ppe_construction_yolov8n.onnx"))
     ap.add_argument("--prepare", action="store_true")
     ap.add_argument("--report", default="")

@@ -45,7 +45,7 @@ class ByteTrackTracker:
         smooth_boxes: bool = True,
         smooth_length: int = 5,
     ) -> None:
-        self._kwargs = dict(
+        self._kwargs: dict[str, Any] = dict(
             lost_track_buffer=lost_track_buffer,
             frame_rate=frame_rate,
             track_activation_threshold=track_activation_threshold,
@@ -133,16 +133,23 @@ class ByteTrackTracker:
             if self.smooth_boxes and len(tracked) > 0:
                 # supervision DetectionsSmoother：按 tracker_id 对框/置信度做滑动平均，抑制抖动。
                 tracked = self._smoother(label).update_with_detections(tracked)
-            orig_indices = tracked.data["orig_index"].tolist() if tracked.data else indices
+            if tracked.data and "orig_index" in tracked.data:
+                orig_indices = np.asarray(tracked.data["orig_index"]).tolist()
+            else:
+                orig_indices = indices[: len(tracked)]
             tracker_ids = (
                 tracked.tracker_id.tolist() if tracked.tracker_id is not None else [-1] * len(orig_indices)
             )
+            if len(tracker_ids) < len(orig_indices):
+                tracker_ids = list(tracker_ids) + [-1] * (len(orig_indices) - len(tracker_ids))
             local_by_orig = {int(orig): local for local, orig in enumerate(indices)}
             for local_j, raw_orig_idx in enumerate(orig_indices):
                 orig_idx = int(raw_orig_idx)
                 local_idx = local_by_orig.get(orig_idx, local_j)
-                bbox = boxes[local_idx] if 0 <= local_idx < len(boxes) else boxes[local_j]
-                tid = int(tracker_ids[local_j])
+                if not (0 <= local_idx < len(boxes)) or local_j >= len(boxes):
+                    continue
+                bbox = boxes[local_idx]
+                tid = int(tracker_ids[local_j]) if local_j < len(tracker_ids) else -1
                 if tid >= 0:
                     key = (label, tid)
                     ext = self._internal_to_external.get(key)

@@ -274,7 +274,7 @@ class YoloV8ONNXDetector:
         cls_ids = cls_ids[keep_mask]
         # letterbox 内的 cx,cy,w,h -> 原图 xyxy
         boxes_xywh = []
-        for (cx, cy, bw, bh), score in zip(xywh, scores):
+        for cx, cy, bw, bh in xywh:
             x1 = (cx - bw / 2.0 - pad_x) / scale_x
             y1 = (cy - bh / 2.0 - pad_y) / scale_y
             w = bw / scale_x

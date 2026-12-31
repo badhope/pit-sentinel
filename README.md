@@ -417,5 +417,6 @@ Apache License 2.0，详见 [LICENSE](LICENSE)。
 - v1.34.0：后端继续拆分，摄像头路由抽到 `camera_api.py`，项目/成员/BIM-IFC/保留策略/GB28181 路由抽到 `asset_project_api.py`；`app.py` 收敛到约 1820 行，抽离后跨项目鉴权与列表过滤回归通过。
 - v1.35.0：告警/证据/工单路由抽到 `alert_api.py`（列表与 CSV 复用过滤逻辑），Agent 任务/审批/SSE 路由抽到 `agent_api.py`；`app.py` 收敛到约 1399 行，新增跨项目隔离回归 `tests/test_engineering_v135.py`。
 - v1.36.0：运维/传感/设备台账/审计/系统指标路由抽到 `ops_api.py`，检测评估与阈值配置路由抽到 `config_eval_api.py`；`app.py` 收敛到约 1219 行，新增 `tests/test_engineering_v136.py` 回归。
+- v1.37.0：全仓 bug 扫描与安全加固（越线重置/跨项目隔离/路径穿越/MQTT paho 2.x/OIDC 成员列表/RAG 陈旧索引等修复），IFC 解析改用 ifcopenshell，mypy 74 文件 0 错误、bandit 中高危 0 项，新增 v1.37 回归 17 项；审计详见 [`docs/AUDIT_V1.37_FULL_SCAN.md`](docs/AUDIT_V1.37_FULL_SCAN.md)。
 - v1.33.0：前端拆分为 `prototype/` 四文件并可复现构建；后端拆出 `access.py` / `api_models.py` / `hse_api.py`；强化项目级读写隔离（项目 claim 不再提权到全局写，告警/HSE/摄像头/BIM/审计/证据列表按可读项目过滤）；清理旧目录名与过期说明。
 - 完整历史变更见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)，架构约定见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)，最新计划与外部阻塞见 [`docs/ROADMAP.md`](docs/ROADMAP.md)。

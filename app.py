@@ -9,7 +9,7 @@ import uuid
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -104,6 +104,7 @@ async def _startup_tasks() -> None:
                 await camera_manager.start_camera(
                     cfg["camera_id"], cfg["source_type"], cfg["source_uri"],
                     environment=cfg.get("environment") or {},
+                    project_id=cfg.get("project_id") or "default",
                 )
             except Exception:  # noqa: BLE001 - 单路摄像头失败不阻断服务启动
                 continue
@@ -148,7 +149,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.36.0",
+    version="1.37.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -462,6 +463,8 @@ def _alert_stats(project_id: str | None, allowed: set[str] | None) -> dict[str, 
     return out
 
 
+camera_manager: CameraManager
+
 app.include_router(build_hse_router(
     get_store=lambda: store,
     write_auth=require_write_auth,
@@ -652,6 +655,7 @@ def _build_camera_pipeline(camera_id: str) -> EdgePipeline:
         ppe_model = Path(ppe_model_raw)
         if not ppe_model.exists():
             raise RuntimeError(f"未找到 PPE 多类 ONNX 模型：{ppe_model}")
+        detector: Any
         arch = os.environ.get("PITSENTINEL_PPE_ARCH", "yolo").strip().lower()
         if arch == "rfdetr":
             from pitsentinel.detector import build_rfdetr_detector
@@ -707,13 +711,13 @@ def _persist_camera_result(camera_id: str, result: dict[str, Any], frame: Any = 
     """把摄像头管线已裁决的结果写入告警/证据/传感器台账并刷新最新态势。"""
     global LATEST
     events = result.get("events", [])
-    existing_keys = store.active_dedupe_keys([e.get("dedupe_key", "") for e in events])
-    project_id = str((result.get("project_id") or "default"))
+    # 项目归属必须在写告警/证据/读数之前确定，避免非默认项目摄像头的数据落进 default
+    project_id = str(result.get("project_id") or os.environ.get("PITSENTINEL_CAMERA_PROJECT_ID", "default") or "default")
+    existing_keys = store.active_dedupe_keys([e.get("dedupe_key", "") for e in events], project_id=project_id)
     alerts = store.upsert_events(camera_id, result.get("timestamp", time.time()), events, domain="deep_pit", project_id=project_id)
     new_alerts = [a for a in alerts if a.get("dedupe_key") not in existing_keys]
     if new_alerts:
         _notify_alert_channels(new_alerts)
-    project_id = str(result.get("project_id") or os.environ.get("PITSENTINEL_CAMERA_PROJECT_ID", "default") or "default")
     result["project_id"] = project_id
     snapshot = {
         "camera_id": camera_id, "timestamp": result.get("timestamp"), "domain": "deep_pit", "site_id": "default",
@@ -737,8 +741,8 @@ def _persist_camera_result(camera_id: str, result: dict[str, Any], frame: Any = 
         store.record_sensor_readings(camera_id, float(result.get("timestamp") or now), reads,
                                      domain="deep_pit", project_id=project_id)
     result["alerts"] = alerts
-    result["stats"] = store.stats()
-    _set_latest(result)
+    result["stats"] = (store.project_summary(project_id)["alerts"] if project_id != "default" else store.stats())
+    _set_latest(result, project_id)
     _bump_state()
     return result
 
@@ -763,12 +767,13 @@ def ingest_frame(frame: FrameIn, _auth: None = Depends(require_write_auth)) -> d
     try:
         result = domain_registry.process(frame)
     except KeyError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    existing_keys = store.active_dedupe_keys([e.get("dedupe_key", "") for e in result["events"]])
-    if frame.project_id != "default" and not store.get_project(frame.project_id):
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    project_id = getattr(frame, "project_id", "default") or "default"
+    if project_id != "default" and not store.get_project(project_id):
         raise HTTPException(status_code=404, detail="项目不存在")
+    existing_keys = store.active_dedupe_keys([e.get("dedupe_key", "") for e in result["events"]], project_id=project_id)
     alerts = store.upsert_events(frame.camera_id, frame.timestamp, result["events"], domain=frame.domain,
-                                 project_id=getattr(frame, "project_id", "default") or "default")
+                                 project_id=project_id)
     new_alerts = [a for a in alerts if a.get("dedupe_key") not in existing_keys]
     if new_alerts:
         _notify_alert_channels(new_alerts)
@@ -788,14 +793,13 @@ def ingest_frame(frame: FrameIn, _auth: None = Depends(require_write_auth)) -> d
             store.add_evidence(alert["id"], "frame", snap, ts=now)
     readings = store.record_sensor_readings(
         frame.camera_id, frame.timestamp, frame.sensors, domain=frame.domain, site_id=frame.site_id,
-        project_id=getattr(frame, "project_id", "default") or "default",
+        project_id=project_id,
     )
     result["sensor_readings_persisted"] = readings
     result["alerts"] = alerts
-    result["project_id"] = getattr(frame, "project_id", "default") or "default"
-    result["stats"] = (store.project_summary(frame.project_id)["alerts"]
-                       if getattr(frame, "project_id", "default") not in ("", "default") else store.stats())
-    _set_latest(result, getattr(frame, "project_id", "default") or "default")
+    result["project_id"] = project_id
+    result["stats"] = (store.project_summary(project_id)["alerts"] if project_id != "default" else store.stats())
+    _set_latest(result, project_id)
     _bump_state()
     if alerts:
         store.audit("edge", "frame.alerts", "frame", frame.camera_id,
@@ -804,11 +808,24 @@ def ingest_frame(frame: FrameIn, _auth: None = Depends(require_write_auth)) -> d
 
 
 @app.get("/api/state")
-def latest_state() -> dict[str, Any]:
-    latest = _get_latest()
+def latest_state(request: Request, project_id: str = "default") -> dict[str, Any]:
+    """最近一帧结果 + 告警 + 统计；按项目与 RBAC 可读范围隔离，避免跨项目泄露。"""
+    pid = str(project_id or "default").strip() or "default"
+    if pid != "default":
+        if not store.get_project(pid):
+            raise HTTPException(status_code=404, detail="项目不存在")
+        _read_scope(request, pid)
+        latest = _get_latest(pid)
+        alerts = store.list_alerts(project_id=pid)
+        stats = _alert_stats(pid, None)
+    else:
+        _scope_pid, allowed = _read_scope(request, None)
+        latest = _get_latest("default") if allowed is None or "default" in allowed else None
+        alerts = access_mod.filter_project_rows(store.list_alerts(), allowed)
+        stats = _alert_stats(None, allowed)
     if latest is None:
-        return {"message": "尚未接收到视频检测帧", "alerts": store.list_alerts(), "stats": store.stats()}
-    return {**latest, "alerts": store.list_alerts(), "stats": store.stats()}
+        return {"message": "尚未接收到视频检测帧", "alerts": alerts, "stats": stats}
+    return {**latest, "alerts": alerts, "stats": stats}
 
 
 @app.get("/api/risk/forecast")
@@ -1000,7 +1017,7 @@ def demo_frame(scenario: Literal["cross", "intrusion", "ramp", "sensor", "edge",
 
 def _run_demo_scenario(scenario: str, project_id: str = "default") -> dict[str, Any]:
     """直接执行一次赛题 06 演示帧：规则引擎计算 -> SQLite 写入 -> 返回结果。"""
-    payload = demo_frame(scenario)
+    payload = demo_frame(cast(Any, scenario))
     payload["project_id"] = project_id or "default"
     frame = FrameIn.model_validate(payload)  # type: ignore[arg-type]
     result = ingest_frame(frame)

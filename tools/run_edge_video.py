@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -46,9 +47,9 @@ def main() -> None:
         calibrator=load_calibration(args.calibration),
         camera_id=args.camera_id,
     )
-    out_f = open(args.out, "w", encoding="utf-8") if args.out else None
     processed = 0
-    try:
+    out_ctx = open(args.out, "w", encoding="utf-8") if args.out else nullcontext()
+    with out_ctx as out_f:
         for result in pipe.process_video(source, args.sample_every, args.max_frames):
             processed += 1
             if out_f:
@@ -60,9 +61,6 @@ def main() -> None:
                 f"events={[e['rule'] for e in result['events']]} "
                 f"detections={len(result['detections'])}"
             )
-    finally:
-        if out_f:
-            out_f.close()
     print(f"processed frames: {processed}")
 
 

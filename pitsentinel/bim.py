@@ -76,14 +76,15 @@ def build_bim_ledger(
             elif s.get("tone") == "warn" and risk_tone != "danger":
                 risk_tone = "warn"
                 reasons.append(f"{sid} 关注")
+        camera_ids = [str(x) for x in (comp.get("camera_ids") or [])]
         bound_cams = []
-        for cam_id in comp.get("camera_ids") or []:
-            c = cams.get(str(cam_id))
+        for cam_id in camera_ids:
+            c = cams.get(cam_id)
             bound_cams.append({"camera_id": cam_id, "running": bool(c and c.get("running")) if c else None})
         matched_alerts = [
             a for a in alerts
             if a.get("rule") in (comp.get("risk_rules") or [])
-            and (not comp.get("camera_ids") or a.get("camera_id") in comp.get("camera_ids"))
+            and (not camera_ids or str(a.get("camera_id") or "") in camera_ids)
         ]
         if matched_alerts:
             sev = {a.get("severity") for a in matched_alerts}

@@ -20,7 +20,7 @@ class PgMirror:
         self.last_error = ""
         self.mirrored_ops = 0
         self.last_sync_ts = 0.0
-        self._conn = None
+        self._conn: Any = None
         self._lock = threading.RLock()
         if self.configured:
             self._connect()

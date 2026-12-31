@@ -84,6 +84,7 @@ def build_camera_router(
             ok = await cm.start_camera(
                 body.camera_id, body.source_type, body.source_uri,
                 environment=body.environment, sample_every=body.sample_every,
+                project_id=body.project_id or "default",
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -118,6 +119,7 @@ def build_camera_router(
             try:
                 ok = await cm.start_camera(
                     cid, cfg["source_type"], cfg["source_uri"], environment=cfg.get("environment") or {},
+                    project_id=cfg.get("project_id") or "default",
                 )
                 if ok:
                     started.append(cid)
@@ -142,6 +144,7 @@ def build_camera_router(
             ok = await cm.start_camera(
                 camera_id, cfg["source_type"], cfg["source_uri"],
                 environment=cfg.get("environment") or {}, sample_every=sample_every,
+                project_id=cfg.get("project_id") or "default",
             )
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -304,7 +307,7 @@ def build_camera_router(
             raise HTTPException(status_code=404, detail="摄像头配置不存在")
         ensure_project_access(request, cfg.get("project_id"), need_write=True)
         uri = str(cfg.get("source_uri") or "")
-        if not (uri.startswith("rtsp://") or uri.startswith("rtsps://")):
+        if not uri.startswith(("rtsp://", "rtsps://")):
             raise HTTPException(status_code=400, detail="该摄像头不是 RTSP 源，无法探测")
         result = await asyncio.to_thread(probe_rtsp, uri, 8.0)
         store.audit("api", "camera.probe", "camera", camera_id,

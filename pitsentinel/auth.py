@@ -12,6 +12,7 @@ import hmac
 import json
 import os
 from typing import Any
+from urllib.parse import urlparse
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {
     "viewer": {"view"},
@@ -31,11 +32,19 @@ ROLE_ORDER = ["viewer", "operator", "safety_manager", "admin"]
 
 
 def _project_roles(raw: Any) -> dict[str, str]:
-    """归一化 token/claim 中的项目角色映射；只保留合法角色。"""
-    if not isinstance(raw, dict):
-        return {}
+    """归一化 token/claim 中的项目角色映射；支持 dict 或 [{project_id, role}] 列表，只保留合法角色。"""
     out: dict[str, str] = {}
-    for pid, role in raw.items():
+    if isinstance(raw, dict):
+        items = list(raw.items())
+    elif isinstance(raw, list):
+        items = []
+        for entry in raw:
+            if isinstance(entry, dict):
+                pid = entry.get("project_id") or entry.get("project") or entry.get("id")
+                items.append((pid, entry.get("role")))
+    else:
+        return {}
+    for pid, role in items:
         pid_s = str(pid or "").strip()
         role_s = str(role or "").strip()
         if pid_s and role_s in ROLE_PERMISSIONS:
@@ -44,7 +53,7 @@ def _project_roles(raw: Any) -> dict[str, str]:
 
 
 def _context(subject: str, role: str, mode: str, authenticated: bool = True,
-             project_roles: dict[str, Any] | None = None) -> dict[str, Any]:
+             project_roles: Any = None) -> dict[str, Any]:
     role = role if role in ROLE_PERMISSIONS else "viewer"
     return {
         "authenticated": authenticated, "subject": subject or "unknown", "role": role,
@@ -76,7 +85,7 @@ class AuthManager:
                 except json.JSONDecodeError:
                     rbac_keys = {}
                     self.config_error = "PITSENTINEL_RBAC_KEYS JSON 解析失败"
-        self.rbac_keys: dict[str, dict[str, str]] = {}
+        self.rbac_keys: dict[str, dict[str, Any]] = {}
         for token, val in (rbac_keys or {}).items():
             if isinstance(val, str):
                 self.rbac_keys[str(token)] = {"subject": "rbac-user", "role": val}
@@ -92,7 +101,7 @@ class AuthManager:
         self.oidc_issuer = (oidc_issuer if oidc_issuer is not None else os.environ.get("PITSENTINEL_OIDC_ISSUER", "")).strip().rstrip("/")
         self.oidc_audience = (oidc_audience if oidc_audience is not None else os.environ.get("PITSENTINEL_OIDC_AUDIENCE", "")).strip()
         self.oidc_jwks_url = (oidc_jwks_url if oidc_jwks_url is not None else os.environ.get("PITSENTINEL_OIDC_JWKS_URL", "")).strip()
-        self._jwks_client = None
+        self._jwks_client: Any = None
 
     @property
     def mode(self) -> str:
@@ -119,6 +128,34 @@ class AuthManager:
             "roles": {role: sorted(perms) for role, perms in ROLE_PERMISSIONS.items()},
             "error": self.config_error,
         }
+
+    @staticmethod
+    def _valid_http_url(url: str) -> bool:
+        try:
+            parsed = urlparse(str(url or ""))
+        except ValueError:
+            return False
+        return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+
+    def _discover_jwks_url(self) -> str | None:
+        """用已依赖的 httpx 拉取 OIDC discovery，替代裸 urllib，并校验 URL scheme。"""
+        if not self.oidc_issuer:
+            return None
+        if not self._valid_http_url(self.oidc_issuer):
+            self.config_error = "PITSENTINEL_OIDC_ISSUER 必须是 http(s) URL"
+            return None
+        import httpx
+
+        discovery_url = self.oidc_issuer + "/.well-known/openid-configuration"
+        with httpx.Client(timeout=5.0, follow_redirects=False) as client:
+            resp = client.get(discovery_url)
+            resp.raise_for_status()
+            payload = resp.json()
+        jwks_url = payload.get("jwks_uri") if isinstance(payload, dict) else None
+        if not isinstance(jwks_url, str) or not self._valid_http_url(jwks_url):
+            self.config_error = "OIDC discovery 返回的 jwks_uri 不合法"
+            return None
+        return jwks_url
 
     @staticmethod
     def _pick_role(claims: dict[str, Any]) -> str:
@@ -156,12 +193,11 @@ class AuthManager:
                 return jwt.decode(token, self.jwt_secret, **kwargs)
             if self.oidc_jwks_url or self.oidc_issuer:
                 if self._jwks_client is None:
-                    jwks_url = self.oidc_jwks_url
-                    if not jwks_url and self.oidc_issuer:
-                        import urllib.request
-                        with urllib.request.urlopen(self.oidc_issuer + "/.well-known/openid-configuration", timeout=5) as resp:
-                            jwks_url = json.loads(resp.read().decode()).get("jwks_uri")
+                    jwks_url = self.oidc_jwks_url or self._discover_jwks_url()
                     if not jwks_url:
+                        return None
+                    if not self._valid_http_url(jwks_url):
+                        self.config_error = "PITSENTINEL_OIDC_JWKS_URL 必须是 http(s) URL"
                         return None
                     self._jwks_client = jwt.PyJWKClient(jwks_url, cache_keys=True, timeout=5)
                 signing_key = self._jwks_client.get_signing_key_from_jwt(token)

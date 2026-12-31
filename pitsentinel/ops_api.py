@@ -52,8 +52,8 @@ def build_ops_router(
             if raw.get("timestamp", 0) == 0:
                 raw["timestamp"] = time.time()
             frame = FrameIn.model_validate(raw)
-        except KeyError:
-            raise HTTPException(status_code=404, detail="工程场景域不存在")
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="工程场景域不存在") from exc
         result = ingest_frame(frame)
         _store().audit("demo", "domain.demo", "domain", domain_id, {"risk_level": result.get("risk_level")})
         return result
@@ -79,10 +79,16 @@ def build_ops_router(
 
 
     @router.get("/api/graph")
-    def knowledge_graph(domain: str | None = None) -> dict[str, Any]:
+    def knowledge_graph(request: Request, domain: str | None = None, project_id: str | None = None) -> dict[str, Any]:
+        """工程安全知识图谱；按项目与 RBAC 可读范围过滤告警和派单任务，避免跨项目泄露。"""
         from pitsentinel.graph import build_graph
-        tasks = get_agent_service().store.list_dispatch_tasks(100)
-        return build_graph(get_domain_registry(), _store(), domain, dispatch_tasks=tasks)
+        if project_id and project_id != "default" and not _store().get_project(project_id):
+            raise HTTPException(status_code=404, detail="项目不存在")
+        scope_pid, allowed = read_scope(request, project_id)
+        alerts = access_mod.filter_project_rows(_store().list_alerts(project_id=scope_pid), allowed)
+        visible_ids = {str(a.get("id")) for a in alerts}
+        tasks = [t for t in get_agent_service().store.list_dispatch_tasks(500) if str(t.get("alert_id") or "") in visible_ids][:120]
+        return build_graph(get_domain_registry(), _store(), domain, dispatch_tasks=tasks, alerts=alerts)
 
 
     @router.get("/api/assets")
@@ -98,8 +104,8 @@ def build_ops_router(
         ensure_assets_seeded()
         try:
             asset = _store().heartbeat(asset_id, meta=body.meta if body else None)
-        except KeyError:
-            raise HTTPException(status_code=404, detail="设备资产不存在")
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="设备资产不存在") from exc
         fallback_actor = (body.actor if body else "edge") or "edge"
         actor = fallback_actor if _perm.get("mode") == "open" else (_perm.get("subject") or fallback_actor)
         _store().audit(actor, "asset.heartbeat", "asset", asset_id,

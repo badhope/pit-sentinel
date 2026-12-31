@@ -66,6 +66,7 @@ class WebhookNotifier:
         }
 
     def _filter_cooldown(self, alerts: list[dict[str, Any]], now: float | None = None) -> list[dict[str, Any]]:
+        """只筛选可发送告警，不提前写入冷却表；发送成功后再 _mark_sent。"""
         now = time.time() if now is None else now
         out: list[dict[str, Any]] = []
         with self._lock:
@@ -76,9 +77,15 @@ class WebhookNotifier:
                 last = self._last_sent.get(key)
                 if last is not None and self.cooldown_s > 0 and now - last < self.cooldown_s:
                     continue
-                self._last_sent[key] = now
                 out.append(alert)
         return out
+
+    def _mark_sent(self, alert: dict[str, Any], now: float | None = None) -> None:
+        now = time.time() if now is None else now
+        key = str(alert.get("dedupe_key") or alert.get("id") or "")
+        if key:
+            with self._lock:
+                self._last_sent[key] = now
 
     def notify_sync(self, alerts: list[dict[str, Any]]) -> int:
         """同步发送，返回成功接收的 webhook 请求次数（无 URL 或失败返回 0）。"""
@@ -94,13 +101,18 @@ class WebhookNotifier:
         with httpx.Client(**client_kwargs) as client:
             for alert in pending:
                 payload = self.build_payload(alert)
+                alert_delivered = False
                 for url in self.urls:
                     try:
                         resp = client.post(url, json=payload)
                         if 200 <= resp.status_code < 300:
                             delivered += 1
+                            alert_delivered = True
                     except httpx.HTTPError:
                         continue
+                # 失败不占用冷却时间，给临时故障留出重试机会
+                if alert_delivered:
+                    self._mark_sent(alert)
         return delivered
 
     def notify(self, alerts: list[dict[str, Any]]) -> bool:
@@ -114,16 +126,26 @@ class WebhookNotifier:
 # ===== Email 通道（参考 Construction-PPE-Detection EmailHandler，使用标准库 SMTP） =====
 
 
+def _header_safe(value: Any) -> str:
+    """清除邮件头中的 CR/LF，避免标题/配置带换行导致 EmailMessage 抛错或头注入。"""
+    return " ".join(str(value if value is not None else "").replace("\r", " ").replace("\n", " ").split())
+
+
 def build_alert_email(alert: dict[str, Any], sender: str, recipients: list[str]) -> EmailMessage:
     msg = EmailMessage()
-    msg["Subject"] = f"[基坑哨兵] [{alert.get('severity', 'unknown')}] {alert.get('rule', '')} · {alert.get('title', '')}"
-    msg["From"] = sender
-    msg["To"] = ", ".join(recipients)
+    msg["Subject"] = _header_safe(
+        f"[基坑哨兵] [{alert.get('severity', 'unknown')}] {alert.get('rule', '')} · {alert.get('title', '')}"
+    )
+    msg["From"] = _header_safe(sender)
+    msg["To"] = ", ".join(_header_safe(x) for x in recipients)
     created = alert.get("created_at")
-    try:
-        created_text = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(float(created)))
-    except (TypeError, ValueError):
+    if created is None:
         created_text = str(created)
+    else:
+        try:
+            created_text = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(float(created)))
+        except (TypeError, ValueError, OverflowError, OSError):
+            created_text = str(created)
     body = "\n".join([
         "基坑哨兵 · 深基坑施工现场安全智能检测 告警通知",
         f"告警编号：{alert.get('id', '')}",
@@ -205,9 +227,15 @@ class EmailNotifier:
                 last = self._last_sent.get(key)
                 if last is not None and self.cooldown_s > 0 and now - last < self.cooldown_s:
                     continue
-                self._last_sent[key] = now
                 out.append(alert)
         return out
+
+    def _mark_sent(self, alert: dict[str, Any], now: float | None = None) -> None:
+        now = time.time() if now is None else now
+        key = str(alert.get("dedupe_key") or alert.get("id") or "")
+        if key:
+            with self._lock:
+                self._last_sent[key] = now
 
     def notify_sync(self, alerts: list[dict[str, Any]]) -> int:
         if not self.enabled or not alerts:
@@ -218,8 +246,9 @@ class EmailNotifier:
         delivered = 0
         smtp_cls = self._smtp_factory
         for alert in pending:
-            msg = build_alert_email(alert, self.sender or self.username, self.recipients)
             try:
+                # 邮件头/正文构造也放进 try，避免单条坏数据中断整批外发
+                msg = build_alert_email(alert, self.sender or self.username, self.recipients)
                 if smtp_cls is None:
                     import smtplib
                     if self.port == 465:
@@ -233,6 +262,7 @@ class EmailNotifier:
                         client.login(self.username, self.password)
                     client.send_message(msg)
                 delivered += 1
+                self._mark_sent(alert)
             except Exception:  # noqa: BLE001
                 continue
         return delivered

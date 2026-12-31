@@ -52,7 +52,7 @@ def build_agent_router(
                 mode=body.mode, model=body.model or "",
             )
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc))
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         _store().audit("api", "agent.task.create", "agent_task", task["id"],
                     {"mode": body.mode, "role": body.role}, trace_id=getattr(request.state, "trace_id", ""))
         _start_agent_task_thread(service, task["id"])
@@ -103,8 +103,8 @@ def build_agent_router(
     def cancel_agent_task(task_id: str, _auth: None = Depends(write_auth)) -> dict[str, Any]:
         try:
             task = _agent_service().cancel_task(task_id)
-        except KeyError:
-            raise HTTPException(status_code=404, detail="Agent 任务不存在")
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Agent 任务不存在") from exc
         return {"task": task}
 
 
@@ -114,10 +114,10 @@ def build_agent_router(
             event = _agent_service().decide_approval(task_id, event_id, body.decision)
             _store().audit("api", f"agent.approval.{body.decision}", "agent_event", str(event_id),
                         {"task_id": task_id}, trace_id=getattr(request.state, "trace_id", ""))
-        except KeyError:
-            raise HTTPException(status_code=404, detail="审批事件不存在")
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="审批事件不存在") from exc
         except ValueError as exc:
-            raise HTTPException(status_code=409, detail=str(exc))
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"event": event, "task": _agent_service().get_task(task_id)}
 
 

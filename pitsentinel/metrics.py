@@ -52,7 +52,7 @@ def evaluate_detection_batch(
     if len(predictions) != len(targets):
         raise ValueError(f"predictions 与 targets 图像数量不一致：{len(predictions)} != {len(targets)}")
     explicit_classes = classes is not None
-    class_names = list(classes) if explicit_classes else list(DEFAULT_CLASSES)
+    class_names = list(classes) if classes is not None else list(DEFAULT_CLASSES)
     for bucket in list(predictions) + list(targets):
         for d in bucket:
             label = str(d.get("label") or "")

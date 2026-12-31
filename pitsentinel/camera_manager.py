@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -94,6 +95,19 @@ class WebcamSource(OpenCVCameraSource):
         super().__init__(idx)
 
 
+CAMERA_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+
+
+def validate_camera_id(camera_id: str) -> str:
+    """校验摄像头 ID，拒绝路径穿越与非法文件名字符（会用于片段目录/文件名）。"""
+    cid = str(camera_id or "").strip()
+    if not cid:
+        raise ValueError("camera_id 不能为空")
+    if ".." in cid or not CAMERA_ID_RE.fullmatch(cid):
+        raise ValueError("camera_id 只能包含字母、数字、下划线、短横线和点，且必须以字母或数字开头")
+    return cid
+
+
 @dataclass
 class CameraEntry:
     camera_id: str
@@ -101,6 +115,7 @@ class CameraEntry:
     source_uri: str
     source: CameraSource
     pipeline: Any
+    project_id: str = "default"
     started_at: float = field(default_factory=time.time)
     task: asyncio.Task[Any] | None = None
     latest_frame: bytes | None = None
@@ -209,10 +224,9 @@ class CameraManager:
         sensors: list[dict[str, Any]] | None = None,
         sample_every: int = 1,
         max_frames: int | None = None,
+        project_id: str = "default",
     ) -> bool:
-        camera_id = str(camera_id).strip()
-        if not camera_id:
-            raise ValueError("camera_id 不能为空")
+        camera_id = validate_camera_id(camera_id)
         existing = self._entries.get(camera_id)
         if existing and existing.task is not None and not existing.task.done():
             return False
@@ -231,7 +245,7 @@ class CameraManager:
             raise
         entry = CameraEntry(
             camera_id=camera_id, source_type=source_type, source_uri=source_uri,
-            source=source, pipeline=pipeline,
+            source=source, pipeline=pipeline, project_id=str(project_id or "default"),
         )
         self._entries[camera_id] = entry
         if self.clip_dir is not None:
@@ -311,7 +325,8 @@ class CameraManager:
         violations = [d for d in detections if str(d.get("label") or "") in {"no_helmet", "no_vest"}]
         no_helmet_ids = {str(d.get("track_id")) for d in violations if d.get("label") == "no_helmet" and d.get("track_id")}
         no_vest_ids = {str(d.get("track_id")) for d in violations if d.get("label") == "no_vest" and d.get("track_id")}
-        skipped: set[int] = set()
+        # 用对象身份记录已归属到人员框的违章框；此前用 violations 下标去比对 detections 下标会错位
+        skipped_ids: set[int] = set()
         for det in detections:
             label = str(det.get("label") or "")
             if label not in {"person", "worker"}:
@@ -325,8 +340,8 @@ class CameraManager:
                 flags.append("No Helmet")
             if tid in no_vest_ids:
                 flags.append("No Vest")
-            for det_i, v in enumerate(violations):
-                if det_i in skipped:
+            for v in violations:
+                if id(v) in skipped_ids:
                     continue
                 vbox = _box(v)
                 if vbox is None or _iou(bbox, vbox) < 0.6:
@@ -335,14 +350,14 @@ class CameraManager:
                     flags.append("No Helmet")
                 if v.get("label") == "no_vest" and "No Vest" not in flags:
                     flags.append("No Vest")
-                skipped.add(det_i)
+                skipped_ids.add(id(v))
             color = (68, 68, 255) if "No Helmet" in flags else ((0, 165, 255) if "No Vest" in flags else (52, 211, 153))
             cv2.rectangle(canvas, bbox[:2], bbox[2:], color, 2)
             text = (f"ID {tid}" if tid else "Person") + ((" | " + " | ".join(flags)) if flags else "")
             cv2.putText(canvas, text, (bbox[0], max(16, bbox[1] - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
 
-        for det_i, det in enumerate(detections):
-            if det_i in skipped:
+        for det in detections:
+            if id(det) in skipped_ids:
                 continue
             label = str(det.get("label") or "")
             if label in {"person", "worker", "no_helmet", "no_vest"}:
@@ -407,12 +422,13 @@ class CameraManager:
                     break
                 if current_no % sample_every != 0:
                     continue
-                result = await loop.run_in_executor(
-                    None,
-                    lambda f=frame: entry.pipeline.process_frame(
-                        f, timestamp=time.time(), environment=environment or None, sensors=sensors or None
-                    ),
-                )
+                def _process(entry: CameraEntry = entry, f: Any = frame,
+                             env: dict[str, Any] | None = environment, sns: list[dict[str, Any]] | None = sensors) -> Any:
+                    return entry.pipeline.process_frame(
+                        f, timestamp=time.time(), environment=env or None, sensors=sns or None
+                    )
+
+                result = await loop.run_in_executor(None, _process)
                 entry.frames += 1
                 entry.latest_result = result
                 detections = result.get("detections", []) or []
@@ -459,6 +475,8 @@ class CameraManager:
                     entry.latest_frame = jpeg.tobytes()
                 self._broadcast(entry.camera_id, entry.latest_counts)
                 if self._result_handler is not None:
+                    if isinstance(result, dict):
+                        result.setdefault("project_id", entry.project_id)
                     maybe = self._result_handler(entry.camera_id, result, frame)
                     if isinstance(maybe, Awaitable):
                         await maybe
@@ -487,7 +505,8 @@ class CameraManager:
         if recorder is not None or self.clip_dir is None:
             return recorder
         # 重启后按磁盘目录懒加载 index.json，避免未启动摄像头时看不到历史片段
-        if (self.clip_dir / cid).is_dir():
+        from pitsentinel.clips import _safe_key
+        if (self.clip_dir / _safe_key(cid)).is_dir():
             recorder = ClipRecorder(
                 cid, self.clip_dir, fps=self.clip_fps,
                 pre_seconds=self.clip_pre_seconds, post_seconds=self.clip_post_seconds,

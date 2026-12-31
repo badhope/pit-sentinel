@@ -19,9 +19,9 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 SCENARIOS = ["cross", "intrusion", "ramp", "sensor", "edge", "ppe", "surcharge", "rain"]
@@ -34,14 +34,15 @@ def _free_port() -> int:
 
 
 def _req(base: str, path: str, method: str = "GET", payload: dict | None = None, timeout: float = 20.0):
+    import httpx
+
     data = None if payload is None else json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(base + path, data=data, method=method)
-    if data is not None:
-        req.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        raw = r.read()
-        ctype = r.headers.get("Content-Type", "")
-        return (json.loads(raw) if "json" in ctype else raw)
+    headers = {"Content-Type": "application/json"} if data is not None else None
+    with httpx.Client(timeout=timeout) as client:
+        resp = client.request(method, base + path, content=data, headers=headers)
+        resp.raise_for_status()
+        ctype = resp.headers.get("Content-Type", "")
+        return resp.json() if "json" in ctype else resp.content
 
 
 def _wait_health(base: str, timeout: float = 25.0) -> dict:
@@ -155,12 +156,15 @@ def run_acceptance(report_path: Path, json_path: Path, screenshot_dir: Path, vid
         # 截图（桌面 + 移动端），真实后端页面
         shots = []
         with sync_playwright() as p:
-            kwargs = {"headless": True, "args": ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"]}
+            kwargs: dict[str, Any] = {"headless": True, "args": ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"]}
             if Path("/usr/local/bin/chromium").exists():
                 kwargs["executable_path"] = "/usr/local/bin/chromium"
             browser = p.chromium.launch(**kwargs)
-            for name, vp in (("acceptance-overview.png", {"width": 1440, "height": 1000}),
-                             ("acceptance-overview-mobile.png", {"width": 390, "height": 844})):
+            viewports: list[tuple[str, Any]] = [
+                ("acceptance-overview.png", {"width": 1440, "height": 1000}),
+                ("acceptance-overview-mobile.png", {"width": 390, "height": 844}),
+            ]
+            for name, vp in viewports:
                 page = browser.new_page(viewport=vp)
                 page.goto(base, wait_until="domcontentloaded", timeout=15000)
                 page.wait_for_selector(".nav [data-view-btn]", timeout=15000)

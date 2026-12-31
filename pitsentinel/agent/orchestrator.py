@@ -243,9 +243,11 @@ class AgentService:
             schemas = self.registry.schemas(only=allowance)
 
             live_parts: list[str] = []
-            async def _on_delta(delta: str) -> None:
-                live_parts.append(delta)
-                text = "".join(live_parts)
+
+            async def _on_delta(delta: str, parts: list[str] = live_parts) -> None:
+                # 用默认参数绑定本轮列表，避免循环/重试时闭包捕获被后续赋值替换的变量
+                parts.append(delta)
+                text = "".join(parts)
                 self.store.update_task(task_id, live_text=text[-4000:])
 
             try:

@@ -38,7 +38,7 @@ def build_config_eval_router(
                 conf_threshold=body.conf_threshold, iou_threshold=body.iou_threshold,
             )
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc))
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
     @router.get("/api/evaluation/cases")
@@ -97,8 +97,8 @@ def build_config_eval_router(
         raw = version.get("payload") or {}
         try:
             validated = ThresholdConfigPayload(**{k: float(raw[k]) for k in ThresholdConfigPayload.model_fields if k in raw})
-        except (TypeError, ValueError):
-            raise HTTPException(status_code=400, detail="历史配置版本数据不合法，无法回滚")
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="历史配置版本数据不合法，无法回滚") from exc
         values = validated.model_dump()
         if any(v <= 0 for v in values.values()):
             raise HTTPException(status_code=400, detail="历史配置版本包含非正数阈值，拒绝回滚")

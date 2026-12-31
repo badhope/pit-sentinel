@@ -108,8 +108,8 @@ def assign_ppe(
     if not persons:
         return []
     matched_poses: list[Pose | None] = match_poses(persons, poses or [])
-    heads = np.array([head_region(p, pose) for p, pose in zip(persons, matched_poses)]).reshape(-1, 4)
-    torsos = np.array([torso_region(p, pose) for p, pose in zip(persons, matched_poses)]).reshape(-1, 4)
+    heads = np.array([head_region(p, pose) for p, pose in zip(persons, matched_poses, strict=True)]).reshape(-1, 4)
+    torsos = np.array([torso_region(p, pose) for p, pose in zip(persons, matched_poses, strict=True)]).reshape(-1, 4)
     with_hardhat = _assign(hardhats, heads)
     with_vest = _assign(vests, torsos)
     return [

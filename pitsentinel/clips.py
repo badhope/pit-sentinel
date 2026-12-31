@@ -34,7 +34,9 @@ class ClipRecorder:
         max_history: int = 20,
     ) -> None:
         self.camera_id = str(camera_id)
-        self.output_dir = Path(output_dir) / self.camera_id
+        # 目录/文件名统一用安全键，阻断通过 camera_id 进行路径穿越
+        self.storage_key = _safe_key(camera_id) or "camera"
+        self.output_dir = Path(output_dir) / self.storage_key
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.fps = max(1.0, float(fps))
         self.pre_seconds = max(0.0, float(pre_seconds))
@@ -98,7 +100,7 @@ class ClipRecorder:
         snapshot_frame = frame if frame is not None else (self._buffer[-1][1] if self._buffer else None)
         snapshot_path = None
         if snapshot_frame is not None:
-            snap_name = f"{self.camera_id}_{int(now * 1000)}_{_safe_key(key)}.jpg"
+            snap_name = f"{self.storage_key}_{int(now * 1000)}_{_safe_key(key)}.jpg"
             snap_file = self.output_dir / snap_name
             try:
                 cv2.imwrite(str(snap_file), snapshot_frame)
@@ -121,10 +123,10 @@ class ClipRecorder:
         if not frames:
             return None
         h, w = frames[0].shape[:2]
-        clip_id = f"{self.camera_id}_{int(pending['started_at'] * 1000)}_{_safe_key(pending['event_key'])}"
+        clip_id = f"{self.storage_key}_{int(pending['started_at'] * 1000)}_{_safe_key(pending['event_key'])}"
         mp4_name = f"{clip_id}.mp4"
         mp4_path = self.output_dir / mp4_name
-        writer = cv2.VideoWriter(str(mp4_path), cv2.VideoWriter_fourcc(*"mp4v"), self.fps, (w, h))
+        writer = cv2.VideoWriter(str(mp4_path), cv2.VideoWriter.fourcc(*"mp4v"), self.fps, (w, h))
         if not writer.isOpened():
             writer.release()
             return None

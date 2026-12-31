@@ -128,7 +128,7 @@ class RiskEngine:
                         detail=(
                             f"机械与车辆最近距离 {d:.1f} m，低于 "
                             f"{cfg.machine_distance_m:.1f} m 安全间距；"
-                            f"视频连续 3 帧确认，置信度 {min(machine.confidence, vehicle.confidence):.2f}。"
+                            f"按安全间距规则判定，置信度 {min(machine.confidence, vehicle.confidence):.2f}。"
                         ),
                         suggestion=(
                             "暂停车辆倒车或前进，机械收臂并调整作业方向，"
@@ -292,28 +292,34 @@ class RiskEngine:
         # R7: 坑边堆载超限 + 地表沉降融合。
         env = frame.environment
         if env.surcharge_kpa is not None or env.surcharge_distance_m is not None:
-            reasons: list[str] = []
+            surcharge_reasons: list[str] = []
             over = False
             if env.surcharge_kpa is not None and env.surcharge_kpa > cfg.surcharge_kpa:
-                reasons.append(f"坑边堆载 {env.surcharge_kpa:.1f} kPa，超过限值 {cfg.surcharge_kpa:.1f} kPa")
+                surcharge_reasons.append(f"坑边堆载 {env.surcharge_kpa:.1f} kPa，超过限值 {cfg.surcharge_kpa:.1f} kPa")
                 over = True
             if env.surcharge_distance_m is not None and env.surcharge_distance_m < cfg.surcharge_min_distance_m:
-                reasons.append(
+                surcharge_reasons.append(
                     f"堆载距坑边 {env.surcharge_distance_m:.2f} m，小于安全距离 {cfg.surcharge_min_distance_m:.1f} m"
                 )
                 over = True
             if over:
                 settlement_readings = [r for r in frame.sensors if r.kind == "settlement"]
-                settlement_abnormal = any(
-                    r.value >= (r.threshold or cfg.settlement_warn_mm)
-                    or (r.rate_1h_abs is not None and abs(r.rate_1h_abs) >= 2.0)
-                    for r in settlement_readings
-                )
+
+                def _settlement_abnormal(reading: Any) -> bool:
+                    return bool(
+                        reading.value >= (reading.threshold or cfg.settlement_warn_mm)
+                        or (reading.rate_1h_abs is not None and abs(reading.rate_1h_abs) >= 2.0)
+                    )
+
+                abnormal_readings = [r for r in settlement_readings if _settlement_abnormal(r)]
+                settlement_abnormal = bool(abnormal_readings)
                 severity = "high" if settlement_abnormal else "medium"
-                detail = "；".join(reasons) + "。"
+                detail = "；".join(surcharge_reasons) + "。"
                 if settlement_abnormal:
-                    sr = settlement_readings[0]
-                    detail += f" 同时地表沉降 {sr.value:.1f} mm、速率 {sr.rate_1h_abs or 0:.1f} mm/h 异常，触发堆载—沉降融合高风险预警。"
+                    # 多个沉降测点时报告真正触发异常的测点，而不是列表里第一条（可能正常）
+                    sr = abnormal_readings[0]
+                    detail += (f" 同时地表沉降监测点 {sr.sensor_id} 达 {sr.value:.1f} mm、"
+                               f"速率 {sr.rate_1h_abs or 0:.1f} mm/h 异常，触发堆载—沉降融合高风险预警。")
                 else:
                     detail += " 暂未叠加沉降异常，按堆载超限规则处置并加密监测。"
                 events.append(Event(
