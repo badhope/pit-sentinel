@@ -1,0 +1,95 @@
+# 版本变更记录
+
+> v1.23.0 及更早版本记录从 README 迁入；最新能力与计划见 `docs/ROADMAP.md`、`docs/ARCHITECTURE.md`。
+
+## v1.23.0 现实工程化补强（风险预测 / 周期报告 / 健康诊断 / BIM 台账）
+
+| 风险预测（真实后端） | BIM 构件映射台账 |
+|---|---|
+| ![风险预测](docs/screenshots/v123-overview.png) | ![BIM 构件映射](docs/screenshots/v123-twin.png) |
+
+| 设备与通信健康诊断 | 移动端总览 |
+|---|---|
+| ![健康诊断](docs/screenshots/v123-system.png) | ![移动端总览](docs/screenshots/v123-overview-mobile.png) |
+
+详见 [`docs/REAL_ENGINEERING_V1.23.md`](docs/REAL_ENGINEERING_V1.23.md)。边界：BIM 当前为 JSON 构件映射（非 IFC 解析）；风险预测为可解释加权 logistic（非训练模型）；报告为试点复盘报告（非签字报告）。
+
+## v1.24.0 现实工程化 II（真实 IFC 导入 / 隐患工单闭环）
+
+- **真实 IFC 解析导入**：`POST /api/bim/ifc/import` 接收 IFC2X3/IFC4 STEP 文本，内置零依赖解析器抽取项目/建筑/楼层/空间与墙、板、梁、柱、桩、基础、支撑等构件，自动替换 BIM 台账；`GET /api/bim/components` 标注 `source: "ifc"`。
+- **隐患工单闭环**：告警可一键生成工单（同告警未关闭工单幂等），支持责任人、优先级、截止时间、处置备注与 `open → in_progress → closed` 流转，统计逾期；`/api/dashboard` 返回工单统计。
+- **前端**：三维现场页新增「导入 IFC」与「隐患工单闭环」面板。
+- 详细边界与接口见 [`docs/REAL_ENGINEERING_V1.24.md`](docs/REAL_ENGINEERING_V1.24.md)；测试 165 passed / 1 skipped。
+
+
+## v1.25.0 现实工程化 III（多项目隔离 / GB/T 28181 通道台账）
+
+- **多项目台账**：`/api/projects` CRUD；告警新增 `project_id`（老库自动迁移，默认项目 `default`）；`/api/alerts?project_id=`、`/api/dashboard?project_id=`、`/api/work-orders?project_id=` 按项目过滤，`/api/frames` 与演示场景写入可指定项目。
+- **GB/T 28181 通道台账**：`/api/gb28181/channels` 登记 20 位设备/通道编号、网关地址端口、UDP/TCP、启用状态与心跳；明确 `signaling: registry_only`，不伪造 SIP 信令联调。
+- **前端**：三维现场页新增「项目台账与国标视频通道」面板。
+- 详细边界见 [`docs/REAL_ENGINEERING_V1.25.md`](docs/REAL_ENGINEERING_V1.25.md)；测试 167 passed / 1 skipped。
+
+
+## v1.26.0 计划全量收口（现场试点验收 / 多项目深化 / 移动端优化）
+
+- **现场试点验收流水线（R-23）**：`python3 tools/pilot_acceptance.py --pilot-dir samples/pilot --out-dir docs` 读取 `pilot.json` 清单，导入项目、IFC、监测 CSV、GB/T 28181 通道，生成 [`docs/FIELD_PILOT_REPORT.md`](docs/FIELD_PILOT_REPORT.md) 与 JSON；样例为合成演练数据，真实项目替换 `samples/pilot/` 内文件即可复跑。
+- **多项目深化**：`sensor_readings` 增 `project_id` 并自动迁移；BIM 台账、周期报告、风险预测、诊断与最新态势按项目贯穿；告警生成工单继承项目。
+- **界面优化与截图验收**：移动端顶栏改换行布局、三维画质栏窄屏自适应；Playwright 覆盖 9 视图桌面+移动端，0 pageerror、0 文档溢出；截图见 `docs/screenshots/v126-*.png`。
+- 全量测试 173 passed / 1 skipped；计划书仅 R-01（AGPL 姿态权重许可）与 R-10（无 GPU 训练环境）保持外部阻塞。
+
+
+## v1.27.0 现实工程化 IV（IFC 构件绑定台账 / 数据保留清理）
+
+- **IFC 构件绑定**：`GET /api/bim/bindings`、`PUT/DELETE /api/bim/bindings/{component_id}` 将真实 IFC/配置构件绑定到监测点、摄像头与风险规则；BIM 台账即时显示绑定结果与实时风险。
+- **数据保留清理**：`POST /api/admin/retention/cleanup` 与 `python3 tools/retention_cleanup.py --db data/pitsentinel.db --apply` 按告警 90 天、监测 180 天、审计/证据 365/90 天清理历史数据；默认 dry-run 只统计不删除，并清理孤儿证据。
+- 测试 175 passed / 1 skipped；ruff 通过。
+
+
+## v1.28.0 细看审计（内部缺陷修复 + 外部对标缺口）
+
+- 修复多项目串台：IFC 构件绑定按项目隔离、`LATEST` 按项目存储、`/api/demo/reset|seed` 只影响指定项目、项目删除有数据时拦截、工单期限可清空。
+- 修复导出：`/api/alerts/export.csv` 支持 `project_id/status/domain` 过滤，API 模式前端改为下载后端 CSV。
+- 修复数据真实性：真实后端模式下无测点显示“未接入”，空项目风险显示 0 分“暂无实时数据”，不再回退内置演示数值；IFC 上传带当前项目。
+- 详细审计与外部对标（YFConstruction、BeaconHS、浙江智安工兵导则、DB34/T 5175—2025、DBJ04/T 528—2026）见 [`docs/AUDIT_V1.28_EXTERNAL_GAP.md`](docs/AUDIT_V1.28_EXTERNAL_GAP.md)；未完成项 R-26 ~ R-32 已写入 ROADMAP，测试 182 passed / 1 skipped。
+
+
+## v1.29.0 项目成员权限与摄像头项目归属
+
+- **项目成员权限（R-26）**：`project_members` 成员表 + `/api/projects/{id}/members` 管理（仅管理员）；非默认项目访问按成员校验，viewer 只读、operator 可写；告警详情/证据/流转、工单、IFC、GB 通道、摄像头均受控；`/api/projects` 只列出可访问项目。
+- **摄像头项目归属（R-30 部分）**：`cameras.project_id` 自动迁移；`/api/cameras?project_id=` 过滤；启动/更新/删除摄像头按项目归属并校验成员权限。真实 RTSP 与 GB/T 28181 网关联调仍未完成，保持 `[~]`。
+- 测试 184 passed / 1 skipped；ruff 通过；下一步继续 R-27 人员证书培训、R-28 HSE 完整闭环、R-29 监管编码与 R-30 真实视频联调。
+
+
+## v1.30.0 人员证书 / HSE 闭环 / 浙江 RSK 编码 / 提醒
+
+- **人员证书（R-27）**：`/api/personnel*` 人员台账（证件仅存后四位）、证书到期状态与 `/api/certificates/expiring`、三级安全教育/培训记录与汇总；不虚构人脸考勤；v1.31 起已提供独立 `/hse` 管理台。
+- **HSE 闭环（R-28）**：巡检模板/逐项不符合项/签名、危险源 5×5 风险矩阵、作业票审批/驳回/吊销、事故分级/时间线/根因/纠正措施；工单 CAPA `POST /api/work-orders/{id}/verify` 复核后关闭。
+- **监管编码（R-29）**：浙江“智安工兵”18 类 RSK-001~018 映射与 `/api/regulatory/export`（JSON/CSV BOM），`submission_status=not_submitted`，未对接真实监管平台。
+- **提醒与审计（R-32 部分）**：`/api/reminders` 聚合证书到期/工单逾期/作业票到期；`/api/audit?project_id=` 按项目过滤。对象存储项目前缀、主动 Webhook 提醒与按项目保留策略待补。
+- 全量测试 187 passed / 1 skipped；ruff 通过。
+
+
+## v1.31.0 收尾：HSE 管理台 + R-32 完成 + RTSP 探测
+
+- **HSE 管理台 `/hse`**：零构建独立页面，覆盖总览提醒、人员证书培训、安全巡检、危险源、作业票、事故调查、整改复核；主站侧边栏新增入口。截图：`docs/assets/screenshots/hse-overview.png`。
+- **R-32 完成**：对象存储归档 key 按项目前缀 `evidence/{project_id}/{alert_id}/...`（兼容旧 key）；`POST /api/reminders/dispatch` 通过 Webhook 外发到期证书/逾期工单/到期作业票（配置 `PITSENTINEL_REMINDER_WEBHOOK_URL` 或复用告警 Webhook，未配置时 `delivered=0`）；按项目保留策略 `GET/PUT /api/projects/{id}/retention`，cleanup 支持 `project_id` 只清理该项目告警/审计/证据。
+- **R-30 代码侧**：`tools/rtsp_probe.py` 与 `POST /api/cameras/{camera_id}/probe` 调用 ffprobe 探测 RTSP 流编码/分辨率/帧率；现场长稳与 GB/T 28181 联调仍需真实设备验收，保持 `[~]`。
+- **外部阻塞**：R-31 抽烟/明火/临时用电模型缺少合规权重与实测样本，保持 `[ ]`，未用假模型。
+- 全量测试 192 passed / 1 skipped；ruff、JS 语法、Chromium 实际渲染检查通过。
+
+
+## v1.32.0 全量收口：剩余项一次清点完成
+
+- 按 `docs/V1.32-FULL-CLOSEOUT-PLAN.md` 一次性完成代码侧剩余项：项目级传感器保留清理、OIDC/JWT 项目 claim、主站/HSE 访问令牌入口与 SSE 鉴权、GB/T 28181 本地 UDP SIP 信令接收器、抽烟/明火/临电/周界行为规则与类别映射适配层、CI E2E 阻断门禁。
+- 外部阻塞不伪造：R-01 合规姿态权重、R-10 GPU 训练、R-30 真实 RTSP/GB28181 现场联调、R-31 真实视觉权重与现场评估、真实工地试点、监管平台凭证，边界与恢复条件见计划书 B 节。
+- 全量测试 199 项：198 passed / 1 skipped；`ruff`、静态页检查与 `node --check web/hse.js` 通过。
+
+
+## v1.33.0 代码重构、去旧与鉴权隔离强化
+
+- 前端源码拆分为 `prototype/index.html` + `styles.css` + `app.js` + `twin.js`，`tools/build_web.py` 支持 `@include` 展开与 `--static-out`；`web/index.html` 保持单文件可部署。
+- 后端拆出 `pitsentinel/access.py`（鉴权/项目角色策略）、`pitsentinel/api_models.py`（33 个 Pydantic 模型）、`pitsentinel/hse_api.py`（HSE 路由工厂）；`app.py` 只做装配与 include_router，降至约 2350 行（净减 900+ 行）。
+- 新增架构文档 `docs/ARCHITECTURE.md`、重构记录 `docs/REAL_ENGINEERING_V1.33.md` 与仓库卫生测试 `tests/test_repo_hygiene_v133.py`。
+- 鉴权/隔离强化：项目 claim 仅能在获授权项目内写；修复通配 claim 优先级、评估检测未鉴权、审计未登录读取、告警/HSE/摄像头/BIM/证据列表跨项目泄漏；新增 5 项隔离回归测试。
+- 全量测试 208 项：207 passed / 1 skipped；E2E 通过；ruff / node --check 通过。
+

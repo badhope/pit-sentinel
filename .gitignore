@@ -10,3 +10,5 @@ venv/
 models/*.onnx
 .DS_Store
 data/
+
+.fuse*

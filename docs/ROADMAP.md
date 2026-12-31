@@ -373,8 +373,10 @@
 ## 十八、v1.33.0 代码重构与清理：模块化、去旧、优化
 
 - **前端模块化**：`prototype/index.html` 从 383KB 单文件拆成 HTML 外壳 + `styles.css` + `app.js` + `twin.js`；`tools/build_web.py` 支持 `@include` 展开和 `--static-out` 独立静态产物；`web/index.html` 可复现构建。
-- **后端模块化**：身份/项目授权抽到 `pitsentinel/access.py`；33 个 Pydantic 模型抽到 `pitsentinel/api_models.py`；HSE 人员/证书/巡检/危险源/作业票/事故/提醒/监管导出拆为 `pitsentinel/hse_api.py` 路由工厂；`app.py` 净减 600+ 行，只做路由装配。
+- **后端模块化**：身份/项目授权抽到 `pitsentinel/access.py`；33 个 Pydantic 模型抽到 `pitsentinel/api_models.py`；HSE 人员/证书/巡检/危险源/作业票/事故/提醒/监管导出拆为 `pitsentinel/hse_api.py` 路由工厂；`app.py` 净减 900+ 行（约 2350 行），只做路由装配。
 - **旧内容清理**：删除原型中的巨型内联 style/script（保留到独立源文件）；移除 app.py 重复模型/内联策略实现；无运行时产物入库。
+- **鉴权强化**：`access.py` 收紧项目角色写权限——全局 viewer 仅能在获得项目写角色的项目范围接口写入，禁止借项目 claim 创建项目/恢复摄像头/写帧/写评估等全局操作；修复通配 claim 覆盖显式项目角色；修复 `/api/evaluation/detections` 未鉴权与 `/api/audit` 未登录可读；摄像头/告警/证据归档/BIM 绑定/IFC 清理补齐项目归属校验；告警/HSE/摄像头/审计/证据归档列表未传 `project_id` 时按可读项目集合过滤（非管理员不再返回全项目）。
+- **回归测试**：新增 `tests/test_engineering_v133.py` 5 项，覆盖项目角色不提权、wildcard claim 优先级、跨项目告警/摄像头/HSE/BIM 隔离、模块边界。
 - **仓库卫生门禁**：新增 `tests/test_repo_hygiene_v133.py` 4 项，校验前端构建可复现、静态产物无后端标记、git 不跟踪 db/onnx/缓存、架构文档覆盖核心模块。
 - **文档**：新增 `docs/ARCHITECTURE.md` 与 `docs/REAL_ENGINEERING_V1.33.md`。
 - **验证**：全量 208 项 207 passed / 1 skipped；E2E 1 passed；ruff、node --check、静态检查通过。

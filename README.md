@@ -66,7 +66,7 @@
 环境：Python 3.10+。
 
 ```bash
-cd 基坑哨兵_后端
+cd pit-sentinel
 python3 -m pip install -r requirements.txt
 
 # Linux / macOS
@@ -168,56 +168,36 @@ start.bat
 ## 目录结构
 
 ```text
-基坑哨兵_后端/
-├── app.py                  # FastAPI：页面托管 + 规则引擎 API + 演示/重置接口
+pit-sentinel/
+├── app.py                  # FastAPI 装配层：页面托管、生命周期、核心接口与路由挂载
 ├── pitsentinel/
-│   ├── engine.py           # R1–R8 深基坑专用规则引擎、风险分、可解释证据
-│   ├── domains.py          # 8 个工程场景包 + 通用传感器/视频规则引擎
-│   ├── graph.py            # networkx 工程安全知识图谱（场景域→规则→告警→监测/任务）
+│   ├── access.py           # 身份/项目角色/写权限白名单/项目读取范围策略
 │   ├── auth.py             # RBAC Key / HS256 JWT / OIDC RS256 身份与权限
-│   ├── evaluation.py       # 误报漏报混淆矩阵与 Precision/Recall/F1 计算
-│   ├── object_store.py     # S3 兼容对象存储 / 本地 data/objects 证据归档
-│   ├── observability.py    # Prometheus 指标 + 可选 OTLP/HTTP 追踪
-│   ├── pg_mirror.py        # PostgreSQL/PostGIS 可选镜像
-│   ├── store.py            # SQLite 告警台账、状态流转、传感器时序、审计、配置版本、评估样本
-│   ├── schemas.py          # 帧/检测/传感器数据模型
-│   ├── calibration.py      # 四点透视标定
-│   ├── tracking.py         # 类别感知 ByteTrack（基于 trackers + supervision）
-│   ├── detector.py         # YOLOX 人员 + RF-DETR 挖掘机/卡车 + 通用 YOLOv5/v8 ONNX / PPE 10 类预设
-│   ├── camera_manager.py   # 多摄像头管理：RTSP/文件/摄像头、异步管线、JPEG 快照/MJPEG 流、WS 订阅
-│   ├── zones.py            # PolygonZone 危险区域电子围栏 + 滞留监测
-│   ├── metrics.py          # supervision.metrics mAP 与检测混淆矩阵
-│   ├── notify.py           # 告警 webhook + SMTP 邮件通知（冷却/异步/多地址）
-│   ├── review.py           # 静止目标过滤 + Frigate 风格复核分级
-│   ├── pose.py             # COCO-17 姿态关键点 / YOLOv8-pose ONNX / 人体姿态匹配
-│   ├── config.py           # pydantic-settings 核心配置
-│   ├── edge_pipeline.py    # 检测→跟踪→标定→规则引擎→时序门控→区域→上报
-│   └── agent/              # Agent 任务机/工具/审批/压缩/注入防护/RAG/VLM
-│       ├── harness.py      # 直接搬自 PocketMind：TurnGuard / fit_context
-│       ├── untrusted.py    # 移植 Badseed：不可信边界 + 提示注入检测
-│       ├── compact.py      # 移植 Badseed：上下文摘要压缩 + 硬裁剪
-│       ├── permissions.py  # plan / confirm / auto + always-approval
-│       ├── llm.py          # OpenAI-compatible 流式 tool_calls + 主备 fallback
-│       ├── orchestrator.py # AgentTask 状态机 + 工具循环 + 审批 + SSE 数据
-│       ├── tools_site.py   # 现场工具（只读 + create_alert_task）
-│       ├── mcp_server.py   # FastMCP 只读工具面（/mcp/）
-│       ├── rag.py / vision.py / store.py / roles.py / trace.py
+│   ├── api_models.py       # FastAPI 请求/响应 Pydantic 模型
+│   ├── hse_api.py          # HSE 路由工厂（人员证书/巡检/危险源/作业票/事故/提醒/监管导出）
+│   ├── store.py            # SQLite 台账：告警/监测/工单/HSE/IFC/项目/审计/保留策略
+│   ├── engine.py / domains.py / graph.py / regulatory.py / evaluation.py   # 规则、场景包、知识图谱与评估
+│   ├── detector.py / tracking.py / ppe.py / pose.py / zones.py / calibration.py   # 视觉检测与跟踪内核
+│   ├── camera_manager.py / edge_pipeline.py / rtsp.py / clips.py   # 摄像头、边管线、RTSP 探测与证据片段
+│   ├── ifc_bim.py / bim.py / forecast.py / reports.py / behaviors.py   # BIM、预测、报告、行为规则/模型适配
+│   ├── gb28181_gateway.py  # 本地 UDP SIP 国标信令接收器（代码侧，field_validated=false）
+│   ├── notify.py / object_store.py / observability.py / pg_mirror.py / state_backend.py / metrics.py
+│   └── agent/              # Agent 任务机/工具/审批/上下文压缩/注入防护/RAG/VLM/MCP
+├── prototype/              # 前端源码壳（修改入口）
+│   ├── index.html          # HTML 骨架 + @include 占位
+│   ├── styles.css / app.js / twin.js   # 样式、主站脚本、Three.js 三维现场模块
 ├── web/
-│   ├── index.html          # 一体化前端（由 tools/build_web.py 生成）
-│   ├── assets/             # 8 类高清 PBR 贴图/法线/粗糙度、360° 环境全景、日/夜背景、监控底图、CC0 glTF 模型及授权文件
-│   └── vendor/             # three.module.js、addons/、cannon-es.js、echarts.min.js
-├── tests/                  # 158 项自动测试（157 常规 + 1 可选 Playwright E2E；含新场景 R5–R8/时序门控/PPE 归属平滑/多摄像头台账与 WS/电子围栏与越线/复核/检测评估/webhook+邮件/配置/存储加固/阈值回滚/图谱/审计/鉴权与 Agent）
-├── tools/                  # 边缘视频入口、前端重建脚本、RF-DETR 训练/导出辅助
-├── deploy/                 # PostGIS 初始化 SQL、OTel Collector 配置
-├── docs/                   # 能力覆盖矩阵、现场旁路试点与评估方案、素材来源与许可清单
+│   ├── index.html          # 由 tools/build_web.py 生成的单文件主站
+│   ├── hse.html / hse.js   # 独立 HSE 管理台
+│   ├── assets/ / vendor/   # 本地贴图、模型与 Three.js / ECharts 依赖
+├── tests/                  # 208 项自动测试（pytest；含 1 项可选 Playwright E2E）
+├── tools/                  # 构建、验收、基准、RTSP/国标探测、演示与保留清理脚本
+├── configs/ knowledge/ deploy/ docs/ models/ alembic/
+├── docs/ARCHITECTURE.md    # 模块边界与扩展约定
+├── docs/ROADMAP.md         # 外部对标计划、完成项与外部阻塞
 ├── docker-compose.infra.yml # 可选 PostgreSQL/PostGIS + MinIO + OTel Collector
-├── knowledge/              # 内置演示处置手册（非规范原文，可替换为正式规范/施工方案）
-├── configs/                # 相机标定示例、Agent 环境变量示例、infra.example.env、domains/*.json
-├── alembic.ini / alembic/  # Alembic 数据库迁移配置与 0001_initial_schema 初始迁移
-├── models/                 # 模型下载脚本与本地 ONNX（大文件不打进 zip）
 ├── requirements.txt
-├── start.sh / start.bat
-└── app.py
+└── start.sh / start.bat
 ```
 
 ## API 一览
@@ -285,27 +265,30 @@ start.bat
 ## 测试
 
 ```bash
-cd 基坑哨兵_后端
-python3 -m unittest discover -s tests -v
+python3 -m pip install -r requirements.txt
+python3 -m pytest -q
+python3 -m ruff check .
+node --check prototype/app.js && node --check prototype/twin.js && node --check web/hse.js
 ```
 
-当前 **158 项测试（157 常规 + 1 可选 Playwright E2E）**覆盖 R1–R8 规则与 8 个演示场景、边缘事件时序确认/冷却、PPE 归属/平滑/姿态关键点区域、YOLOv5/v8、RF-DETR 与 YOLO-pose ONNX 检测器及 PPE 10 类映射、ByteTrack+DetectionsSmoother、多摄像头管线/文件源 EOF/计数订阅/快照/MJPEG/CRUD/API、PolygonZone 电子围栏与滞留、LineZone 越线、静止目标过滤与复核分级、supervision mAP/P/R/F1/混淆矩阵评估、webhook+SMTP 邮件通知与冷却、告警 CSV 导出、告警分页过滤与字段级 diff、BaseSettings 配置、SQLite WAL/索引/迁移台账/证据节流、Alembic 初始迁移升级、应用 lifespan 启停、阈值配置往返与回滚、检测、Agent、多工程场景包、通用传感器/视频规则、传感器时序、审计日志、阈值配置版本与回滚、知识图谱、告警证据包与归档、设备资产心跳、RBAC/JWT 分权、误报漏报评估、对象存储、Prometheus 指标、PostgreSQL 镜像挂钩、可选 API Key 鉴权与安全响应头；本地模型齐全时 157 项常规测试全部通过（无 ONNX 模型时检测器相关用例自动跳过）；`PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 可运行真实浏览器 E2E（CI 已配置可选 `e2e` job）；
+当前 **208 项自动测试（207 passed / 1 skipped）**：跳过项为未提供本地 ONNX 权重时的可选检测器用例；`PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 可运行真实浏览器 E2E。覆盖规则引擎 R1–R8、场景域、时序/冷却、摄像头与 RTSP 探测、PPE/姿态/行为规则适配、GB/T 28181 本地 SIP 信令、SQLite/PostgreSQL 镜像、对象存储证据归档、RBAC/JWT/OIDC 与项目级隔离、HSE 人员证书/巡检/危险源/作业票/事故、浙江 RSK 导出、提醒/保留策略、Agent 与 MCP、前端模块化构建与仓库卫生门禁。
 
 ## 前端修改后的同步方式
 
-完整程序前端由仓库内 `prototype/index.html` 生成：
+主站源码已模块化为 `prototype/index.html` + `styles.css` + `app.js` + `twin.js`，只改 `prototype/` 源文件，然后重新构建：
 
 ```bash
-cd 基坑哨兵_后端
-python3 tools/build_web.py
+cd pit-sentinel
+python3 tools/build_web.py                         # 生成 web/index.html（本地依赖 + 后端标记）
+python3 tools/build_web.py --static-out out.html   # 可选：独立静态发布页（远端资源、无后端标记）
 ```
 
-脚本会注入 `pitsentinel-backend` 标记，并把贴图、模型和 Three.js / ECharts 替换成本地路径。线上纯静态演示页仍是原型 HTML 文件本身，不依赖后端；两者共用同一套页面代码，只是静态页没有后端标记、不会发起 API 请求。
+`web/index.html` 必须与构建结果一致（仓库卫生测试会校验）；线上纯静态演示页使用 `--static-out` 产物，不依赖后端。
 
 ## 边缘检测与真实视频接入
 
 ```bash
-cd 基坑哨兵_后端
+cd pit-sentinel
 bash models/download_model.sh          # YOLOX-S，OpenCV Zoo，Apache-2.0
 bash models/download_excavator_model.sh # RF-DETR nano，Apache-2.0
 bash models/download_ppe_model.sh       # 可选：CC-BY-4.0 施工 PPE 10 类 YOLOv8n ONNX（12MB）
@@ -422,97 +405,13 @@ docker compose -f docker-compose.infra.yml up -d   # 可选：PostGIS 16 + MinIO
 - 模型未配置时 Agent 为本地规则模式；配置模型后仍建议仅在测试环境验证真实模型输出，不把 LLM 输出当作安全裁决。
 - 模型尚未用真实工地夜间、雨雾、多挖机样本做准确率评估；预赛技术方案中应如实写明。
 - 演示 API 的 CORS 仍为 `*`，仅适合本地/内网演示；正式部署需要鉴权与 origin 白名单。
+
 ## 许可证
 
 Apache License 2.0，详见 [LICENSE](LICENSE)。
 
 
-## v1.23.0 现实工程化补强（风险预测 / 周期报告 / 健康诊断 / BIM 台账）
+## 版本记录
 
-| 风险预测（真实后端） | BIM 构件映射台账 |
-|---|---|
-| ![风险预测](docs/screenshots/v123-overview.png) | ![BIM 构件映射](docs/screenshots/v123-twin.png) |
-
-| 设备与通信健康诊断 | 移动端总览 |
-|---|---|
-| ![健康诊断](docs/screenshots/v123-system.png) | ![移动端总览](docs/screenshots/v123-overview-mobile.png) |
-
-详见 [`docs/REAL_ENGINEERING_V1.23.md`](docs/REAL_ENGINEERING_V1.23.md)。边界：BIM 当前为 JSON 构件映射（非 IFC 解析）；风险预测为可解释加权 logistic（非训练模型）；报告为试点复盘报告（非签字报告）。
-
-## v1.24.0 现实工程化 II（真实 IFC 导入 / 隐患工单闭环）
-
-- **真实 IFC 解析导入**：`POST /api/bim/ifc/import` 接收 IFC2X3/IFC4 STEP 文本，内置零依赖解析器抽取项目/建筑/楼层/空间与墙、板、梁、柱、桩、基础、支撑等构件，自动替换 BIM 台账；`GET /api/bim/components` 标注 `source: "ifc"`。
-- **隐患工单闭环**：告警可一键生成工单（同告警未关闭工单幂等），支持责任人、优先级、截止时间、处置备注与 `open → in_progress → closed` 流转，统计逾期；`/api/dashboard` 返回工单统计。
-- **前端**：三维现场页新增「导入 IFC」与「隐患工单闭环」面板。
-- 详细边界与接口见 [`docs/REAL_ENGINEERING_V1.24.md`](docs/REAL_ENGINEERING_V1.24.md)；测试 165 passed / 1 skipped。
-
-
-## v1.25.0 现实工程化 III（多项目隔离 / GB/T 28181 通道台账）
-
-- **多项目台账**：`/api/projects` CRUD；告警新增 `project_id`（老库自动迁移，默认项目 `default`）；`/api/alerts?project_id=`、`/api/dashboard?project_id=`、`/api/work-orders?project_id=` 按项目过滤，`/api/frames` 与演示场景写入可指定项目。
-- **GB/T 28181 通道台账**：`/api/gb28181/channels` 登记 20 位设备/通道编号、网关地址端口、UDP/TCP、启用状态与心跳；明确 `signaling: registry_only`，不伪造 SIP 信令联调。
-- **前端**：三维现场页新增「项目台账与国标视频通道」面板。
-- 详细边界见 [`docs/REAL_ENGINEERING_V1.25.md`](docs/REAL_ENGINEERING_V1.25.md)；测试 167 passed / 1 skipped。
-
-
-## v1.26.0 计划全量收口（现场试点验收 / 多项目深化 / 移动端优化）
-
-- **现场试点验收流水线（R-23）**：`python3 tools/pilot_acceptance.py --pilot-dir samples/pilot --out-dir docs` 读取 `pilot.json` 清单，导入项目、IFC、监测 CSV、GB/T 28181 通道，生成 [`docs/FIELD_PILOT_REPORT.md`](docs/FIELD_PILOT_REPORT.md) 与 JSON；样例为合成演练数据，真实项目替换 `samples/pilot/` 内文件即可复跑。
-- **多项目深化**：`sensor_readings` 增 `project_id` 并自动迁移；BIM 台账、周期报告、风险预测、诊断与最新态势按项目贯穿；告警生成工单继承项目。
-- **界面优化与截图验收**：移动端顶栏改换行布局、三维画质栏窄屏自适应；Playwright 覆盖 9 视图桌面+移动端，0 pageerror、0 文档溢出；截图见 `docs/screenshots/v126-*.png`。
-- 全量测试 173 passed / 1 skipped；计划书仅 R-01（AGPL 姿态权重许可）与 R-10（无 GPU 训练环境）保持外部阻塞。
-
-
-## v1.27.0 现实工程化 IV（IFC 构件绑定台账 / 数据保留清理）
-
-- **IFC 构件绑定**：`GET /api/bim/bindings`、`PUT/DELETE /api/bim/bindings/{component_id}` 将真实 IFC/配置构件绑定到监测点、摄像头与风险规则；BIM 台账即时显示绑定结果与实时风险。
-- **数据保留清理**：`POST /api/admin/retention/cleanup` 与 `python3 tools/retention_cleanup.py --db data/pitsentinel.db --apply` 按告警 90 天、监测 180 天、审计/证据 365/90 天清理历史数据；默认 dry-run 只统计不删除，并清理孤儿证据。
-- 测试 175 passed / 1 skipped；ruff 通过。
-
-
-## v1.28.0 细看审计（内部缺陷修复 + 外部对标缺口）
-
-- 修复多项目串台：IFC 构件绑定按项目隔离、`LATEST` 按项目存储、`/api/demo/reset|seed` 只影响指定项目、项目删除有数据时拦截、工单期限可清空。
-- 修复导出：`/api/alerts/export.csv` 支持 `project_id/status/domain` 过滤，API 模式前端改为下载后端 CSV。
-- 修复数据真实性：真实后端模式下无测点显示“未接入”，空项目风险显示 0 分“暂无实时数据”，不再回退内置演示数值；IFC 上传带当前项目。
-- 详细审计与外部对标（YFConstruction、BeaconHS、浙江智安工兵导则、DB34/T 5175—2025、DBJ04/T 528—2026）见 [`docs/AUDIT_V1.28_EXTERNAL_GAP.md`](docs/AUDIT_V1.28_EXTERNAL_GAP.md)；未完成项 R-26 ~ R-32 已写入 ROADMAP，测试 182 passed / 1 skipped。
-
-
-## v1.29.0 项目成员权限与摄像头项目归属
-
-- **项目成员权限（R-26）**：`project_members` 成员表 + `/api/projects/{id}/members` 管理（仅管理员）；非默认项目访问按成员校验，viewer 只读、operator 可写；告警详情/证据/流转、工单、IFC、GB 通道、摄像头均受控；`/api/projects` 只列出可访问项目。
-- **摄像头项目归属（R-30 部分）**：`cameras.project_id` 自动迁移；`/api/cameras?project_id=` 过滤；启动/更新/删除摄像头按项目归属并校验成员权限。真实 RTSP 与 GB/T 28181 网关联调仍未完成，保持 `[~]`。
-- 测试 184 passed / 1 skipped；ruff 通过；下一步继续 R-27 人员证书培训、R-28 HSE 完整闭环、R-29 监管编码与 R-30 真实视频联调。
-
-
-## v1.30.0 人员证书 / HSE 闭环 / 浙江 RSK 编码 / 提醒
-
-- **人员证书（R-27）**：`/api/personnel*` 人员台账（证件仅存后四位）、证书到期状态与 `/api/certificates/expiring`、三级安全教育/培训记录与汇总；不虚构人脸考勤；当前 API 管理，无独立前端页。
-- **HSE 闭环（R-28）**：巡检模板/逐项不符合项/签名、危险源 5×5 风险矩阵、作业票审批/驳回/吊销、事故分级/时间线/根因/纠正措施；工单 CAPA `POST /api/work-orders/{id}/verify` 复核后关闭。
-- **监管编码（R-29）**：浙江“智安工兵”18 类 RSK-001~018 映射与 `/api/regulatory/export`（JSON/CSV BOM），`submission_status=not_submitted`，未对接真实监管平台。
-- **提醒与审计（R-32 部分）**：`/api/reminders` 聚合证书到期/工单逾期/作业票到期；`/api/audit?project_id=` 按项目过滤。对象存储项目前缀、主动 Webhook 提醒与按项目保留策略待补。
-- 全量测试 187 passed / 1 skipped；ruff 通过。
-
-
-## v1.31.0 收尾：HSE 管理台 + R-32 完成 + RTSP 探测
-
-- **HSE 管理台 `/hse`**：零构建独立页面，覆盖总览提醒、人员证书培训、安全巡检、危险源、作业票、事故调查、整改复核；主站侧边栏新增入口。截图：`docs/assets/screenshots/hse-overview.png`。
-- **R-32 完成**：对象存储归档 key 按项目前缀 `evidence/{project_id}/{alert_id}/...`（兼容旧 key）；`POST /api/reminders/dispatch` 通过 Webhook 外发到期证书/逾期工单/到期作业票（配置 `PITSENTINEL_REMINDER_WEBHOOK_URL` 或复用告警 Webhook，未配置时 `delivered=0`）；按项目保留策略 `GET/PUT /api/projects/{id}/retention`，cleanup 支持 `project_id` 只清理该项目告警/审计/证据。
-- **R-30 代码侧**：`tools/rtsp_probe.py` 与 `POST /api/cameras/{camera_id}/probe` 调用 ffprobe 探测 RTSP 流编码/分辨率/帧率；现场长稳与 GB/T 28181 联调仍需真实设备验收，保持 `[~]`。
-- **外部阻塞**：R-31 抽烟/明火/临时用电模型缺少合规权重与实测样本，保持 `[ ]`，未用假模型。
-- 全量测试 192 passed / 1 skipped；ruff、JS 语法、Chromium 实际渲染检查通过。
-
-
-## v1.32.0 全量收口：剩余项一次清点完成
-
-- 按 `docs/V1.32-FULL-CLOSEOUT-PLAN.md` 一次性完成代码侧剩余项：项目级传感器保留清理、OIDC/JWT 项目 claim、主站/HSE 访问令牌入口与 SSE 鉴权、GB/T 28181 本地 UDP SIP 信令接收器、抽烟/明火/临电/周界行为规则与类别映射适配层、CI E2E 阻断门禁。
-- 外部阻塞不伪造：R-01 合规姿态权重、R-10 GPU 训练、R-30 真实 RTSP/GB28181 现场联调、R-31 真实视觉权重与现场评估、真实工地试点、监管平台凭证，边界与恢复条件见计划书 B 节。
-- 全量测试 199 项：198 passed / 1 skipped；`ruff`、静态页检查与 `node --check web/hse.js` 通过。
-
-
-## v1.33.0 代码重构与清理
-
-- 前端源码拆分为 `prototype/index.html` + `styles.css` + `app.js` + `twin.js`，`tools/build_web.py` 支持 `@include` 展开与 `--static-out`；`web/index.html` 保持单文件可部署。
-- 后端拆出 `pitsentinel/access.py`（鉴权/项目角色策略）、`pitsentinel/api_models.py`（33 个 Pydantic 模型）、`pitsentinel/hse_api.py`（HSE 路由工厂）；`app.py` 只做装配与 include_router，净减 600+ 行。
-- 新增架构文档 `docs/ARCHITECTURE.md`、重构记录 `docs/REAL_ENGINEERING_V1.33.md` 与仓库卫生测试 `tests/test_repo_hygiene_v133.py`。
-- 全量测试 208 项：207 passed / 1 skipped；E2E 通过；ruff / node --check 通过。
+- v1.33.0：前端拆分为 `prototype/` 四文件并可复现构建；后端拆出 `access.py` / `api_models.py` / `hse_api.py`；强化项目级读写隔离（项目 claim 不再提权到全局写，告警/HSE/摄像头/BIM/审计/证据列表按可读项目过滤）；清理旧目录名与过期说明。
+- 完整历史变更见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)，架构约定见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)，最新计划与外部阻塞见 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
