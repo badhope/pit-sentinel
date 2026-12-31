@@ -139,7 +139,7 @@ start.bat
 
 52. **生产安全加固收口（R-09）**：`PITSENTINEL_PRODUCTION=1` 启动时执行严格安全校验（禁止匿名管理员/CORS `*`/弱 JWT 密钥/无效鉴权配置），错误信息逐条列出修复项；新增 `.env.example` 生产配置模板与 README 生产部署章节；演示默认行为不变。
 
-53. **PPE 检测器精度评估与阈值标定（R-02）**：新增 `tools/eval_ppe_dataset.py` 与 `configs/ppe_eval_annotations.json`，用单张 AI 生成演示素材扩增 38 帧（342 个真实框：person/hardhat/safety_vest），真实 CC-BY-4.0 PPE ONNX 权重跑 0.30/0.35/0.45/0.50/0.60/0.70 阈值扫描；报告见 [`docs/PPE_EVALUATION_REPORT.md`](docs/PPE_EVALUATION_REPORT.md)（推荐 `PITSENTINEL_DET_CONF=0.50`，F1 0.9956；明确标注合成数据边界与无负样本限制）。R-01 真实姿态权重因只有 AGPL 来源，标记阻塞不采用。
+53. **PPE 检测器精度评估与阈值标定（R-02）**：新增 `tools/eval_ppe_dataset.py` 与 `configs/ppe_eval_annotations.json`，用单张 AI 生成演示素材扩增 38 帧（342 个真实框：person/hardhat/safety_vest），真实 CC-BY-4.0 PPE ONNX 权重跑 0.30/0.35/0.45/0.50/0.60/0.70 阈值扫描；报告见 [`docs/PPE_EVALUATION_REPORT.md`](docs/PPE_EVALUATION_REPORT.md)（推荐 `PITSENTINEL_DET_CONF=0.50`，F1 0.9956；明确标注合成数据边界与无负样本限制）。R-01 真实姿态权重在 v1.19 因只有 AGPL 来源标记阻塞；v1.38.0 已改用 Apache-2.0 RTMPose 路线完成（见下文 61）。
 
 54. **RTSP 真实流长时验收与断流重连（R-03）**：`CameraEntry.reconnects` 累计重连尝试次数并在 `GET /api/cameras` 暴露 `reconnects`；修复 RTSP `connect()` 首次重连失败直接 `break`、不按 `PITSENTINEL_RTSP_RECONNECT_ATTEMPTS` 连续重试的真实 bug（改为 while 循环重试）；本地 MediaMTX v1.9.3 + ffmpeg 真实 RTSP 流连续挂机 **30 分钟**、计划断流 2 次均自动恢复（8841 帧、平均 4.991 fps、稳态 RSS 约 337MB / 线程 30 无泄漏）；报告见 [`docs/RTSP_SOAK_REPORT.md`](docs/RTSP_SOAK_REPORT.md)；新增 `test_rtsp_reconnect_retries_after_failed_connect` 测试。
 55. **赛题 06 一键演示验收（R-04）**：新增 `tools/demo_acceptance.py`，一条命令启动临时 FastAPI + SQLite → 灌入并执行 8 个演示场景 → 抓取 dashboard/告警/证据/片段摘要 JSON → Playwright 桌面与移动端截图 → 生成 [`docs/ACCEPTANCE_REPORT.md`](docs/ACCEPTANCE_REPORT.md) 与 `docs/acceptance_result.json`；实测 8/8 场景全部返回、12 条告警/12 份证据包可读取、144 项测试收集；README 命令：`python3 tools/demo_acceptance.py`（可选 `--video /path/video.avi` 验证片段录制）。
@@ -149,6 +149,9 @@ start.bat
 58. **前端简洁视图与信息降噪（R-14）**：默认信息密度改为「简洁」——隐藏解释性长段落、note 提示、副标题、领域切换条、概览次要传感器面板与次要统计卡，把 8 个场景触发收成横向滚动单行，页面高度明显降低；顶部「简洁视图 / 完整视图」一键切换，主题面板新增简洁/舒适/紧凑三档并持久化；E2E/静态检查 0 错，真实后端桌面与移动端截图见 `docs/screenshots/acceptance-overview*.png`。
 59. **真实 OIDC RS256 联调（R-11）**：新增本地测试 OIDC 提供商 `tools/oidc_local_idp.py`（真实 RSA 签名 + `/.well-known/openid-configuration` + JWKS HTTP 服务）与 `tests/test_oidc_integration.py` 3 项——验证 discovery→JWKS→RS256 验签、admin/viewer 角色映射、错误 audience/issuer/篡改 token 拒绝、FastAPI 写接口匿名 401 / viewer 403 / admin 200；配置步骤与 Keycloak/Authentik 生产配置见 [`docs/OIDC_INTEGRATION.md`](docs/OIDC_INTEGRATION.md)。边界：本地测试 IdP 验证完整 OIDC 协议栈，未在真实 Keycloak 登录页做浏览器 SSO。
 60. **多 worker 状态外置（R-12）**：新增 `pitsentinel/state_backend.py`（`memory` 默认 / `sqlite` 共享表原子版本号 / `redis` 可选延迟导入）；`app.py` 的 `/api/frames`、摄像头入库、演示场景、seed/reset、`/api/state`、`/api/dashboard`、`/api/events` 统一走共享最新态与版本号；`/api/ready` 暴露 `checks.state_backend`；`tests/test_state_backend.py` 3 项；双 uvicorn 实例共享 SQLite 实测互读最新场景与版本号；说明见 [`docs/MULTI_WORKER_STATE.md`](docs/MULTI_WORKER_STATE.md)。
+61. **合规姿态权重 RTMPose（R-01，v1.38.0）**：新增 `pitsentinel.pose.RTMPoseEstimator`（`rtmlib 0.0.16` + Apache-2.0 RTMPose Body7 + YOLOX-M HumanArt 人体检测 ONNX），不手写 SimCC 解码；拆开人体检测与姿态推理，无人体框时返回空避免假姿态；`PITSENTINEL_POSE_BACKEND=rtmpose` 或 `PITSENTINEL_RTMPOSE_MODEL` 启用，旧 YOLO-pose 路径保留；真图实测 3 人骨架与 PPE 归属正常，截图 `docs/screenshots/live-pose-demo.png`；下载脚本 `models/download_pose_model.sh`。
+62. **行为视觉权重：明火/烟雾与吸烟（R-31，v1.38.0）**：新增 `FireSmokeClassifier`（Apache-2.0 `Fire-Detection-Engine-ONNX` 量化权重，3 类 softmax）与 `SmokingVisionDetector`（Apache-2.0 `Smoking-detection-YOLO26s` 权重导出 ONNX）；`configs/safety_behaviors.json` 新增 `vision.fire_classifier`/`vision.smoking_classifier`，`/api/behaviors` 返回就绪状态；`EdgePipeline` 支持 `behavior_detector` 并把行为命中转为告警事件（经 EventGate 门控）；明火样例命中 0.85 并生成事件，截图 `docs/screenshots/live-fire-behavior-demo.png`。**边界**：公开 Fire 30+30 评估集上量化模型泛化有限（fire 仅 21/30 argmax 正确、2/30 >0.5），吸烟仅单图验证，均未做真实工地评估，不可宣称现场可用。
+63. **RF-DETR CPU 小样本真实训练与导出（R-10 代码侧，v1.38.0）**：`tools/rfdetr_ppe_pipeline.py` 修复 `num_classes/class_names` 传递，新增 `--class-names/--num-classes/--grad-accum-steps/--num-workers` 与 `check` 的 `torch_version/gpu_available`；`RFDETRGenericONNXDetector` 修复背景第 0 槽解码与逐类 sigmoid 多标签 top-k；无 GPU 环境下完成 3 张训练图/1 epoch 的 `RFDETRNano(num_classes=1)` CPU 冒烟训练并导出 109MB ONNX（未入库），加载样例图得到 17 个低置信 person 框（最高 0.216）。**边界**：不是生产 GPU 训练/精度验收，真实标注数据与 GPU 训练仍待外部条件。
 
 ## 深基坑 R1–R8 规则场景
 
@@ -271,7 +274,7 @@ python3 -m ruff check .
 node --check prototype/app.js && node --check prototype/twin.js && node --check web/hse.js
 ```
 
-当前 **217 项自动测试（216 passed / 1 skipped）**：跳过项为未提供本地 ONNX 权重时的可选检测器用例；`PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 可运行真实浏览器 E2E。覆盖规则引擎 R1–R8、场景域、时序/冷却、摄像头与 RTSP 探测、PPE/姿态/行为规则适配、GB/T 28181 本地 SIP 信令、SQLite/PostgreSQL 镜像、对象存储证据归档、RBAC/JWT/OIDC 与项目级隔离、HSE 人员证书/巡检/危险源/作业票/事故、浙江 RSK 导出、提醒/保留策略、Agent 与 MCP、前端模块化构建与仓库卫生门禁。
+当前 **242 项自动测试（240 passed / 2 skipped）**：2 项跳过分别为需 `PITSENTINEL_E2E=1` 的可选 Playwright E2E，以及本机已安装 rfdetr 时跳过的“缺 rfdetr 依赖”子进程分支；`PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 可运行真实浏览器 E2E。覆盖规则引擎 R1–R8、场景域、时序/冷却、摄像头与 RTSP 探测、PPE/姿态/行为规则适配、GB/T 28181 本地 SIP 信令、SQLite/PostgreSQL 镜像、对象存储证据归档、RBAC/JWT/OIDC 与项目级隔离、HSE 人员证书/巡检/危险源/作业票/事故、浙江 RSK 导出、提醒/保留策略、Agent 与 MCP、前端模块化构建与仓库卫生门禁。
 
 ## 前端修改后的同步方式
 
@@ -292,6 +295,8 @@ cd pit-sentinel
 bash models/download_model.sh          # YOLOX-S，OpenCV Zoo，Apache-2.0
 bash models/download_excavator_model.sh # RF-DETR nano，Apache-2.0
 bash models/download_ppe_model.sh       # 可选：CC-BY-4.0 施工 PPE 10 类 YOLOv8n ONNX（12MB）
+bash models/download_pose_model.sh      # 可选：RTMPose Body7 + YOLOX-M HumanArt 姿态/人体检测 ONNX（Apache-2.0，约 149MB）
+bash models/download_behavior_model.sh  # 可选：Fire-Detection-Engine 明火/烟雾 ONNX（Apache-2.0）；已装 ultralytics 时导出吸烟 ONNX
 python3 tools/infer_image.py samples/excavator_cc0.jpg --out /tmp/detected.jpg
 ```
 
@@ -318,6 +323,8 @@ PYTHONPATH=. python3 tools/run_edge_video.py /path/to/video.mp4 \
 | `PITSENTINEL_PPE_ARCH` | `PITSENTINEL_PPE_MODEL` 的模型架构：`yolo`（默认 YOLOv5/v8）或 `rfdetr`（RF-DETR 导出 ONNX） |
 | `PITSENTINEL_PPE_RESIZE` | PPE 模型预处理：`letterbox`（默认）或 `stretch`（如 `mancalazure/construction-ppe-safety` 权重使用 640×640 拉伸训练） |
 | `PITSENTINEL_POSE_MODEL` / `PITSENTINEL_POSE_CONF` | YOLOv8-pose ONNX 路径与置信度（默认 0.5）；配置后 PPE 归属自动使用姿态关键点区域 |
+| `PITSENTINEL_POSE_BACKEND` / `PITSENTINEL_RTMPOSE_MODEL` / `PITSENTINEL_RTMPOSE_DET_MODEL` | 设为 `rtmpose` 或指定 RTMPose ONNX 时优先走 Apache-2.0 RTMPose（默认 `models/rtmpose_m_body7.onnx` + `models/yolox_m_humanart.onnx`）；RTMPose 权重缺失会明确报错 |
+| `PITSENTINEL_FIRE_MODEL` / `PITSENTINEL_SMOKING_MODEL` / `PITSENTINEL_BEHAVIOR_MODEL` | 明火烟雾分类 ONNX、吸烟 YOLO ONNX、通用行为 YOLO ONNX 路径；均不配置则行为检测器不启用，`/api/behaviors` 如实显示模型缺失 |
 | `PITSENTINEL_RESTORE_CAMERAS` | 默认 `1`：FastAPI 启动阶段按摄像头台账恢复 `is_active=true` 任务；设为 `0` 关闭 |
 | `PITSENTINEL_RTSP_RECONNECT_ATTEMPTS` / `PITSENTINEL_RTSP_RECONNECT_DELAY_S` | RTSP 断流重连次数（默认 3，0 关闭）与重连间隔秒数（默认 2.0） |
 | `PITSENTINEL_CLIP_FPS` / `PITSENTINEL_CLIP_PRE_SECONDS` / `PITSENTINEL_CLIP_POST_SECONDS` | 证据片段录制帧率（默认 10）与触发前/后时长（默认 3s / 5s）；片段写 `data/clips/<camera_id>/` 并保存 `index.json` 历史索引 |
@@ -417,6 +424,7 @@ Apache License 2.0，详见 [LICENSE](LICENSE)。
 - v1.34.0：后端继续拆分，摄像头路由抽到 `camera_api.py`，项目/成员/BIM-IFC/保留策略/GB28181 路由抽到 `asset_project_api.py`；`app.py` 收敛到约 1820 行，抽离后跨项目鉴权与列表过滤回归通过。
 - v1.35.0：告警/证据/工单路由抽到 `alert_api.py`（列表与 CSV 复用过滤逻辑），Agent 任务/审批/SSE 路由抽到 `agent_api.py`；`app.py` 收敛到约 1399 行，新增跨项目隔离回归 `tests/test_engineering_v135.py`。
 - v1.36.0：运维/传感/设备台账/审计/系统指标路由抽到 `ops_api.py`，检测评估与阈值配置路由抽到 `config_eval_api.py`；`app.py` 收敛到约 1219 行，新增 `tests/test_engineering_v136.py` 回归。
+- v1.38.0：计划书代码侧收口：合规 RTMPose 姿态权重真图接入（R-01）、Apache-2.0 明火/烟雾与吸烟视觉模型接入 `EdgePipeline` 行为事件（R-31 适配/模型侧，现场精度边界见文档）、RF-DETR CPU 小样本真实训练导出与 ONNX 背景槽/多类解码修复（R-10 代码侧）；修复 `test_rfdetr_tool` 超时；新增 `tests/test_engineering_v138.py` 8 项；242 项测试 240 passed/2 skipped；真实后端 8/8 场景 12 告警与桌面/移动截图 `v138-overview*.png`；计划与边界见 [`docs/V1.38-CLOSEOUT-PLAN.md`](docs/V1.38-CLOSEOUT-PLAN.md)。
 - v1.37.0：全仓 bug 扫描与安全加固（越线重置/跨项目隔离/路径穿越/MQTT paho 2.x/OIDC 成员列表/RAG 陈旧索引等修复），IFC 解析改用 ifcopenshell，mypy 74 文件 0 错误、bandit 中高危 0 项，新增 v1.37 回归 17 项；审计详见 [`docs/AUDIT_V1.37_FULL_SCAN.md`](docs/AUDIT_V1.37_FULL_SCAN.md)。
 - v1.33.0：前端拆分为 `prototype/` 四文件并可复现构建；后端拆出 `access.py` / `api_models.py` / `hse_api.py`；强化项目级读写隔离（项目 claim 不再提权到全局写，告警/HSE/摄像头/BIM/审计/证据列表按可读项目过滤）；清理旧目录名与过期说明。
 - 完整历史变更见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)，架构约定见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)，最新计划与外部阻塞见 [`docs/ROADMAP.md`](docs/ROADMAP.md)。

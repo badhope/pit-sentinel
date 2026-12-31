@@ -17,6 +17,9 @@ class RfDetrToolTests(unittest.TestCase):
         self.assertIn("hint", data)
 
     def test_train_without_rfdetr_fails_cleanly(self):
+        import importlib.util
+        if importlib.util.find_spec("rfdetr") is not None:
+            self.skipTest("rfdetr 已安装，跳过缺依赖分支")
         r = subprocess.run([sys.executable, str(ROOT / "tools" / "rfdetr_ppe_pipeline.py"), "train",
                             "--dataset-dir", "/tmp/none"], capture_output=True, text=True, timeout=20)
         if r.returncode == 0:

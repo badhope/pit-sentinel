@@ -39,6 +39,7 @@ class EdgePipeline:
         lines: list[dict[str, Any]] | None = None,
         review: bool = False,
         pose_estimator: Any = None,
+        behavior_detector: Any = None,
         clock: Any = None,
     ) -> None:
         self.detector = detector
@@ -63,6 +64,7 @@ class EdgePipeline:
         self.line_monitor = LineMonitor(lines) if lines else None
         self.review_classifier = ReviewClassifier() if review else None
         self.pose_estimator = pose_estimator
+        self.behavior_detector = behavior_detector
 
     @staticmethod
     def _normalize_ppe_label(label: str) -> str:
@@ -111,6 +113,7 @@ class EdgePipeline:
         self.frame_index += 1
         raw = [d.to_schema_dict() for d in self.detector.infer(image_bgr)]
         poses = self.pose_estimator.infer_poses(image_bgr) if self.pose_estimator is not None else None
+        behavior_hits = self.behavior_detector.infer(image_bgr) if self.behavior_detector is not None else []
         ppe_status: list[dict[str, Any]] = []
         if self.ppe_smoother is not None:
             detections, ppe_status = self._apply_ppe_assignment(raw, poses=poses)
@@ -140,6 +143,32 @@ class EdgePipeline:
             sensors=reads,
         )
         result = self.engine.process(frame)
+        if behavior_hits:
+            behavior_events = []
+            for hit in behavior_hits:
+                rule = str(hit.get("rule") or "").strip()
+                if not rule:
+                    continue
+                conf = float(hit.get("confidence") or 0.0)
+                class_name = str(hit.get("class_name") or rule)
+                behavior_events.append({
+                    "rule": rule,
+                    "severity": str(hit.get("severity") or "medium"),
+                    "title": str(hit.get("title") or rule),
+                    "detail": f"视觉模型识别到 {class_name}（置信度 {conf:.2f}），来源 {hit.get('model') or hit.get('source') or 'behavior_vision'}。",
+                    "suggestion": "安全员复核现场画面并处置；若为明火/烟雾立即按消防应急流程上报。",
+                    "confidence": conf,
+                    "dedupe_key": f"{self.camera_id}:{rule}",
+                    "evidence": {
+                        "class_name": class_name, "source": hit.get("source", "behavior_vision"),
+                        "model": hit.get("model", ""), "probabilities": hit.get("probabilities", []),
+                    },
+                    "source": hit.get("source", "behavior_vision"),
+                    "domain": hit.get("domain", "ppe"),
+                    "rsk_code": hit.get("rsk_code", ""),
+                })
+            result.setdefault("events", []).extend(behavior_events)
+            result["behaviors"] = behavior_hits
         if self.event_gate is not None:
             raw_events = result.get("events", [])
             confirmed = self.event_gate.filter(raw_events, now=frame.timestamp)

@@ -1,4 +1,4 @@
-# 基坑哨兵 · 开源参考能力覆盖矩阵与验收清单（v1.37.0）
+# 基坑哨兵 · 开源参考能力覆盖矩阵与验收清单（v1.38.0）
 
 > 目标：对照 5 个参考开源项目逐模块补齐能力、修复错误，确保可运行能力只比参考多、不比参考少；不整库照搬代码，不引入 AGPL/GPL 运行时依赖，不把参考仓库、模型权重或测试数据提交进公开仓。
 
@@ -11,6 +11,8 @@
 | rf-detr | Apache-2.0 | 训练/导出路线、RF-DETR 输出格式与通用 ONNX 检测器、辅助训练脚本 | 运行时 PyTorch/GPU 强依赖；训练不在本机执行 |
 | full-stack-fastapi-template | MIT | `pydantic-settings` BaseSettings、Alembic 迁移、CI、健康/配置/安全告警思路 | 模板业务模型与前端框架，不替换现有单页前端 |
 | frigate | MIT | Zone inertia/loitering/min_confidence、静止目标过滤/复核分级、字段级 diff 写库、SQLite WAL/索引/证据节流 | 整站 NVR/FFmpeg 录像/PTZ/多进程/GenAI 子系统 |
+| RTMPose / rtmlib（v1.38 新增） | Apache-2.0 | `RTMPoseEstimator`：rtmlib 调用 RTMPose Body7 + YOLOX-M HumanArt ONNX，复用现有 COCO-17/PPE 区域/骨架标注 | 不引入 AGPL YOLOv8-pose 权重；不把未验证的工地姿态精度写成已验收 |
+| Fire-Detection-Engine / Smoking YOLO26s（v1.38 新增） | Apache-2.0 权重 | `FireSmokeClassifier`、`SmokingVisionDetector`、`CompositeBehaviorDetector` 接入 `EdgePipeline` 行为事件 | 量化明火模型公开集泛化有限、吸烟仅单图验证，现场评估不宣称完成 |
 
 ## 2. 能力覆盖矩阵（参考项目 → 基坑哨兵）
 
@@ -21,7 +23,7 @@
 | PPE 多类检测 | `PPEDetector`（Ultralytics YOLOv8，10 类） | `YoloV8ONNXDetector` + `PPE_CLASSES` 10 类（letterbox/stretch 两种预处理）、`RFDETRGenericONNXDetector`、`YoloXDetector`/`ExcavatorRFDetector` 双模型 | 不依赖 ultralytics/torch；支持 YOLOv5/v8 与 RF-DETR ONNX；**真实 CC-BY-4.0 PPE YOLOv8n 权重实测** Hardhat/Person/Safety Vest/NO-Safety Vest 并触发 R6；下载脚本 `models/download_ppe_model.sh`（权重不入库） |
 | 跟踪与平滑 | `IoUTracker` | `ByteTrackTracker`（类别感知）+ `supervision.DetectionsSmoother` | 用 ByteTrack 替代 IoU tracker，平滑框/置信度可开关；补抖动/禁用测试 |
 | PPE 归属 | `ppe_assigner.py` bbox 比例区域 | `pitsentinel/ppe.py` `head_region/torso_region/overlap_fraction/assign_ppe/PPEStatusSmoother` | 同逻辑按字典检测改写；`min_item_overlap=0.3`；保持 11 项归属/平滑测试 |
-| 姿态关键点 | `PoseEstimator`（YOLO pose） | `pitsentinel/pose.py` COCO-17 + `YoloV8PoseONNXDetector` + IoU 贪心 `match_poses` | ONNX 解码 + 姿态区域（面部 5 点/肩髋 4 点），无姿态自动回退 bbox；合成输出测试通过（真实权重未下载） |
+| 姿态关键点 | `PoseEstimator`（YOLO pose） | `pitsentinel/pose.py` COCO-17 + `RTMPoseEstimator`（rtmlib + Apache-2.0 RTMPose/YOLOX ONNX）+ `YoloV8PoseONNXDetector` + IoU 贪心 `match_poses` | ONNX 解码 + 姿态区域（面部 5 点/肩髋 4 点），无姿态自动回退 bbox；v1.38 真图 3 人骨架 + PPE 归属，截图 `live-pose-demo.png`；真实工地多工况精度未评估 |
 | 违规时序确认 | `ViolationChecker` persist/cooldown | `EventGate`（3 帧确认/10s 冷却/60s TTL） | 泛化为任意 `dedupe_key`；`risk_summary` 门控后重算风险分 |
 | 摄像头源与多路管理 | `CameraSource/RTSPSource/FileSource/WebcamSource`、`CameraManager` | `pitsentinel/camera_manager.py` 同等抽象 + 每路独立 `EdgePipeline`、异步任务、MJPEG/JPEG | 修复文件源 EOF 无限空转；`/stream` 首帧等待 6 秒；自然结束回写台账 `is_active=false`；RTSP 断流按配置自动重连 |
 | 摄像头台账 CRUD/恢复 | SQLAlchemy Camera 表、启动恢复 | SQLite `cameras` 表 + CRUD API + `restore` + lifespan 默认自动恢复（`PITSENTINEL_RESTORE_CAMERAS=0` 可关） | 比参考多：`PUT/DELETE` 运行中保护、按配置启动、`on_stopped` 回写 |
@@ -46,8 +48,8 @@
 
 | 核心能力 | 参考实现 | 基坑哨兵对应 | 状态 |
 |---|---|---|---|
-| Apache-2.0 检测模型路线 | RF-DETR Nano/Small/Medium/Large | `ExcavatorRFDetector`（RF-DETR nano 部件聚合）、`RFDETRGenericONNXDetector`（通用多类/schema 映射） | 真实 excavator ONNX 推理通过；通用 RF-DETR 解码合成测试通过 |
-| 训练/导出流程 | Lightning CLI + `model.export(format="onnx")` | `tools/rfdetr_ppe_pipeline.py`（`check` / `train --export`） | 脚本/参数/缺依赖友好报错测试通过；**本机无 GPU/数据集，未实际训练** |
+| Apache-2.0 检测模型路线 | RF-DETR Nano/Small/Medium/Large | `ExcavatorRFDetector`（RF-DETR nano 部件聚合）、`RFDETRGenericONNXDetector`（通用多类/schema 映射，背景槽 + 逐类 sigmoid top-k） | 真实 excavator ONNX 推理通过；v1.38 合成与多类测试通过 |
+| 训练/导出流程 | Lightning CLI + `model.export(format="onnx")` | `tools/rfdetr_ppe_pipeline.py`（`check` / `train --export`，类别名/类别数/梯度累积/worker 参数） | v1.38 无 GPU 下 3 图/1 epoch CPU 小样本真实训练并导出 109MB ONNX（不入库），样例图 17 个低置信 person 框；**GPU 生产训练与真实标注集验收未发生** |
 | 导出 ONNX 接入 | — | `PITSENTINEL_PPE_MODEL` + `PITSENTINEL_PPE_ARCH=rfdetr` 接入摄像头管线 | 接入代码就绪，真实权重需训练/导出 |
 
 ### 2.4 full-stack-fastapi-template
@@ -80,14 +82,14 @@
 - **工业级配套**：证据回放与对象存储归档、SQLite/PostgreSQL 镜像、Prometheus/OTel、RBAC/OIDC、资产心跳、知识图谱、误报漏报评估、配置版本回滚、审计日志。
 - **告警/台账**：告警状态闭环、CSV 导出、分页过滤、字段级 diff、SMTP+Webhook 双通道。
 
-## 4. 验收清单（v1.33.0）
+## 4. 验收清单（v1.38.0）
 
-- 自动测试：**234 项收集（233 passed / 1 skipped）**：默认 `pytest -q` 233 passed / 1 skipped（跳过项为需 `PITSENTINEL_E2E=1` 的可选浏览器 E2E）；v1.37 新增 `tests/test_engineering_v137.py` 8 项与 `tests/test_audit_v137_security.py` 9 项
+- 自动测试：**242 项收集（240 passed / 2 skipped）**：2 项跳过为需 `PITSENTINEL_E2E=1` 的可选 Playwright E2E，以及本机已安装 rfdetr 时跳过的“缺 rfdetr”子进程分支；v1.38 新增 `tests/test_engineering_v138.py` 8 项（RTMPose、明火/吸烟/复合行为、行为事件 EventGate、RF-DETR 背景槽多类解码）
 - 静态与安全扫描：`mypy app.py pitsentinel tools` 74 文件 0 错误；`bandit -r app.py pitsentinel tools` 0 高危 / 0 中危（30 条 LOW 均复核归类为固定命令参数、环境变量名与有意忽略异常等）；`ruff check .` 通过；`node --check` 与 `tools/build_web.py` 通过
 - 静态检查：`ruff check .` 通过；`tools/build_web.py` 与 `web/index.html` 一致；`shot.py prototype/index.html` 0 控制台错误 / 0 裂图
 - 生产安全：`PITSENTINEL_PRODUCTION=1` 严格启动校验（匿名管理员/CORS */弱 JWT/无效鉴权配置阻断）+ `.env.example` + README 章节（R-09）
 - PPE 评估：`tools/eval_ppe_dataset.py` 合成扩增 38 帧 / 342 框阈值扫描，报告 `docs/PPE_EVALUATION_REPORT.md`（推荐 conf=0.50，F1 0.9956，明确合成数据边界；R-02）
-- 姿态权重：R-01 许可核查后标记阻塞（Ultralytics 官方与 X-AnyLabeling 分发权重均为 AGPL 来源，不采用）
+- 姿态权重（R-01，v1.38.0 完成）：改用 Apache-2.0 RTMPose Body7 + YOLOX-M HumanArt（rtmlib），真图推理 3 个 Pose 并完成 PPE 归属，`docs/screenshots/live-pose-demo.png`；不采用 AGPL YOLO-pose 权重
 - RTSP 长时验收：MediaMTX + ffmpeg 真实 RTSP 流 30 分钟、2 次断流恢复（`docs/RTSP_SOAK_REPORT.md`）；修复重连首次失败直接退出 bug，`/api/cameras` 暴露 `reconnects`（R-03）
 - 一键演示验收：`tools/demo_acceptance.py` 8/8 场景 + 12 告警/证据摘要 + 桌面/移动端截图，生成 `docs/ACCEPTANCE_REPORT.md` 与 `docs/acceptance_result.json`（R-04）
 - MQTT 接入：可选 paho-mqtt 延迟导入 + SensorReading 校验 + 统一帧入口 + `/api/ready` 状态，fake client 测试 6 项（R-07）
@@ -97,14 +99,15 @@
 - 多 worker 状态外置：memory/sqlite/redis 后端；双 uvicorn 共享 SQLite 互读 latest/版本号；测试 3 项，文档 `docs/MULTI_WORKER_STATE.md`（R-12）
 - 真实端到端：真实后端 + `yolox_s.onnx`/`excavator_rfdetr_nano.onnx` + 18 帧测试视频，API 启停摄像头、`/snapshot` 200 JPEG、`/result` 返回 machinery/risk、Playwright 点击启动并显示 MJPEG 画面与计数
 - 迁移：`alembic upgrade head` 可在空 SQLite 建全表，AlertStore 可继续使用
-- 版本：v1.37.0；三端同步 GitHub/Gitee/GitCode；完整包已打包；R-15~R-23 见 `V1.23`~`V1.26`，v1.27 绑定/保留清理见 `REAL_ENGINEERING_V1.27.md`，v1.28 细看审计与外部缺口见 `AUDIT_V1.28_EXTERNAL_GAP.md`，v1.37 全仓 bug 扫描与外部库替换见 `AUDIT_V1.37_FULL_SCAN.md`；v1.37 全量 234 项：233 passed / 1 skipped（含 1 项可选 E2E）；外部对标未完成项 R-26~R-32 见 ROADMAP 十三节
+- 版本：v1.38.0；三端同步 GitHub/Gitee/GitCode；完整包已打包；R-15~R-23 见 `V1.23`~`V1.26`，v1.27 绑定/保留清理见 `REAL_ENGINEERING_V1.27.md`，v1.28 细看审计与外部缺口见 `AUDIT_V1.28_EXTERNAL_GAP.md`，v1.37 全仓 bug 扫描与外部库替换见 `AUDIT_V1.37_FULL_SCAN.md`；v1.37 全量 234 项：233 passed / 1 skipped（含 1 项可选 E2E）；外部对标未完成项 R-26~R-32 见 ROADMAP 十三节
 - v1.37 真实后端验收：8/8 演示场景、12 条告警、version 1.37.0，桌面/移动截图 `docs/screenshots/v137-overview.png`、`docs/screenshots/v137-overview-mobile.png`
+- v1.38.0 真实后端验收：8/8 演示场景、12 条告警、version 1.38.0，桌面/移动截图 `docs/screenshots/v138-overview.png`、`docs/screenshots/v138-overview-mobile.png`；行为模型接入与 RF-DETR CPU 冒烟见 `docs/V1.38-CLOSEOUT-PLAN.md`
 - 界面截图：`docs/screenshots/live-cameras-clips.png`（桌面）、`live-cameras-clips-mobile.png`（移动端）、`live-ppe-demo.png`（真实 CC-BY-4.0 PPE 模型推理：3 人员/3 安全帽/3 反光衣）、`alert-clips.png`（告警证据片段与触发帧，桌面）、`alert-clips-mobile.png`（移动端）
 - 清理：ONNX 权重（`models/*.onnx`）与临时测试 DB 不入公开仓/压缩包；参考仓库仅本地学习不提交
 
 ## 5. 已知边界（如实记录）
 
-1. RF-DETR **实际训练**需要 GPU、PyTorch 与数据集，本机只完成脚本与 ONNX 接入端，未执行训练；PPE 多类模型现使用 CC-BY-4.0 外部 ONNX 权重（下载脚本可选，不入库）。
-2. YOLO-pose **真实权重**未下载，`YoloV8PoseONNXDetector` 与姿态 PPE 区域已用合成输出单测验证；接入真实权重只需设置 `PITSENTINEL_POSE_MODEL`。
+1. RF-DETR **生产训练**仍需 GPU、真实标注数据集；v1.38 仅完成无 GPU 下 3 图/1 epoch CPU 小样本真实冒烟训练与 ONNX 导出（置信度最高 0.216，非精度验收）；PPE 多类模型现使用 CC-BY-4.0 外部 ONNX 权重（下载脚本可选，不入库）。
+2. 姿态已接入 Apache-2.0 RTMPose 并在单张公开真图验证 3 人骨架/PPE 归属；未做真实工地多工况姿态精度评估。明火/烟雾量化模型在公开 30+30 评估集上泛化有限（fire 21/30 argmax、2/30 >0.5），吸烟模型仅单图验证，均未做工地评估，不宣称现场可用。
 3. 真实 RTSP 网络摄像头未做现场长时稳定性测试，仅完成文件视频源 + 真实推理模型的端到端验证；RTSP 走同一 `OpenCVCameraSource` 实现。
 4. Frigate 的 NVR 录像/FFmpeg/PTZ/GenAI 子系统不在本项目范围，未吸收。

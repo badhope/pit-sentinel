@@ -1,26 +1,131 @@
 {
   "version": 1,
-  "boundary": "代码侧行为规则与模型适配配置；vision 权重需另行提供合规 ONNX 并完成现场样本评估，当前不内置模型权重。",
+  "boundary": "代码侧行为规则与模型适配配置；支持 Apache-2.0 Fire-Detection-Engine ViT 明火/烟雾分类模型与合规 YOLO 行为模型，现场精度仍需真实工地样本评估。",
   "vision": {
     "model_env": "PITSENTINEL_BEHAVIOR_MODEL",
     "confidence_min": 0.45,
     "aliases": {
-      "fire": "open_flame", "flame": "open_flame", "open_flame": "open_flame",
-      "smoke": "smoke", "smoking": "smoking", "cigarette": "smoking",
-      "cable_damage": "cable_damage", "wire_damage": "cable_damage", "damaged_cable": "cable_damage",
-      "perimeter_intrusion": "perimeter_intrusion", "intrusion": "perimeter_intrusion"
+      "fire": "open_flame",
+      "flame": "open_flame",
+      "open_flame": "open_flame",
+      "smoke": "smoke",
+      "smoking": "smoking",
+      "cigarette": "smoking",
+      "cable_damage": "cable_damage",
+      "wire_damage": "cable_damage",
+      "damaged_cable": "cable_damage",
+      "perimeter_intrusion": "perimeter_intrusion",
+      "intrusion": "perimeter_intrusion"
     },
     "classes": {
-      "smoking": {"rule": "smoking", "domain": "ppe", "title": "发现吸烟行为", "severity": "medium", "rsk_code": "RSK-011"},
-      "open_flame": {"rule": "open_flame", "domain": "ppe", "title": "发现明火", "severity": "high", "rsk_code": "RSK-008"},
-      "smoke": {"rule": "smoke", "domain": "ppe", "title": "发现烟雾", "severity": "high", "rsk_code": "RSK-008"},
-      "cable_damage": {"rule": "temp_electric", "domain": "ppe", "title": "临时用电线缆破损", "severity": "high", "rsk_code": "RSK-010"},
-      "perimeter_intrusion": {"rule": "perimeter_intrusion", "domain": "zone", "title": "周界入侵", "severity": "high", "rsk_code": "RSK-002"}
+      "smoking": {
+        "rule": "smoking",
+        "domain": "ppe",
+        "title": "发现吸烟行为",
+        "severity": "medium",
+        "rsk_code": "RSK-011"
+      },
+      "open_flame": {
+        "rule": "open_flame",
+        "domain": "ppe",
+        "title": "发现明火",
+        "severity": "high",
+        "rsk_code": "RSK-008"
+      },
+      "smoke": {
+        "rule": "smoke",
+        "domain": "ppe",
+        "title": "发现烟雾",
+        "severity": "high",
+        "rsk_code": "RSK-008"
+      },
+      "cable_damage": {
+        "rule": "temp_electric",
+        "domain": "ppe",
+        "title": "临时用电线缆破损",
+        "severity": "high",
+        "rsk_code": "RSK-010"
+      },
+      "perimeter_intrusion": {
+        "rule": "perimeter_intrusion",
+        "domain": "zone",
+        "title": "周界入侵",
+        "severity": "high",
+        "rsk_code": "RSK-002"
+      }
+    },
+    "fire_classifier": {
+      "model_env": "PITSENTINEL_FIRE_MODEL",
+      "model_type": "vit_fire_smoke",
+      "license": "Apache-2.0",
+      "source": "prithivMLmods/Fire-Detection-Engine-ONNX",
+      "labels": {
+        "0": "open_flame",
+        "1": "normal",
+        "2": "smoke"
+      },
+      "confidence_min": 0.45,
+      "input_size": [
+        224,
+        224
+      ],
+      "mean": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "std": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "smoking_classifier": {
+      "model_env": "PITSENTINEL_SMOKING_MODEL",
+      "model_type": "yolo_onnx",
+      "license": "Apache-2.0 (weights)",
+      "source": "basant18/Smoking-detection-YOLO26s -> ONNX",
+      "class_names": [
+        "smoke"
+      ],
+      "schema_map": {
+        "smoke": "smoking"
+      },
+      "confidence_min": 0.45,
+      "input_size": [
+        640,
+        640
+      ],
+      "resize_mode": "letterbox"
     }
   },
   "sensor_rules": [
-    {"sensor_kind": "leakage_current_ma", "rule": "temp_electric_leakage", "title": "临时用电漏电超限", "operator": ">", "threshold": 30, "unit": "mA", "severity": "high"},
-    {"sensor_kind": "cable_temp_c", "rule": "temp_electric_overheat", "title": "临时用电线缆过热", "operator": ">", "threshold": 70, "unit": "°C", "severity": "medium"},
-    {"sensor_kind": "voltage_v", "rule": "temp_electric_overvoltage", "title": "临时用电电压异常", "operator": ">", "threshold": 250, "unit": "V", "severity": "medium"}
+    {
+      "sensor_kind": "leakage_current_ma",
+      "rule": "temp_electric_leakage",
+      "title": "临时用电漏电超限",
+      "operator": ">",
+      "threshold": 30,
+      "unit": "mA",
+      "severity": "high"
+    },
+    {
+      "sensor_kind": "cable_temp_c",
+      "rule": "temp_electric_overheat",
+      "title": "临时用电线缆过热",
+      "operator": ">",
+      "threshold": 70,
+      "unit": "°C",
+      "severity": "medium"
+    },
+    {
+      "sensor_kind": "voltage_v",
+      "rule": "temp_electric_overvoltage",
+      "title": "临时用电电压异常",
+      "operator": ">",
+      "threshold": 250,
+      "unit": "V",
+      "severity": "medium"
+    }
   ]
 }

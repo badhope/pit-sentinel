@@ -130,3 +130,13 @@
 - **健壮性修复**：`forecast.sensor_pressure` 绝对速率覆盖、`LineMonitor.reset()` 重建、BIM 摄像头列表空值、RAG 删除陈旧分块、多处类型收窄与 `int(cur.lastrowid or 0)`。
 - **质量门禁**：`mypy` 74 文件 0 错误；`bandit` 中高危 0 项；`ruff`、JS 语法检查通过；全量 234 项 233 passed / 1 skipped。
 - **真实后端验收与审计**：8/8 场景、12 条告警、version 1.37.0；桌面/移动截图 `docs/screenshots/v137-overview.png`、`v137-overview-mobile.png`；全仓扫描与复核明细见 [`docs/AUDIT_V1.37_FULL_SCAN.md`](AUDIT_V1.37_FULL_SCAN.md)。
+
+
+## v1.38.0 计划书代码侧收口：合规姿态/行为权重接入与 RF-DETR 真实冒烟训练
+
+- **R-01 合规姿态权重**：`pitsentinel/pose.py` 新增 `RTMPoseEstimator`（`rtmlib 0.0.16` + Apache-2.0 RTMPose Body7/COCO-17 + YOLOX-M HumanArt 人体检测 ONNX，权重不入库）；拆开人体检测与姿态推理，检测不到人返回空避免“整图回退假姿态”；`app.py` 支持 `PITSENTINEL_POSE_BACKEND=rtmpose`/`PITSENTINEL_RTMPOSE_MODEL`，保留旧 YOLO-pose 路径；真图 `samples/ppe_eval_base.jpg` 推理 3 个 Pose 并完成 PPE 归属，截图 `docs/screenshots/live-pose-demo.png`；新增 `models/download_pose_model.sh`。
+- **R-31 行为视觉模型**：`pitsentinel/behaviors.py` 新增 `FireSmokeClassifier`（Apache-2.0 Fire-Detection-Engine-ONNX 量化权重，3 类 softmax、阈值 0.45）、`SmokingVisionDetector`（Apache-2.0 Smoking-detection-YOLO26s 权重导出 ONNX，映射 smoking）、`CompositeBehaviorDetector`；`configs/safety_behaviors.json` 新增 `vision.fire_classifier`/`vision.smoking_classifier`，`model_status`/`/api/behaviors` 返回就绪状态；`EdgePipeline` 新增 `behavior_detector`，行为命中转成事件并经 EventGate 门控；明火样例 0.85 触发事件，截图 `docs/screenshots/live-fire-behavior-demo.png`。**边界**：公开 Fire 30+30 集上量化模型泛化有限（fire 21/30 argmax、2/30 >0.5），吸烟仅单图验证，未做工地评估。
+- **R-10 RF-DETR 训练链路**：`tools/rfdetr_ppe_pipeline.py` 修复 `num_classes/class_names` 传递与数据集目录校验，补 `--class-names/--num-classes/--grad-accum-steps/--num-workers`、`check` 增 `torch_version/gpu_available`；`RFDETRGenericONNXDetector` 修复导出 ONNX 背景第 0 槽与逐类 sigmoid 多标签 top-k 解码；无 GPU 下完成 3 训练图/1 epoch `RFDETRNano(num_classes=1)` CPU 冒烟训练并导出 109MB ONNX（不入库），样例图得到 17 个低置信 person 框（最高 0.216，非生产精度）。
+- **测试与质量**：新增 `tests/test_engineering_v138.py` 8 项；修复 `tests/test_rfdetr_tool.py` 已安装 rfdetr 时子进程超时；`pytest -q` 242 项 **240 passed / 2 skipped**；mypy 74 文件 0 错误；ruff 通过；bandit 中高危 0；`node --check` 与 `tools/build_web.py` 通过；`compileall` 通过。
+- **真实后端验收**：`tools/demo_acceptance.py` 8/8 场景、12 条告警、version 1.38.0；桌面/移动截图 `docs/screenshots/v138-overview.png`、`v138-overview-mobile.png`，`docs/ACCEPTANCE_REPORT.md`/`acceptance_result.json` 已刷新。
+- **计划与边界**：完整计划/结果/外部边界见 [`docs/V1.38-CLOSEOUT-PLAN.md`](V1.38-CLOSEOUT-PLAN.md)；R-30 现场设备联调、R-23 真实工地数据、监管平台凭证、R-31 现场评估集、R-10 GPU 生产训练仍待外部条件，不伪造。

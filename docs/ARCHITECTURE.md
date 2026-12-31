@@ -1,4 +1,4 @@
-# 基坑哨兵 · 代码架构与模块边界（v1.37.0）
+# 基坑哨兵 · 代码架构与模块边界（v1.38.0）
 
 > 本文件是代码结构与扩展约定入口；`app.py` 负责装配与接口层，可复用逻辑全部下沉到 `pitsentinel/` 模块。
 
@@ -21,17 +21,15 @@ pitsentinel/（后端领域模块）
 ├── hse_api.py                       HSE 独立路由工厂（人员/证书/培训/巡检/危险源/作业票/事故/提醒/监管导出）
 ├── camera_api.py                    摄像头独立路由工厂（配置/启停/探测/片段/快照/MJPEG/检测）
 ├── asset_project_api.py             项目/BIM-IFC/保留策略/GB-T 28181 通道路由工厂
-├── alert_api.py                     告警/证据归档/隐患工单路由工厂（列表与 CSV 共用筛选逻辑）
-├── agent_api.py                     Agent 任务/审批/SSE 路由工厂
 ├── alert_api.py                     告警/证据归档/隐患工单路由工厂（列表与 CSV 导出复用统一过滤）
 ├── agent_api.py                     Agent 任务/审批/SSE/派单/指标路由工厂
 ├── ops_api.py                       多工程域/传感器/设备台账/审计/系统指标路由工厂
 ├── config_eval_api.py               检测评估与规则阈值配置路由工厂
 ├── store.py                         SQLite 台账（告警/监测/工单/HSE/IFC/项目/审计/保留策略）
-├── engine.py / zones.py / temporal.py / tracking.py / ppe.py / detector.py / pose.py  视觉与规则内核
+├── engine.py / zones.py / temporal.py / tracking.py / ppe.py / detector.py / pose.py  视觉与规则内核（pose.py 含 YOLOv8-pose 解码与 rtmlib RTMPoseEstimator）
 ├── camera_manager.py / edge_pipeline.py / rtsp.py / clips.py  摄像头、边管线、RTSP 探测、证据片段
 ├── ifc_bim.py / bim.py              IFC STEP 元数据解析（ifcopenshell）、BIM 构件—监测点/摄像头绑定台账
-├── forecast.py / reports.py / behaviors.py  风险预测、周期报告、安全行为规则/模型适配
+├── forecast.py / reports.py / behaviors.py  风险预测、周期报告、安全行为规则与模型适配（FireSmokeClassifier / SmokingVisionDetector / CompositeBehaviorDetector）
 ├── gb28181_gateway.py               GB/T 28181 本地 UDP SIP 信令接收器（代码侧）
 ├── mqtt_ingest.py / state_backend.py / object_store.py / pg_mirror.py / notify.py / metrics.py  集成与基础设施
 ├── domains.py / regulatory.py / evaluation.py / review.py / calibration.py / graph.py  工程域与治理辅助

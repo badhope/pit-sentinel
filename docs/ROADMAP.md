@@ -1,6 +1,6 @@
 # 基坑哨兵 · 后续完善计划书
 
-> 当前版本：**v1.26.0**（现实工程化全量收口版；v1.23.0 R-15~R-18 风险预测/周期报告/健康诊断/BIM 台账；v1.24.0 R-19/R-20 真实 IFC 解析与隐患工单闭环；v1.25.0 R-21/R-22 多项目隔离与 GB/T 28181 通道台账；v1.26.0 R-23 现场试点验收流水线 + 多项目监测深化 + 全视图截图验收；共 174 项测试：173 常规 + 1 可选 Playwright E2E；R-01 因 AGPL 许可阻塞、R-10 因无 GPU 阻塞）
+> 当前版本：**v1.38.0**（计划书代码侧收口版；v1.37 全仓 bug 扫描与外部库替换；v1.38 完成 R-01 合规 RTMPose 姿态权重真图接入、R-31 明火/烟雾与吸烟视觉模型接入事件管线、R-10 RF-DETR CPU 小样本真实训练/导出与解码修复；共 242 项测试：240 passed / 2 skipped。现场设备/真实工地数据/GPU 生产训练/监管凭证/行为模型现场评估仍是外部边界，详见 `docs/V1.38-CLOSEOUT-PLAN.md`）
 > 编制目的：把参考项目吸收后的剩余缺口、已有能力优化项和工程化补强统一列成可执行清单。后续按本计划书逐项推进，不需要再反复确认“还要加什么”。
 > **自主推进规则（用户不需要再回复“继续”）**：本文件是唯一全量待办入口，所有剩余事项都已写入第三节与第七节队列。后续每轮直接取「七、自主执行队列」第一个未完成项，执行到 DoD、标 `[x]` 并记录版本/提交号，再取下一项；遇到环境/许可硬阻塞标 `[!]` 并在同轮继续下一个可执行项，不把“再列一次清单”当结果。新发现必须当轮补进本文件对应优先级和队列，不在对话里另开待办；每轮结束后不需要问用户“是否继续”。
 > 配套文档：开源参考能力覆盖矩阵见仓库 `docs/CAPABILITY_MATRIX.md`；本文件同步保存在仓库 `docs/ROADMAP.md`。
@@ -36,7 +36,7 @@
 
 ### P0 · 真实效果与赛题验收（优先做）
 
-#### [!] R-01 真实 YOLO-pose 姿态权重接入与实测（受许可阻塞）
+#### [x] R-01 合规姿态权重接入与实测（v1.38.0 以 Apache-2.0 RTMPose 路线完成；YOLOv8-pose 分支保留可选）
 - 现状：`pitsentinel/pose.py` 解码器、`match_poses`、关键点 `head_region/torso_region`、骨架绘制已完成并用合成输出测试；无真实姿态 ONNX 权重。
 - 要做：
   - 寻找/导出可商用许可（Apache/BSD/CC-BY 或自训练）的 YOLOv8-pose ONNX 权重，放 `models/`（gitignore，不提交）；
@@ -47,6 +47,7 @@
 - 阻塞条件：暂无可直接下载的合规姿态权重 → 允许先用自训练/公开 Apache 权重；找不到则在文档中明确标记 `[!]`，不伪造结果。
 - **2026-12-30 许可核查记录（v1.19.0，commit `2c15895`，已阻塞）**：Ultralytics 官方 YOLOv8/YOLO11-pose 权重为 AGPL-3.0；X-AnyLabeling 模型库分发的 `yolov8n-pose.onnx` 来源同为 Ultralytics，不采用；OpenCV Zoo 等常见模型库未找到 Apache/BSD/CC-BY 的 YOLO-pose ONNX。按执行约束不引入 AGPL/GPL 权重，标记 `[!]` 阻塞并继续 R-02，不伪造姿态实测结果。后续只有出现合规权重或自训练权重时再恢复本项（RTMPose/MMPose Apache-2.0 适配属于新增方案，需先写入计划队列再执行）。
 - 恢复条件：取得 Apache-2.0/BSD/CC-BY 或本项目自训练 YOLO-pose ONNX 权重，且可提供来源与许可文件。
+- **完成记录（v1.38.0）**：改用 Apache-2.0 的 OpenMMLab/Tau-J **RTMPose Body7（COCO-17）+ YOLOX-M HumanArt** 权重，经 `rtmlib 0.0.16` 调用并封装为 `RTMPoseEstimator`（仍不手写 SimCC，输出统一 `Pose` 接入现有 `match_poses`/PPE 区域/骨架绘制）；拆开人体检测与姿态推理，检测无框返回空，避免 `rtmlib.Body` 空框回退整图产生假姿态；下载脚本 `models/download_pose_model.sh`。真图 `samples/ppe_eval_base.jpg` 推理 3 个 Pose，`EdgePipeline(enable_ppe_assignment=True)` 验证 3 人姿态归属且未误触发 `no_helmet/no_vest`；截图 `docs/screenshots/live-pose-demo.png`；单测 `tests/test_engineering_v138.py::PoseV138Tests`（含真实模型可选测试）。边界：仅单张公开样例验证，未做真实工地多工况姿态精度评估。
 
 #### [x] R-02 真实 PPE 视频精度评估与阈值标定报告
 - 现状：已用 CC-BY-4.0 PPE 模型在 3 张/1 段人员素材上实测安全帽/反光衣，但还没有完整数据集精度报告与阈值标定。
@@ -136,7 +137,7 @@
 
 ### P2 · 受环境限制或长期项
 
-#### [!] R-10 RF-DETR 实际 GPU 训练与 ONNX 导出
+#### [~] R-10 RF-DETR 训练与 ONNX 导出（CPU 小样本真实冒烟已完成；GPU 生产训练仍待外部条件）
 - 现状：`RFDETRGenericONNXDetector`、`tools/rfdetr_ppe_pipeline.py`（check/train --export）、`PITSENTINEL_PPE_ARCH=rfdetr` 已就绪；本机无 PyTorch/GPU/标注数据集。
 - 要做（需 GPU 环境）：
   - 准备 COCO 格式 PPE/挖掘机数据集与类别映射；
@@ -144,6 +145,7 @@
   - 接入 `PITSENTINEL_PPE_MODEL` + `PITSENTINEL_PPE_ARCH=rfdetr` 做真实推理与评估。
 - 验收：真实训练日志 + 导出的 ONNX 可被通用检测器加载；模型不入库，只在文档记录命令/指标。
 - 备注：本机无法执行，标记 `[!]`，不阻塞其他条目。
+- **完成记录（v1.38.0，CPU 冒烟）**：本机无 GPU（`torch 2.16.0+cpu`，`cuda=False`），使用 `rfdetr 1.14.3` 在 3 训练/1 验证/1 测试的 512px COCO 小样例（仅 person 框）完成 `RFDETRNano(num_classes=1)` 1 epoch CPU 真实训练并导出 `rfdetr-nano.onnx`（109MB，`labels [1,300,2]`，不入库）；`tools/rfdetr_ppe_pipeline.py` 修复 `model_cls(num_classes=...)`/`class_names` 传递并新增 `--class-names/--num-classes/--grad-accum-steps/--num-workers`、`check.gpu_available`；`RFDETRGenericONNXDetector` 修复背景第 0 槽解码与逐类 sigmoid 多标签 top-k；导出的 ONNX 对样例图输出 17 个 person 框（最高置信 0.216，1 epoch 冒烟非精度）；单测 `tests/test_engineering_v138.py::RfDetrV138Tests`。边界：不是 GPU 生产训练/标注集验收，真实 PPE 多类训练与 mAP 评估仍需 GPU 与真实数据。
 
 #### [x] R-11 真实 OIDC 身份提供商联调
 - 现状：RBAC Key / HS256 JWT / OIDC RS256 验证代码已实现并有单测；没有接真实 IdP。
@@ -316,7 +318,7 @@
 | R-28 | HSE 完整闭环（巡检/危险源/事故/作业票/整改复核） | `[x]` | 已完成核心：巡检模板编号+逐项 criterion/result/action_taken+签名、findings_count；危险源 5×5 矩阵自动 risk_score/risk_level 与受控状态；作业票 hot_work/confined_space/height/lifting/excavation/electrical 审批/驳回/吊销；事故近失/轻/重/死亡分级+时间线+根因/纠正措施；工单 CAPA 复核接口 verify（复核人+复核说明+整改后证据引用，复核后关闭）；证据字段为引用文本，不含文件上传存储；独立 `/hse` 前端页已提供全流程操作 |
 | R-29 | 监管隐患编码映射与标准上报 | `[x]` | 已完成本地映射：`pitsentinel/regulatory.py` 18 类 RSK-001~018 全量；仅映射语义明确的 ppe→RSK-005、surcharge→RSK-012、edge→RSK-013/018；`/api/regulatory/codes` 与 `/api/regulatory/export?format=json|csv`（BOM），`submission_status` 恒为 `not_submitted`；真实监管平台上报需凭证后续对接，不伪造 |
 | R-30 | 摄像头按项目归属 + 真实视频链路 | `[~]` | 已完成：`cameras.project_id` 自动迁移、启动/更新/删除/列表按项目归属与过滤、非成员拦截；未完成：真实 RTSP 现场长稳与 GB/T 28181 网关联调报告，暂不宣称“视频已生产级纳管” |
-| R-31 | 安全行为模型扩展（抽烟/明火/临时用电/周界） | `[ ]` | 对标 DB34/T 5175 安全防范要求；需合规权重/公开数据集与实测报告，不用合成结果冒充实测 |
+| R-31 | 安全行为模型扩展（抽烟/明火/临时用电/周界） | `[~]` | v1.38.0 已接入 Apache-2.0 Fire-Detection-Engine（明火/烟雾）与 Smoking-detection-YOLO26s（吸烟）权重、行为事件进 `EdgePipeline`；公开 Fire 30+30 实测泛化有限（fire 21/30 argmax、2/30 >0.5），吸烟仅单图验证；真实工地评估集与现场阈值标定仍需外部数据，不宣称现场可用 |
 | R-32 | 证据/审计按项目分区与到期提醒 | `[x]` | `audit_log` 增 `project_id` 并可按项目过滤；对象存储归档 key 改为 `evidence/{project_id}/{alert_id}/...` 与 clips 前缀并兼容旧 key；`/api/reminders` 聚合 + `POST /api/reminders/dispatch` Webhook 外发（需配 `PITSENTINEL_REMINDER_WEBHOOK_URL` 或复用告警 Webhook）；`project_retention` 按项目保留策略与 `/api/projects/{id}/retention`、cleanup 支持项目清理（sensor_readings 无项目维度跳过并提示） |
 
 ### 13.3 当前真实状态
@@ -445,3 +447,15 @@
 - **真实后端验收**：`tools/demo_acceptance.py` 8/8 场景、12 条告警、version 1.37.0；Playwright 桌面 1440×1000 / 移动 390×844 截图 `docs/screenshots/v137-overview.png`、`docs/screenshots/v137-overview-mobile.png`，确认「后端已连接 · SQLite」与总览正常渲染。
 - **审计归档**：完整扫描方法、逐模块缺陷与修复、外部库替换、剩余 LOW 项复核、真实截图与外部边界见 [`docs/AUDIT_V1.37_FULL_SCAN.md`](AUDIT_V1.37_FULL_SCAN.md)。
 - **外部阻塞保持不变**：R-01、R-10、R-30 现场联调、R-31 真实权重/现场评估、R-23 真实工地数据、监管平台凭证；不伪造。
+
+
+---
+
+## 二十三、v1.38.0 计划书代码侧收口：合规姿态/行为权重接入与 RF-DETR 真实冒烟训练
+
+- **R-01 完成（合规姿态）**：`pitsentinel/pose.py` 新增 `RTMPoseEstimator`（`rtmlib 0.0.16` + RTMPose Body7 + YOLOX-M HumanArt，Apache-2.0，权重不入库）；`app.py` 支持 `PITSENTINEL_POSE_BACKEND=rtmpose`/`PITSENTINEL_RTMPOSE_MODEL`；真图 3 人骨架 + PPE 归属验证，截图 `docs/screenshots/live-pose-demo.png`；旧 YOLO-pose 路径保留。
+- **R-31 适配/模型侧完成（现场评估仍外部边界）**：`pitsentinel/behaviors.py` 新增 `FireSmokeClassifier`、`SmokingVisionDetector`、`CompositeBehaviorDetector`；`configs/safety_behaviors.json` 新增 `vision.fire_classifier`/`vision.smoking_classifier`；`EdgePipeline` 行为命中转事件并经 EventGate；明火样例 0.85 生成事件截图 `docs/screenshots/live-fire-behavior-demo.png`。**如实记录**：公开 Fire 验证集抽 30 fire + 30 normal，fire 集 argmax `[21,9,0]`、`fire>0.5` 仅 2/30，normal 集 29/30 正确；吸烟仅 1 张公开网页图 0.8074（不提交、不宣称工地可用）。
+- **R-10 代码侧/CPU 冒烟完成（GPU 生产训练仍外部边界）**：修复 `tools/rfdetr_ppe_pipeline.py` 类别数/类名参数与数据集目录校验；修复 `RFDETRGenericONNXDetector` 背景槽与多类 sigmoid 解码；CPU 1 epoch 3 图小样本真实训练导出 109MB ONNX（不入库），样例图 17 个低置信 person 框（最高 0.216）；新增 `tests/test_engineering_v138.py` 8 项。
+- **验证**：`pytest -q` 242 项 **240 passed / 2 skipped**；mypy 74 文件 0 错误；ruff 通过；bandit 中高危 0；compileall、`node --check`、`tools/build_web.py` 通过；`tools/demo_acceptance.py` 8/8 场景、12 条告警、version 1.38.0；桌面/移动真实后端截图 `docs/screenshots/v138-overview.png`、`v138-overview-mobile.png`。
+- **外部边界**：R-30 现场 RTSP/GB28181 设备联调、R-23 真实工地 IFC/监测/摄像头数据、监管平台正式上报凭证、R-31 真实工地评估集、R-10 GPU 生产训练与真实标注集；不伪造结果。
+- **详细计划/结果/边界**：见 [`docs/V1.38-CLOSEOUT-PLAN.md`](V1.38-CLOSEOUT-PLAN.md)。

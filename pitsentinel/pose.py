@@ -184,3 +184,98 @@ class YoloV8PoseONNXDetector:
         blob, scale, pad_x, pad_y = self._preprocess(image_bgr)
         outputs = self.session.run(None, {self.input_name: blob})
         return self._decode(outputs[0], scale, pad_x, pad_y, src_w, src_h)
+
+
+class RTMPoseEstimator:
+    """RTMPose 自顶向下姿态估计（Apache-2.0）。
+
+    使用开源 ``rtmlib`` 库（Apache-2.0）加载 YOLOX 人体检测 + RTMPose SimCC ONNX，
+    不再手写 SimCC 解码；输出仍转换为项目统一的 COCO-17 ``Pose`` 列表，可直接接入
+    ``EdgePipeline(pose_estimator=...)``、PPE 头部/躯干区域与骨架标注。
+
+    - 依赖：``pip install rtmlib``（或至少 ``--no-deps`` 且已安装 opencv/onnxruntime）
+    - 权重：OpenMMLab RTMPose Body7 COCO-17（Apache-2.0），脚本
+      ``models/download_pose_model.sh`` 下载并解压到 models/。
+    """
+
+    def __init__(
+        self,
+        model_path: str | Path,
+        det_model_path: str | Path,
+        conf_threshold: float = 0.5,
+        input_size: tuple[int, int] = (192, 256),
+        det_input_size: tuple[int, int] = (640, 640),
+        device: str = "cpu",
+        backend: str = "onnxruntime",
+        det_model: Any = None,
+        pose_model: Any = None,
+    ) -> None:
+        self.conf_threshold = float(conf_threshold)
+        self.input_size = input_size
+        self.det_input_size = det_input_size
+        if det_model is not None and pose_model is not None:
+            self._det = det_model
+            self._pose = pose_model
+            return
+        pose_path = Path(model_path)
+        det_path = Path(det_model_path)
+        if not pose_path.exists():
+            raise FileNotFoundError(f"RTMPose ONNX model not found: {pose_path}")
+        if not det_path.exists():
+            raise FileNotFoundError(f"RTMPose person detector ONNX not found: {det_path}")
+        try:
+            from rtmlib import RTMPose, YOLOX
+        except ImportError as exc:
+            raise RuntimeError(
+                "RTMPose 后端需要 rtmlib（Apache-2.0）：pip install rtmlib"
+            ) from exc
+        self._det = YOLOX(
+            str(det_path), model_input_size=det_input_size, det_mode="human",
+            backend=backend, device=device,
+        )
+        self._pose = RTMPose(
+            str(pose_path), model_input_size=input_size,
+            backend=backend, device=device,
+        )
+
+    @staticmethod
+    def _pose_from_keypoints(keypoints: np.ndarray, scores: np.ndarray, src_w: int, src_h: int) -> Pose | None:
+        kpts = np.asarray(keypoints, dtype=float).reshape(17, 2)
+        sc = np.asarray(scores, dtype=float).reshape(17)
+        visible = sc >= 0.3
+        if not np.any(visible):
+            return None
+        pts = kpts[visible]
+        x1, y1 = float(pts[:, 0].min()), float(pts[:, 1].min())
+        x2, y2 = float(pts[:, 0].max()), float(pts[:, 1].max())
+        pad = 0.08 * max(x2 - x1, y2 - y1, 1.0)
+        x1, y1 = max(0.0, x1 - pad), max(0.0, y1 - pad)
+        x2, y2 = min(float(src_w), x2 + pad), min(float(src_h), y2 + pad)
+        if x2 <= x1 or y2 <= y1:
+            return None
+        arr = np.concatenate([kpts, sc[:, None]], axis=1)
+        arr[:, 0] = np.clip(arr[:, 0], 0, src_w)
+        arr[:, 1] = np.clip(arr[:, 1], 0, src_h)
+        # 置信度用可见关键点均值，避免全身平均分偏低导致匹配阈值不稳定
+        confident = sc[sc >= 0.3]
+        return Pose(bbox=(x1, y1, x2, y2), confidence=float(confident.mean()), keypoints=arr)
+
+    def infer_poses(self, image_bgr: np.ndarray) -> list[Pose]:
+        if image_bgr is None or getattr(image_bgr, "size", 0) == 0:
+            return []
+        src_h, src_w = image_bgr.shape[:2]
+        bboxes = self._det(image_bgr)
+        if bboxes is None or len(bboxes) == 0:
+            return []
+        keypoints, scores = self._pose(image_bgr, bboxes=bboxes)
+        kps = np.asarray(keypoints)
+        scs = np.asarray(scores)
+        if kps.ndim == 2:  # 单个姿态 (17,2)
+            kps, scs = kps[None, ...], scs[None, ...]
+        poses: list[Pose] = []
+        for kp, sc in zip(kps, scs, strict=True):
+            pose = self._pose_from_keypoints(kp, sc, src_w, src_h)
+            if pose is not None and pose.confidence >= self.conf_threshold:
+                poses.append(pose)
+        poses.sort(key=lambda p: p.confidence, reverse=True)
+        return poses

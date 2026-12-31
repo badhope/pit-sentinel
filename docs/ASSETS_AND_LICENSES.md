@@ -47,3 +47,12 @@
 | cannon-es | 0.20.0 | MIT | 刚体物理世界（重力、碰撞、摩擦、冲量） |
 | ECharts | 5.5.1 | Apache-2.0 | 业务图表（与三维场景独立） |
 | FastAPI / SQLite 等后端依赖 | 见 `requirements.txt` | 各依赖原始许可 | 后端服务与数据台账 |
+| rtmlib | 0.0.16 | Apache-2.0 | RTMPose/YOLOX ONNX 推理封装（`RTMPoseEstimator`） |
+
+## 6. v1.38.0 外部模型权重（可选，不入库/不入压缩包）
+
+| 模型 | 来源 | 许可 | 用途与边界 |
+|---|---|---|---|
+| RTMPose Body7 (COCO-17) + YOLOX-M HumanArt ONNX | Hugging Face `Tau-J/RTMPose`；运行时 `rtmlib` | Apache-2.0 | 姿态骨架与 PPE 关键点区域；单张公开工地样例验证 3 人，未做工地多工况精度评估 |
+| Fire-Detection-Engine-ONNX（量化） | Hugging Face `prithivMLmods/Fire-Detection-Engine-ONNX` | Apache-2.0（模型卡） | 明火/烟雾 3 类分类；公开 30+30 集泛化有限，仅演示/适配验证，不宣称现场可用 |
+| Smoking-detection-YOLO26s（本地导出 ONNX） | Hugging Face `basant18/Smoking-detection-YOLO26s` | Apache-2.0（模型卡） | 吸烟检测；仅 1 张公开网页测试图验证（该图不提交），未做工地评估 |

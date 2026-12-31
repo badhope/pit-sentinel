@@ -10,6 +10,9 @@ import os
 from pathlib import Path
 from typing import Any
 
+import cv2
+import numpy as np
+
 CONFIG_PATH = Path(__file__).resolve().parent.parent / "configs" / "safety_behaviors.json"
 
 
@@ -82,11 +85,31 @@ def model_status(config: dict[str, Any] | None = None, env: dict[str, str] | Non
     env_key = str(vision.get("model_env") or "PITSENTINEL_BEHAVIOR_MODEL")
     model_path = str(env_map.get(env_key) or "").strip()
     ready = bool(model_path and Path(model_path).is_file())
+    fire_cfg = vision.get("fire_classifier") or {}
+    fire_env = str(fire_cfg.get("model_env") or "PITSENTINEL_FIRE_MODEL")
+    fire_path = str(env_map.get(fire_env) or "").strip()
+    fire_ready = bool(fire_path and Path(fire_path).is_file())
+    smoke_cfg = vision.get("smoking_classifier") or {}
+    smoke_env = str(smoke_cfg.get("model_env") or "PITSENTINEL_SMOKING_MODEL")
+    smoke_path = str(env_map.get(smoke_env) or "").strip()
+    smoke_ready = bool(smoke_path and Path(smoke_path).is_file())
     return {
         "configured_env": env_key, "model_path": model_path, "model_ready": ready,
         "classes": sorted((vision.get("classes") or {}).keys()),
-        "status": "ready" if ready else "rule_ready_model_missing",
-        "boundary": "无合规权重时不执行视觉推理；仅提供传感器规则与类别映射。",
+        "status": "ready" if ready or fire_ready or smoke_ready else "rule_ready_model_missing",
+        "fire_model": {
+            "configured_env": fire_env, "model_path": fire_path, "model_ready": fire_ready,
+            "license": fire_cfg.get("license", ""), "source": fire_cfg.get("source", ""),
+            "status": "ready" if fire_ready else "model_missing",
+            "labels": fire_cfg.get("labels", {}),
+        },
+        "smoking_model": {
+            "configured_env": smoke_env, "model_path": smoke_path, "model_ready": smoke_ready,
+            "license": smoke_cfg.get("license", ""), "source": smoke_cfg.get("source", ""),
+            "status": "ready" if smoke_ready else "model_missing",
+            "class_names": smoke_cfg.get("class_names", []),
+        },
+        "boundary": "未配置合规权重时不执行视觉推理；仅提供传感器规则、类别映射与模型就绪状态。",
     }
 
 
@@ -133,3 +156,155 @@ def build_behavior_detector(env: dict[str, str] | None = None, config: dict[str,
     if not path or not Path(path).is_file():
         return None
     return BehaviorVisionDetector(path, config=cfg)
+
+
+class FireSmokeClassifier:
+    """Apache-2.0 Fire-Detection-Engine ViT 整帧分类器：输出 open_flame / smoke 行为草案。
+
+    模型：prithivMLmods/Fire-Detection-Engine-ONNX（Apache-2.0，ONNX 量化版约 87MB）。
+    输入 224×224 RGB，归一化到 [-1,1]，输出 3 类 logits：
+    0=Fire Needed Action -> open_flame，1=Normal Conditions -> 忽略，2=Smoky Environment -> smoke。
+    这里只做真实模型推理与类别映射；没有真实工地验证前不声称现场精度。
+    """
+
+    def __init__(
+        self,
+        model_path: str | Path,
+        config: dict[str, Any] | None = None,
+        conf_threshold: float | None = None,
+        session: Any = None,
+    ) -> None:
+        self.config = config or load_config()
+        self.fire_cfg = (self.config.get("vision", {}).get("fire_classifier") or {})
+        self.labels = dict(self.fire_cfg.get("labels") or {})
+        self.classes_cfg = self.config.get("vision", {}).get("classes") or {}
+        self.conf_threshold = float(
+            self.fire_cfg.get("confidence_min", 0.45) if conf_threshold is None else conf_threshold
+        )
+        size = self.fire_cfg.get("input_size") or [224, 224]
+        self.input_size = (int(size[0]), int(size[1]))
+        self.mean = np.asarray(self.fire_cfg.get("mean") or [0.5, 0.5, 0.5], dtype=np.float32)
+        self.std = np.asarray(self.fire_cfg.get("std") or [0.5, 0.5, 0.5], dtype=np.float32)
+        if session is not None:
+            self._session = session
+        else:
+            path = Path(model_path)
+            if not path.is_file():
+                raise FileNotFoundError(f"Fire/Smoke ONNX 模型不存在：{path}")
+            import onnxruntime as ort
+            self._session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+        self._input_name = self._session.get_inputs()[0].name
+
+    def classify(self, image_bgr: Any) -> dict[str, Any]:
+        if image_bgr is None or getattr(image_bgr, "size", 0) == 0:
+            return {"label": "normal", "class_name": "", "confidence": 0.0, "probabilities": [0.0, 0.0, 0.0]}
+        rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
+        resized = cv2.resize(rgb, self.input_size, interpolation=cv2.INTER_LINEAR).astype(np.float32) / 255.0
+        norm = (resized - self.mean) / self.std
+        tensor = norm.transpose(2, 0, 1)[None, ...].astype(np.float32)
+        logits = np.asarray(self._session.run(None, {self._input_name: tensor})[0])[0]
+        logits = logits.astype(np.float64)
+        exp = np.exp(logits - float(logits.max()))
+        probs = exp / exp.sum()
+        idx = int(np.argmax(probs))
+        raw_label = str(self.labels.get(str(idx), "normal"))
+        return {
+            "label": raw_label, "idx": idx,
+            "confidence": float(probs[idx]),
+            "probabilities": [float(p) for p in probs],
+            "class_name": "" if raw_label == "normal" else raw_label,
+        }
+
+    def infer(self, image_bgr: Any) -> list[dict[str, Any]]:
+        pred = self.classify(image_bgr)
+        name = str(pred.get("class_name") or "")
+        conf = float(pred.get("confidence") or 0.0)
+        if not name or conf < self.conf_threshold:
+            return []
+        mapped = map_vision_detections(
+            [{"class_name": name, "confidence": conf}], self.config
+        )
+        for item in mapped:
+            item["source"] = "fire_smoke_classifier"
+            item["model"] = "Fire-Detection-Engine-ONNX"
+            item["probabilities"] = pred.get("probabilities", [])
+        return mapped
+
+
+def build_fire_smoke_classifier(
+    env: dict[str, str] | None = None,
+    config: dict[str, Any] | None = None,
+    model_path: str | Path | None = None,
+) -> FireSmokeClassifier | None:
+    """按 PITSENTINEL_FIRE_MODEL 构建明火/烟雾分类器；未配置或文件不存在返回 None。"""
+    cfg = config or load_config()
+    env_map = env if env is not None else os.environ
+    fire_cfg = cfg.get("vision", {}).get("fire_classifier") or {}
+    env_key = str(fire_cfg.get("model_env") or "PITSENTINEL_FIRE_MODEL")
+    path = str(model_path or env_map.get(env_key) or "").strip()
+    if not path or not Path(path).is_file():
+        return None
+    return FireSmokeClassifier(path, config=cfg)
+
+
+class SmokingVisionDetector:
+    """Apache-2.0 权重吸烟/香烟烟雾 YOLO ONNX 行为检测器。
+
+    模型：basant18/Smoking-detection-YOLO26s 导出 ONNX（weights 标注 Apache-2.0；
+    推理仅依赖 onnxruntime，不依赖 ultralytics/torch）。输出类别 ``smoke`` 映射为
+    项目行为规则 ``smoking``。没有真实工地评估前不声称现场精度。
+    """
+
+    def __init__(self, model_path: str | Path, config: dict[str, Any] | None = None,
+                 conf_threshold: float | None = None, session: Any = None) -> None:
+        self.config = config or load_config()
+        cfg = self.config.get("vision", {}).get("smoking_classifier") or {}
+        class_names = list(cfg.get("class_names") or ["smoke"])
+        schema_map = dict(cfg.get("schema_map") or {"smoke": "smoking"})
+        conf = float(cfg.get("confidence_min", 0.45) if conf_threshold is None else conf_threshold)
+        size = cfg.get("input_size") or [640, 640]
+        from pitsentinel.detector import YoloV8ONNXDetector
+        self._detector = YoloV8ONNXDetector(
+            model_path=None if session is not None else model_path,
+            class_names=class_names, schema_map=schema_map,
+            conf_threshold=conf, input_size=(int(size[0]), int(size[1])),
+            session=session, resize_mode=str(cfg.get("resize_mode") or "letterbox"),
+        )
+
+    def infer(self, image_bgr: Any) -> list[dict[str, Any]]:
+        dets = self._detector.infer(image_bgr)
+        # 使用 schema_map 后的 label（smoke -> smoking），避免与明火烟雾类别 smoke 混淆
+        rows = [{"class_name": getattr(d, "label", "") or getattr(d, "raw_class", ""), "confidence": d.confidence, "bbox": d.bbox} for d in dets]
+        out = map_vision_detections(rows, self.config)
+        for item in out:
+            item["source"] = "smoking_yolo_onnx"
+            item["model"] = "Smoking-detection-YOLO26s-ONNX"
+        return out
+
+
+def build_smoking_detector(
+    env: dict[str, str] | None = None,
+    config: dict[str, Any] | None = None,
+    model_path: str | Path | None = None,
+) -> SmokingVisionDetector | None:
+    cfg = config or load_config()
+    env_map = env if env is not None else os.environ
+    cfg_v = cfg.get("vision", {}).get("smoking_classifier") or {}
+    env_key = str(cfg_v.get("model_env") or "PITSENTINEL_SMOKING_MODEL")
+    path = str(model_path or env_map.get(env_key) or "").strip()
+    if not path or not Path(path).is_file():
+        return None
+    return SmokingVisionDetector(path, config=cfg)
+
+
+class CompositeBehaviorDetector:
+    """组合多个行为检测器（明火/烟雾分类 + 吸烟 YOLO + 通用行为 YOLO），逐帧合并结果。"""
+
+    def __init__(self, detectors: list[Any]) -> None:
+        self.detectors = list(detectors)
+
+    def infer(self, image_bgr: Any) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for det in self.detectors:
+            out.extend(det.infer(image_bgr))
+        return out

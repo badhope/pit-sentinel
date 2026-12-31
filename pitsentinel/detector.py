@@ -419,6 +419,7 @@ class RFDETRGenericONNXDetector:
         input_size: tuple[int, int] = (384, 384),
         session: Any = None,
         input_name: str | None = None,
+        background_class_id: int | None = None,
     ) -> None:
         if session is None:
             if model_path is None:
@@ -434,6 +435,7 @@ class RFDETRGenericONNXDetector:
         self.schema_map = dict(schema_map if schema_map is not None else PPE_SCHEMA_MAP)
         self.conf_threshold = float(conf_threshold)
         self.input_size = input_size
+        self.background_class_id = background_class_id
         self.mean = np.array([0.485, 0.456, 0.406], dtype=np.float32).reshape(1, 1, 3)
         self.std = np.array([0.229, 0.224, 0.225], dtype=np.float32).reshape(1, 1, 3)
 
@@ -454,23 +456,49 @@ class RFDETRGenericONNXDetector:
             raise ValueError(f"RF-DETR dets 形状不支持：{det_arr.shape}")
         if logits.ndim != 2 or logits.shape[0] != det_arr.shape[0]:
             raise ValueError(f"RF-DETR labels 形状不支持：{logits.shape}")
-        # 较稳定 sigmoid（与 RF-DETR 二值/多标签输出一致）；若已是 0..1 概率也可直接使用
-        in_range = bool(np.all((logits >= 0.0) & (logits <= 1.0)))
-        probs = logits if in_range else 1.0 / (1.0 + np.exp(-np.clip(logits, -30.0, 30.0)))
+        # 自定义训练的 rf-detr（COCO 1-based 类别）常带一个背景槽位（C = num_classes + 1）；
+        # 默认第 0 槽为背景，去掉后再做逐类 sigmoid（RF-DETR 不是 softmax/argmax）。
+        if logits.shape[1] == len(self.class_names) + 1:
+            bg = 0 if self.background_class_id is None else int(self.background_class_id)
+            if bg < 0:
+                bg += logits.shape[1]
+            if not 0 <= bg < logits.shape[1]:
+                raise ValueError(f"background_class_id 越界：{self.background_class_id}")
+            logits = np.delete(logits, bg, axis=1)
+        elif logits.shape[1] != len(self.class_names):
+            raise ValueError(
+                f"RF-DETR labels 类别槽位 {logits.shape[1]} 与 class_names {len(self.class_names)} 不匹配"
+            )
+        probs = 1.0 / (1.0 + np.exp(-np.clip(logits, -30.0, 30.0)))
+        num_queries, num_classes = probs.shape
+        if num_queries == 0 or num_classes == 0:
+            return []
+        # RF-DETR 导出后每类独立 sigmoid：把 (Q, C) 拉平取 top-k，而不是每行 argmax，
+        # 否则一个 query 同时命中多类时其余类别会被静默丢弃。
+        flat = probs.reshape(-1)
+        k = min(flat.size, max(1, num_queries * min(num_classes, 4)))
+        top_idx = np.argpartition(-flat, k - 1)[:k]
+        top_idx = top_idx[np.argsort(-flat[top_idx])]
         results: list[Detection] = []
-        for i in range(probs.shape[0]):
-            cls_idx = int(np.argmax(probs[i]))
-            score = float(probs[i, cls_idx])
+        seen: set[tuple[str, int, int, int, int]] = set()
+        for idx in top_idx:
+            score = float(flat[idx])
             if score < self.conf_threshold:
-                continue
-            cx, cy, bw, bh = [float(v) for v in det_arr[i, :4]]
+                break
+            q = int(idx // num_classes)
+            c = int(idx % num_classes)
+            cx, cy, bw, bh = [float(v) for v in det_arr[q, :4]]
             x1 = max(0.0, (cx - bw / 2.0) * src_w)
             y1 = max(0.0, (cy - bh / 2.0) * src_h)
             x2 = min(float(src_w), (cx + bw / 2.0) * src_w)
             y2 = min(float(src_h), (cy + bh / 2.0) * src_h)
             if x2 <= x1 or y2 <= y1:
                 continue
-            raw_name = self.class_names[cls_idx] if cls_idx < len(self.class_names) else f"class_{cls_idx}"
+            raw_name = self.class_names[c]
+            key = (raw_name, int(x1), int(y1), int(x2), int(y2))
+            if key in seen:
+                continue
+            seen.add(key)
             label = self.schema_map.get(raw_name, raw_name)
             results.append(Detection(label=label, raw_class=raw_name, confidence=score, bbox=(x1, y1, x2, y2)))
         results.sort(key=lambda d: d.confidence, reverse=True)

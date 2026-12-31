@@ -149,7 +149,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.37.0",
+    version="1.38.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -682,16 +682,47 @@ def _build_camera_pipeline(camera_id: str) -> EdgePipeline:
             excavator_model if excavator_model.exists() else None,
             conf_threshold=conf,
         )
-    pose_estimator = None
-    pose_model_raw = os.environ.get("PITSENTINEL_POSE_MODEL", "").strip()
-    if pose_model_raw:
-        pose_path = Path(pose_model_raw)
-        if not pose_path.exists():
-            raise RuntimeError(f"未找到姿态关键点 ONNX 模型：{pose_path}")
-        from pitsentinel.pose import YoloV8PoseONNXDetector
-        pose_estimator = YoloV8PoseONNXDetector(
-            pose_path, conf_threshold=float(os.environ.get("PITSENTINEL_POSE_CONF", "0.5"))
+    pose_estimator: Any = None
+    pose_backend = os.environ.get("PITSENTINEL_POSE_BACKEND", "").strip().lower()
+    rtmpose_raw = os.environ.get("PITSENTINEL_RTMPOSE_MODEL", "").strip()
+    if pose_backend == "rtmpose" or rtmpose_raw:
+        rtmpose_path = Path(rtmpose_raw or str(BASE_DIR / "models" / "rtmpose_m_body7.onnx"))
+        rtmpose_det_raw = os.environ.get("PITSENTINEL_RTMPOSE_DET_MODEL", "").strip()
+        rtmpose_det = Path(rtmpose_det_raw or str(BASE_DIR / "models" / "yolox_m_humanart.onnx"))
+        if not rtmpose_path.exists():
+            raise RuntimeError(
+                f"未找到 RTMPose 姿态 ONNX 模型：{rtmpose_path}；请运行 models/download_pose_model.sh"
+            )
+        if not rtmpose_det.exists():
+            raise RuntimeError(
+                f"未找到 RTMPose 人体检测 ONNX 模型：{rtmpose_det}；请运行 models/download_pose_model.sh"
+            )
+        from pitsentinel.pose import RTMPoseEstimator
+        pose_estimator = RTMPoseEstimator(
+            rtmpose_path, rtmpose_det,
+            conf_threshold=float(os.environ.get("PITSENTINEL_POSE_CONF", "0.5")),
         )
+    else:
+        pose_model_raw = os.environ.get("PITSENTINEL_POSE_MODEL", "").strip()
+        if pose_model_raw:
+            pose_path = Path(pose_model_raw)
+            if not pose_path.exists():
+                raise RuntimeError(f"未找到姿态关键点 ONNX 模型：{pose_path}")
+            from pitsentinel.pose import YoloV8PoseONNXDetector
+            pose_estimator = YoloV8PoseONNXDetector(
+                pose_path, conf_threshold=float(os.environ.get("PITSENTINEL_POSE_CONF", "0.5"))
+            )
+    behavior_parts = [
+        x for x in (
+            behavior_mod.build_fire_smoke_classifier(),
+            behavior_mod.build_smoking_detector(),
+            behavior_mod.build_behavior_detector(),
+        ) if x is not None
+    ]
+    behavior_detector = (
+        behavior_mod.CompositeBehaviorDetector(behavior_parts) if len(behavior_parts) > 1
+        else (behavior_parts[0] if behavior_parts else None)
+    )
     return EdgePipeline(
         detector=detector,
         engine=engine,
@@ -704,6 +735,7 @@ def _build_camera_pipeline(camera_id: str) -> EdgePipeline:
         lines=_load_camera_lines() or None,
         review=os.environ.get("PITSENTINEL_REVIEW", "0") in {"1", "true", "True"},
         pose_estimator=pose_estimator,
+        behavior_detector=behavior_detector,
     )
 
 

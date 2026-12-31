@@ -42,3 +42,27 @@
 - 下载：`bash models/download_ppe_model.sh`（12MB，不随仓库/压缩包分发；需在公开使用时保留 CC-BY-4.0 署名）
 - 接入：`PITSENTINEL_PPE_MODEL=models/ppe_construction_yolov8n.onnx`、`PITSENTINEL_PPE_RESIZE=stretch`；摄像管线自动启用 PPE 归属 + 平滑，模型输出 `Hardhat/Safety Vest` 经 `ppe.py` 归属到人员后生成 `no_helmet/no_vest` 触发 R6。
 - 实测：在真实施工人员图片上可输出 `Hardhat/Person/Safety Vest/NO-Safety Vest` 等类别，`EdgePipeline(enable_ppe_assignment=True)` 可触发 R6「未穿反光背心」事件。
+
+
+## RTMPose Body7 + YOLOX-M HumanArt（Apache-2.0，可选姿态权重，v1.38.0）
+
+- 来源：Hugging Face `Tau-J/RTMPose`（OpenMMLab RTMPose 官方 ONNX 导出），模型卡标注 **Apache-2.0**
+- 文件与下载：
+  - `models/rtmpose_m_body7.onnx`（52MB）：`rtmposev1/onnx_sdk/rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504.zip`
+  - `models/yolox_m_humanart.onnx`（97MB）：`rtmposev1/onnx_sdk/yolox_m_8xb8-300e_humanart-c2c7a14a.zip`
+  - 一键：`bash models/download_pose_model.sh`（并 `pip install rtmlib>=0.0.16`）
+- 接入：`PITSENTINEL_POSE_BACKEND=rtmpose`（或 `PITSENTINEL_RTMPOSE_MODEL=...`）；`RTMPoseEstimator` 用 `rtmlib` 跑 YOLOX 人体检测 + RTMPose SimCC，输出统一 COCO-17 `Pose`，不会在无人体框时回退整图造姿态。
+- 实测：`samples/ppe_eval_base.jpg`（2047×1152）检出 3 个 Pose（conf 0.789/0.784/0.745），接入 `EdgePipeline(enable_ppe_assignment=True)` 后 3 人 `has_pose=true`；截图 `docs/screenshots/live-pose-demo.png`。模型文件不入库/压缩包；单张样例验证不代表真实工地多工况精度。
+
+## Fire-Detection-Engine（Apache-2.0，明火/烟雾分类，v1.38.0）
+
+- 来源：Hugging Face `prithivMLmods/Fire-Detection-Engine-ONNX`，量化 ONNX `onnx/model_quantized.onnx`（87MB），模型卡 **Apache-2.0**
+- 类别：`0=open_flame, 1=normal, 2=smoke`；输入 1×3×224×224 RGB，`(x/255-0.5)/0.5`；默认阈值 0.45
+- 下载：`bash models/download_behavior_model.sh` 或手动放到 `models/fire_detection_engine.onnx`；`PITSENTINEL_FIRE_MODEL` 可覆盖路径
+- 实测与局限：公开 fire 样例 `open_flame=0.85` 能触发 `EdgePipeline` 行为事件（截图 `docs/screenshots/live-fire-behavior-demo.png`）；**在公开 Fire 验证集抽 30 fire + 30 normal 实测，fire 仅 21/30 argmax 为 fire、2/30 概率 >0.5，normal 集 29/30 正确——量化模型泛化有限，只作演示/适配验证，不可宣称现场可用**。完整 fp32 权重（343MB）未入库。
+
+## Smoking-detection-YOLO26s（Apache-2.0 权重，吸烟检测，v1.38.0）
+
+- 来源：Hugging Face `basant18/Smoking-detection-YOLO26s` 的 `weights/best.pt`，权重卡标注 **Apache-2.0**；本地用 `ultralytics 8.4.268` 导出 ONNX（37MB）
+- 类别：`smoke` → schema 映射 `smoking`（RSK-011）；`PITSENTINEL_SMOKING_MODEL=models/smoking_yolov26s.onnx`；`download_behavior_model.sh` 在本机已装 `ultralytics`+`onnx` 时会下载 `.pt` 并导出
+- 实测与局限：单张公开网页测试图检出 `smoking=0.8074`（图版权不明，仅本地测试，未提交/未外发）；对两张本仓库工地样例与一张公开标签拼图无检出；**仅单图验证，未做工地评估/误报率统计**。

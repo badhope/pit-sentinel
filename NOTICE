@@ -47,3 +47,26 @@ https://huggingface.co/mancalazure/construction-ppe-safety
 License: CC BY 4.0 (see model card and data.yaml; base dataset Roboflow Universe construction-site-safety v28, CC BY 4.0)
 Usage: optional external ONNX weights downloaded by models/download_ppe_model.sh; not committed to this repository.
 Classes (index order): Hardhat, Mask, NO-Hardhat, NO-Mask, NO-Safety Vest, Person, Safety Cone, Safety Vest, machinery, vehicle
+
+
+Model Notice — RTMPose / rtmlib (not bundled in repository)
+
+RTMPose Body7 (COCO-17) and YOLOX-M HumanArt ONNX, via Hugging Face Tau-J/RTMPose
+https://huggingface.co/Tau-J/RTMPose
+Upstream: OpenMMLab RTMPose / MMDeploy (Apache-2.0)
+Runtime wrapper: rtmlib (Apache-2.0), https://github.com/Tau-J/rtmlib
+Usage: optional external ONNX weights downloaded by models/download_pose_model.sh; not committed to this repository.
+
+Model Notice — Fire-Detection-Engine (not bundled in repository)
+
+prithivMLmods/Fire-Detection-Engine-ONNX
+https://huggingface.co/prithivMLmods/Fire-Detection-Engine-ONNX
+License: Apache-2.0 (model card)
+Usage: optional external quantized ONNX weights (open_flame / normal / smoke), downloaded by models/download_behavior_model.sh; not committed.
+
+Model Notice — Smoking-detection-YOLO26s (not bundled in repository)
+
+basant18/Smoking-detection-YOLO26s
+https://huggingface.co/basant18/Smoking-detection-YOLO26s
+License: Apache-2.0 (model card)
+Usage: optional external YOLO weights (class: smoke; exported to ONNX locally), downloaded by models/download_behavior_model.sh; not committed.
