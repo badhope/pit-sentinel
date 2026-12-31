@@ -406,6 +406,7 @@
 - **回归测试**：新增 `tests/test_engineering_v135.py` 3 项，覆盖模块边界、告警/工单跨项目 403 与列表过滤、本项目告警转工单幂等/流转/复核、Agent 路由响应。
 - **验证**：全量 214 项 213 passed / 1 skipped；E2E 1 passed；`ruff check .`、`node --check`、`python3 tools/build_web.py` 一致性通过；真实后端 `tools/demo_acceptance.py` 8/8 场景、12 条告警并重拍桌面/移动端截图。
 - **真实界面验收（2026-12-31）**：真实 uvicorn + 临时 SQLite 跑完 8/8 演示场景（12 条告警），Playwright 桌面 1440×1000 / 移动 390×844 确认告警/工单/Agent 路由抽离后总览与告警列表正常渲染；截图 `docs/screenshots/v135-overview.png`、`docs/screenshots/v135-overview-mobile.png`。
+- **真实界面验收（2026-12-31）**：真实 uvicorn + 临时 SQLite 跑完 8/8 演示场景（12 条告警），Playwright 桌面 1440×1000 / 移动 390×844 截图正常渲染“后端已连接 · SQLite”总览；截图 `docs/screenshots/v136-overview.png`、`docs/screenshots/v136-overview-mobile.png`。
 - **外部阻塞保持不变**：R-01、R-10、R-30 现场联调、R-31 真实权重/现场评估、R-23 真实工地数据、监管平台凭证；不伪造。
 
 
@@ -419,3 +420,14 @@
 - **回归测试**：新增 `tests/test_engineering_v135.py` 3 项，覆盖模块边界、抽离后告警/工单跨项目隔离与幂等转单、Agent 路由可响应。
 - **验证**：全量 214 项 213 passed / 1 skipped；`ruff check .`、`node --check`、`python3 tools/build_web.py` 一致性通过。
 - **外部阻塞保持**：R-01、R-10、R-30 现场联调、R-31 真实权重/现场评估、R-23 真实工地数据、监管平台凭证；不伪造。
+
+---
+
+## 二十一、v1.36.0 后端模块化继续：运维/传感/资产/审计/指标与配置评估路由抽离
+
+- **新增 `pitsentinel/ops_api.py`**：多工程域列表/演示、传感器列表/概览/历史、知识图谱、设备资产列表/心跳、审计列表、`/api/metrics` 聚合指标，抽为 `build_ops_router` 工厂；全部依赖（Store、DomainRegistry、AgentService、Engine、ObjectStore、PgMirror、AuthManager、Observability 等）通过 getter 注入，保持测试可替换。
+- **新增 `pitsentinel/config_eval_api.py`**：检测评估 summary/detections/cases 与规则阈值读取/更新/回滚，抽为 `build_config_eval_router` 工厂；阈值写操作继续要求 `config.edit` / `config.rollback` 权限。
+- **装配层继续收敛**：`app.py` 从约 1399 行降到约 1219 行，保留装配、生命周期、健康检查、实时帧接入、态势/预测/报告/诊断与演示主流程。
+- **回归测试**：新增 `tests/test_engineering_v136.py` 3 项，覆盖模块边界、传感器/审计项目隔离与指标版本、阈值与评估权限校验。
+- **验证**：全量 217 项 216 passed / 1 skipped；`ruff check .`、`node --check`、`python3 tools/build_web.py` 一致性通过；真实后端演示验收与截图见下。
+- **外部阻塞保持不变**：R-01、R-10、R-30 现场联调、R-31 真实权重/现场评估、R-23 真实工地数据、监管平台凭证；不伪造。

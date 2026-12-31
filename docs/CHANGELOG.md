@@ -116,3 +116,8 @@
 - 新增 `pitsentinel/agent_api.py`（`build_agent_router`）：Agent 状态、任务、SSE 流、取消、审批、派单任务与指标路由工厂。
 - `app.py` 从 1828 行收敛到约 1399 行，删除已迁出的重复路由块；新增 `tests/test_engineering_v135.py` 3 项；全量 213 passed / 1 skipped。
 - `tools/demo_acceptance.py` 截图路径解析修复（相对目录按仓库根解析、目录外路径不再抛 `relative_to` 异常）；真实后端验收 8/8 场景、12 条告警，新增 `docs/screenshots/acceptance-overview.png`、`docs/screenshots/acceptance-overview-mobile.png`。
+
+## v1.36.0 后端模块化继续：运维/传感/资产/审计/指标与配置评估路由抽离
+
+- 新增 `pitsentinel/ops_api.py`（`build_ops_router`）与 `pitsentinel/config_eval_api.py`（`build_config_eval_router`），承接工程域、传感器、图谱、资产、审计、系统指标、检测评估与阈值配置路由。
+- `app.py` 收敛至约 1219 行；新增 `tests/test_engineering_v136.py` 3 项回归；全量 216 passed / 1 skipped。

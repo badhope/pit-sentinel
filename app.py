@@ -21,18 +21,13 @@ from pitsentinel.agent.config import AgentSettings
 from pitsentinel.agent.mcp_server import create_mcp_app
 from pitsentinel.agent.orchestrator import AgentService
 from pitsentinel import access as access_mod
-from pitsentinel.api_models import (
-    ThresholdConfigPayload,
-    ConfigRollbackPayload,
-    AssetHeartbeatPayload,
-    DetectionEvalPayload,
-    EvaluationCaseIn,
-)
 from pitsentinel.hse_api import build_hse_router
 from pitsentinel.camera_api import build_camera_router
 from pitsentinel.asset_project_api import build_asset_project_router
 from pitsentinel.alert_api import build_alert_router
 from pitsentinel.agent_api import build_agent_router
+from pitsentinel.ops_api import build_ops_router
+from pitsentinel.config_eval_api import build_config_eval_router
 from pitsentinel.auth import ROLE_PERMISSIONS, AuthManager
 from pitsentinel import behaviors as behavior_mod
 from pitsentinel.camera_manager import CameraManager
@@ -153,7 +148,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.35.0",
+    version="1.36.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -1188,210 +1183,35 @@ def reset_demo(project_id: str = "default", _auth: None = Depends(require_write_
 
 # ---------- 多工程场景域 / 传感器时序 / 审计 / 工业级可观测接口 ----------
 
-@app.get("/api/domains")
-def list_domains() -> dict[str, Any]:
-    return {"items": domain_registry.list()}
+app.include_router(build_ops_router(
+    get_store=lambda: store,
+    get_domain_registry=lambda: domain_registry,
+    get_agent_service=get_agent_service,
+    ensure_assets_seeded=ensure_assets_seeded,
+    ingest_frame=ingest_frame,
+    write_auth=require_write_auth,
+    require_permission=require_permission,
+    read_scope=_read_scope,
+    get_engine=lambda: engine,
+    get_app_version=lambda: app.version,
+    app_started_at=APP_STARTED_AT,
+    get_pg_mirror=lambda: pg_mirror,
+    get_object_store=lambda: object_store,
+    get_auth=lambda: auth,
+    get_obs=lambda: obs,
+    core_settings=CORE_SETTINGS,
+    cors_origins=CORS_ORIGINS,
+    evidence_min_interval_s=EVIDENCE_MIN_INTERVAL_S,
+    ensure_default_config_version=_ensure_default_config_version,
+))
 
-
-@app.post("/api/domains/{domain_id}/demo")
-def run_domain_demo(domain_id: str, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    try:
-        raw = domain_registry.demo_frame(domain_id)
-        if raw.get("timestamp", 0) == 0:
-            raw["timestamp"] = time.time()
-        frame = FrameIn.model_validate(raw)
-    except KeyError:
-        raise HTTPException(status_code=404, detail="工程场景域不存在")
-    result = ingest_frame(frame)
-    store.audit("demo", "domain.demo", "domain", domain_id, {"risk_level": result.get("risk_level")})
-    return result
-
-
-@app.get("/api/sensors")
-def list_sensors(project_id: str = "default") -> dict[str, Any]:
-    return {"items": store.list_sensors(project_id=project_id or "default"), "project_id": project_id or "default"}
-
-
-@app.get("/api/sensors/overview")
-def sensors_overview(hours: float = 24.0, domain: str | None = None, project_id: str = "default") -> dict[str, Any]:
-    if project_id and project_id != "default" and not store.get_project(project_id):
-        raise HTTPException(status_code=404, detail="项目不存在")
-    items = store.sensor_overview(hours=hours, domain=domain, project_id=project_id or "default")
-    return {"hours": hours, "domain": domain or "", "project_id": project_id or "default", "items": items, "count": len(items)}
-
-
-@app.get("/api/sensors/{sensor_id}/history")
-def sensor_history(sensor_id: str, hours: float = 24.0, project_id: str = "default") -> dict[str, Any]:
-    return {"sensor_id": sensor_id, "hours": hours, "project_id": project_id or "default",
-            "items": store.sensor_history(sensor_id, hours, project_id=project_id or "default")}
-
-
-@app.get("/api/graph")
-def knowledge_graph(domain: str | None = None) -> dict[str, Any]:
-    from pitsentinel.graph import build_graph
-    tasks = get_agent_service().store.list_dispatch_tasks(100)
-    return build_graph(domain_registry, store, domain, dispatch_tasks=tasks)
-
-
-@app.get("/api/assets")
-def list_assets(kind: str | None = None, domain: str | None = None, status: str | None = None) -> dict[str, Any]:
-    ensure_assets_seeded()
-    items = store.list_assets(kind=kind, domain=domain, status=status)
-    return {"items": items, "summary": store.asset_stats()}
-
-
-@app.post("/api/assets/{asset_id}/heartbeat")
-def heartbeat_asset(asset_id: str, request: Request, body: AssetHeartbeatPayload | None = None,
-                    _perm: dict[str, Any] = Depends(require_permission("asset.heartbeat"))) -> dict[str, Any]:
-    ensure_assets_seeded()
-    try:
-        asset = store.heartbeat(asset_id, meta=body.meta if body else None)
-    except KeyError:
-        raise HTTPException(status_code=404, detail="设备资产不存在")
-    fallback_actor = (body.actor if body else "edge") or "edge"
-    actor = fallback_actor if _perm.get("mode") == "open" else (_perm.get("subject") or fallback_actor)
-    store.audit(actor, "asset.heartbeat", "asset", asset_id,
-                {"kind": asset.get("kind"), "domain": asset.get("domain"), "status": asset.get("status")},
-                trace_id=getattr(request.state, "trace_id", ""))
-    return {"asset": asset, "summary": store.asset_stats()}
-
-
-@app.get("/api/audit")
-def list_audit(request: Request, limit: int = 100, project_id: str | None = None) -> dict[str, Any]:
-    scope_pid, allowed = _read_scope(request, project_id)
-    rows = store.list_audit(1000 if allowed is not None and scope_pid is None else limit, project_id=scope_pid)
-    rows = access_mod.filter_project_rows(rows, allowed)[: max(1, min(1000, int(limit or 100)))]
-    return {"items": rows, "project_id": project_id or ""}
-
-
-@app.get("/api/metrics")
-def service_metrics() -> dict[str, Any]:
-    stats = store.stats()
-    svc = get_agent_service()
-    payload = {
-        "service": "pitsentinel", "version": app.version,
-        "uptime_s": round(time.time() - APP_STARTED_AT, 1),
-        "alerts": stats,
-        "sensor_samples": store.conn.execute("SELECT COUNT(*) AS n FROM sensor_readings").fetchone()["n"],
-        "sensor_channels": len(store.list_sensors()),
-        "audit_records": store.conn.execute("SELECT COUNT(*) AS n FROM audit_log").fetchone()["n"],
-        "domains": len(domain_registry.packs),
-        "schema_version": store.schema_version(),
-        "assets": store.asset_stats(),
-        "evaluation": store.evaluation_summary(),
-        "postgres": pg_mirror.status(),
-        "object_store": object_store.status(),
-        "auth": auth.status(),
-        "observability": {"prometheus": "/metrics", "otel": obs.otel},
-        "runtime": {
-            "production": CORE_SETTINGS.production,
-            "cors_origins": CORS_ORIGINS,
-            "evidence_min_interval_s": EVIDENCE_MIN_INTERVAL_S,
-            "warnings": CORE_SETTINGS.security_warnings(open_auth_active=auth.status().get("mode") == "open"),
-        },
-        "agent": svc.metrics(),
-    }
-    obs.set_gauges(
-        alert_stats=stats,
-        sensor_samples=payload["sensor_samples"],
-        asset_stats=payload["assets"],
-        agent_metrics=payload["agent"],
-        evaluation=payload["evaluation"],
-        pg_status=payload["postgres"],
-        object_status=payload["object_store"],
-    )
-    return payload
-
-
-@app.get("/api/evaluation/summary")
-def evaluation_summary() -> dict[str, Any]:
-    return store.evaluation_summary()
-
-
-@app.post("/api/evaluation/detections")
-def evaluate_detections(body: DetectionEvalPayload, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    """按图像批次评估检测模型：mAP@50/75/50-95 与混淆矩阵（基于 supervision.metrics）。"""
-    from pitsentinel.metrics import evaluate_detection_batch
-
-    try:
-        return evaluate_detection_batch(
-            body.predictions, body.targets, classes=body.classes,
-            conf_threshold=body.conf_threshold, iou_threshold=body.iou_threshold,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-
-@app.get("/api/evaluation/cases")
-def evaluation_cases(limit: int = 200) -> dict[str, Any]:
-    return {"items": store.list_evaluation_cases(limit), "summary": store.evaluation_summary()}
-
-
-@app.post("/api/evaluation/cases")
-def add_evaluation_case(
-    body: EvaluationCaseIn, request: Request,
-    _perm: dict[str, Any] = Depends(require_permission("evaluation.write")),
-) -> dict[str, Any]:
-    alert = store.get_alert(body.alert_id) if body.alert_id else None
-    if body.alert_id and alert is None:
-        raise HTTPException(status_code=404, detail="告警不存在")
-    domain = body.domain or (alert or {}).get("domain") or "deep_pit"
-    rule = body.rule or (alert or {}).get("rule") or ""
-    case = store.add_evaluation_case(
-        alert_id=body.alert_id or "", domain=domain, rule=rule,
-        predicted=body.predicted, ground_truth=body.ground_truth,
-        category=body.category, note=body.note, actor=str(_perm.get("subject") or "api"),
-    )
-    store.audit(str(_perm.get("subject") or "api"), "evaluation.case.add", "evaluation", str(case["id"]),
-                {"alert_id": case["alert_id"], "rule": rule, "predicted": body.predicted, "ground_truth": body.ground_truth},
-                trace_id=getattr(request.state, "trace_id", ""))
-    return {"case": case, "summary": store.evaluation_summary()}
-
-
-@app.get("/api/config/thresholds")
-def get_thresholds() -> dict[str, Any]:
-    return {"config": asdict(engine.config), "versions": store.list_config_versions(10)}
-
-
-@app.put("/api/config/thresholds")
-def put_thresholds(body: ThresholdConfigPayload, request: Request, _perm: dict[str, Any] = Depends(require_permission("config.edit"))) -> dict[str, Any]:
-    for key, value in body.model_dump().items():
-        if value <= 0:
-            raise HTTPException(status_code=400, detail=f"{key} 必须大于 0")
-    _ensure_default_config_version()
-    for key, value in body.model_dump().items():
-        setattr(engine.config, key, float(value))
-    payload = asdict(engine.config)
-    actor = "api" if _perm.get("mode") == "open" else (_perm.get("subject") or "api")
-    store.record_config_version(actor, payload)
-    store.audit(actor, "config.thresholds.update", "config", "engine", payload,
-                trace_id=getattr(request.state, "trace_id", ""))
-    return {"config": payload, "versions": store.list_config_versions(10)}
-
-
-@app.post("/api/config/thresholds/rollback/{version_id}")
-def rollback_thresholds(version_id: int, request: Request, body: ConfigRollbackPayload | None = None,
-                        _perm: dict[str, Any] = Depends(require_permission("config.rollback"))) -> dict[str, Any]:
-    version = store.get_config_version(version_id)
-    if version is None:
-        raise HTTPException(status_code=404, detail="配置版本不存在")
-    raw = version.get("payload") or {}
-    try:
-        validated = ThresholdConfigPayload(**{k: float(raw[k]) for k in ThresholdConfigPayload.model_fields if k in raw})
-    except (TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="历史配置版本数据不合法，无法回滚")
-    values = validated.model_dump()
-    if any(v <= 0 for v in values.values()):
-        raise HTTPException(status_code=400, detail="历史配置版本包含非正数阈值，拒绝回滚")
-    for key, value in values.items():
-        setattr(engine.config, key, float(value))
-    fallback_actor = (body.actor if body else "api") or "api"
-    actor = fallback_actor if _perm.get("mode") == "open" else (_perm.get("subject") or fallback_actor)
-    payload = asdict(engine.config)
-    store.record_config_version(f"rollback:v{version_id} ({actor})", payload)
-    store.audit(actor, "config.thresholds.rollback", "config", "engine",
-                {"from_version": version_id, "payload": payload}, trace_id=getattr(request.state, "trace_id", ""))
-    return {"config": payload, "versions": store.list_config_versions(10), "rolled_back_to": version_id}
+app.include_router(build_config_eval_router(
+    get_store=lambda: store,
+    get_engine=lambda: engine,
+    write_auth=require_write_auth,
+    require_permission=require_permission,
+    ensure_default_config_version=_ensure_default_config_version,
+))
 
 
 # ---------- MCP 只读工具面（官方 FastMCP，外部 Agent 可连接；写工具不经 MCP 暴露） ----------

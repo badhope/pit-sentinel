@@ -1,4 +1,4 @@
-# 基坑哨兵 · 代码架构与模块边界（v1.35.0）
+# 基坑哨兵 · 代码架构与模块边界（v1.36.0）
 
 > 本文件是代码结构与扩展约定入口；`app.py` 负责装配与接口层，可复用逻辑全部下沉到 `pitsentinel/` 模块。
 
@@ -25,6 +25,8 @@ pitsentinel/（后端领域模块）
 ├── agent_api.py                     Agent 任务/审批/SSE 路由工厂
 ├── alert_api.py                     告警/证据归档/隐患工单路由工厂（列表与 CSV 导出复用统一过滤）
 ├── agent_api.py                     Agent 任务/审批/SSE/派单/指标路由工厂
+├── ops_api.py                       多工程域/传感器/设备台账/审计/系统指标路由工厂
+├── config_eval_api.py               检测评估与规则阈值配置路由工厂
 ├── store.py                         SQLite 台账（告警/监测/工单/HSE/IFC/项目/审计/保留策略）
 ├── engine.py / zones.py / temporal.py / tracking.py / ppe.py / detector.py / pose.py  视觉与规则内核
 ├── camera_manager.py / edge_pipeline.py / rtsp.py / clips.py  摄像头、边管线、RTSP 探测、证据片段
@@ -36,7 +38,7 @@ pitsentinel/（后端领域模块）
 └── agent/                           Agent 服务（工具、编排、MCP、记忆）
         │
         ▼
-app.py             FastAPI 路由装配（include_router HSE/摄像头/项目资产/告警工单/Agent 子路由）、生命周期、演示/导出接口
+app.py             FastAPI 路由装配（include_router HSE/摄像头/项目资产/告警工单/Agent/运维/配置评估子路由）、生命周期、演示/导出接口
 tools/             构建、验收、基准、RTSP/国标探测、保留清理、演示脚本
 tests/             单元/集成/审计/卫生检查（含可选 Playwright E2E）
 ```

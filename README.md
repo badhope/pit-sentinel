@@ -190,7 +190,7 @@ pit-sentinel/
 │   ├── index.html          # 由 tools/build_web.py 生成的单文件主站
 │   ├── hse.html / hse.js   # 独立 HSE 管理台
 │   ├── assets/ / vendor/   # 本地贴图、模型与 Three.js / ECharts 依赖
-├── tests/                  # 214 项自动测试（pytest；含 1 项可选 Playwright E2E）
+├── tests/                  # 217 项自动测试（pytest；含 1 项可选 Playwright E2E）
 ├── tools/                  # 构建、验收、基准、RTSP/国标探测、演示与保留清理脚本
 ├── configs/ knowledge/ deploy/ docs/ models/ alembic/
 ├── docs/ARCHITECTURE.md    # 模块边界与扩展约定
@@ -271,7 +271,7 @@ python3 -m ruff check .
 node --check prototype/app.js && node --check prototype/twin.js && node --check web/hse.js
 ```
 
-当前 **214 项自动测试（213 passed / 1 skipped）**：跳过项为未提供本地 ONNX 权重时的可选检测器用例；`PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 可运行真实浏览器 E2E。覆盖规则引擎 R1–R8、场景域、时序/冷却、摄像头与 RTSP 探测、PPE/姿态/行为规则适配、GB/T 28181 本地 SIP 信令、SQLite/PostgreSQL 镜像、对象存储证据归档、RBAC/JWT/OIDC 与项目级隔离、HSE 人员证书/巡检/危险源/作业票/事故、浙江 RSK 导出、提醒/保留策略、Agent 与 MCP、前端模块化构建与仓库卫生门禁。
+当前 **217 项自动测试（216 passed / 1 skipped）**：跳过项为未提供本地 ONNX 权重时的可选检测器用例；`PITSENTINEL_E2E=1 python3 -m pytest tests/test_e2e_playwright.py -q` 可运行真实浏览器 E2E。覆盖规则引擎 R1–R8、场景域、时序/冷却、摄像头与 RTSP 探测、PPE/姿态/行为规则适配、GB/T 28181 本地 SIP 信令、SQLite/PostgreSQL 镜像、对象存储证据归档、RBAC/JWT/OIDC 与项目级隔离、HSE 人员证书/巡检/危险源/作业票/事故、浙江 RSK 导出、提醒/保留策略、Agent 与 MCP、前端模块化构建与仓库卫生门禁。
 
 ## 前端修改后的同步方式
 
@@ -416,5 +416,6 @@ Apache License 2.0，详见 [LICENSE](LICENSE)。
 - v1.35.0：后端继续收敛，告警/证据/隐患工单路由抽到 `alert_api.py`（列表与 CSV 共用筛选逻辑），Agent 任务/审批/SSE 路由抽到 `agent_api.py`；`app.py` 降至约 1399 行，抽离后跨项目隔离与转单幂等回归通过。
 - v1.34.0：后端继续拆分，摄像头路由抽到 `camera_api.py`，项目/成员/BIM-IFC/保留策略/GB28181 路由抽到 `asset_project_api.py`；`app.py` 收敛到约 1820 行，抽离后跨项目鉴权与列表过滤回归通过。
 - v1.35.0：告警/证据/工单路由抽到 `alert_api.py`（列表与 CSV 复用过滤逻辑），Agent 任务/审批/SSE 路由抽到 `agent_api.py`；`app.py` 收敛到约 1399 行，新增跨项目隔离回归 `tests/test_engineering_v135.py`。
+- v1.36.0：运维/传感/设备台账/审计/系统指标路由抽到 `ops_api.py`，检测评估与阈值配置路由抽到 `config_eval_api.py`；`app.py` 收敛到约 1219 行，新增 `tests/test_engineering_v136.py` 回归。
 - v1.33.0：前端拆分为 `prototype/` 四文件并可复现构建；后端拆出 `access.py` / `api_models.py` / `hse_api.py`；强化项目级读写隔离（项目 claim 不再提权到全局写，告警/HSE/摄像头/BIM/审计/证据列表按可读项目过滤）；清理旧目录名与过期说明。
 - 完整历史变更见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)，架构约定见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)，最新计划与外部阻塞见 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
