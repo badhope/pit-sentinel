@@ -5,7 +5,6 @@ import csv
 import io
 import json
 import os
-import secrets
 import threading
 import shutil
 import time
@@ -19,13 +18,38 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket,
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
 from pitsentinel.agent.config import AgentSettings
 from pitsentinel.agent.mcp_server import create_mcp_app
 from pitsentinel.agent.orchestrator import AgentService
 from pitsentinel.agent.store import TERMINAL_STATUSES
+from pitsentinel import access as access_mod
+from pitsentinel.api_models import (
+    AlertAction,
+    AgentTaskCreate,
+    AgentApprovalAction,
+    ThresholdConfigPayload,
+    ConfigRollbackPayload,
+    AssetHeartbeatPayload,
+    EvidenceArchivePayload,
+    DetectionEvalPayload,
+    EvaluationCaseIn,
+    IfcImportPayload,
+    WorkOrderCreate,
+    WorkOrderUpdate,
+    WorkOrderVerifyIn,
+    BimBindingIn,
+    RetentionIn,
+    RetentionPolicyIn,
+    ProjectMemberIn,
+    ProjectIn,
+    GB28181ChannelIn,
+    CameraStartPayload,
+    CameraUpdatePayload,
+)
+from pitsentinel.hse_api import build_hse_router
+
 from pitsentinel.auth import ROLE_PERMISSIONS, AuthManager
 from pitsentinel import behaviors as behavior_mod
 from pitsentinel.bim import build_bim_ledger
@@ -48,7 +72,6 @@ from pitsentinel.schemas import (
 from pitsentinel.object_store import ObjectStore
 from pitsentinel.observability import Observability
 from pitsentinel.pg_mirror import PgMirror
-from pitsentinel.regulatory import ZHEJIANG_RSK, export_records as regulatory_export
 from pitsentinel.rtsp import probe_rtsp
 from pitsentinel.reports import build_periodic_report, render_markdown
 from pitsentinel.store import AlertStore
@@ -150,7 +173,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.32.0",
+    version="1.33.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -382,69 +405,6 @@ def hse_script() -> FileResponse:
     return FileResponse(path, media_type="application/javascript; charset=utf-8", headers={"Cache-Control": "no-store"})
 
 
-class AlertAction(BaseModel):
-    action: Literal["confirm", "start", "close"]
-    actor: str = "operator"
-
-
-class AgentTaskCreate(BaseModel):
-    prompt: str
-    session_id: str | None = None
-    role: str = "safety"
-    mode: Literal["plan", "confirm", "auto"] = "confirm"
-    model: str | None = None
-
-
-class AgentApprovalAction(BaseModel):
-    decision: Literal["allow", "deny"]
-
-
-class ThresholdConfigPayload(BaseModel):
-    machine_distance_m: float = 5.0
-    swing_radius_m: float = 6.5
-    ramp_max_slope_ratio: float = 0.75
-    ramp_speed_kmh: float = 15.0
-    ramp_offset_m: float = 0.35
-    axial_rate_1h_pct: float = 5.0
-    anchor_rate_1h_pct: float = 5.0
-    settlement_warn_mm: float = 20.0
-    groundwater_rate_1h_m: float = 0.3
-    surcharge_kpa: float = 20.0
-    surcharge_min_distance_m: float = 2.0
-    edge_person_distance_m: float = 3.0
-
-
-class ConfigRollbackPayload(BaseModel):
-    actor: str = "api"
-
-
-class AssetHeartbeatPayload(BaseModel):
-    actor: str = "edge"
-    meta: dict[str, Any] | None = None
-
-
-class EvidenceArchivePayload(BaseModel):
-    note: str = ""
-
-
-class DetectionEvalPayload(BaseModel):
-    predictions: list[list[dict[str, Any]]]
-    targets: list[list[dict[str, Any]]]
-    classes: list[str] | None = None
-    conf_threshold: float = 0.3
-    iou_threshold: float = 0.5
-
-
-class EvaluationCaseIn(BaseModel):
-    alert_id: str | None = None
-    predicted: bool = True
-    ground_truth: bool
-    category: str = ""
-    note: str = ""
-    domain: str | None = None
-    rule: str | None = None
-
-
 API_KEY = os.environ.get("PITSENTINEL_API_KEY", "").strip()
 auth = AuthManager()
 
@@ -456,40 +416,9 @@ def _extract_token(x_api_key: str | None, authorization: str | None) -> str:
     return token
 
 
-def _legacy_admin_context() -> dict[str, Any]:
-    return {
-        "authenticated": True, "subject": "api-key", "role": "admin",
-        "permissions": sorted(ROLE_PERMISSIONS["admin"]), "mode": "api_key",
-    }
-
-
 def resolve_auth_context(authorization: str | None = None, x_api_key: str | None = None, enforce: bool = False) -> dict[str, Any]:
-    """统一解析身份：兼容原 PITSENTINEL_API_KEY，同时支持 RBAC Key / JWT / OIDC。"""
-    token = _extract_token(x_api_key, authorization)
-    if API_KEY:
-        if token and secrets.compare_digest(token, API_KEY):
-            return _legacy_admin_context()
-        if auth.configured and token:
-            ctx = auth.authenticate_token(token)
-            if ctx:
-                return ctx
-        if enforce:
-            raise HTTPException(status_code=401, detail="缺少或无效 API Key")
-        return auth.anonymous() if auth.configured else {
-            "authenticated": False, "subject": "anonymous", "role": "viewer",
-            "permissions": sorted(ROLE_PERMISSIONS["viewer"]), "mode": "api_key",
-        }
-    if auth.configured:
-        ctx = auth.authenticate_token(token) if token else None
-        if ctx:
-            return ctx
-        if enforce:
-            raise HTTPException(status_code=401, detail="缺少或无效身份令牌")
-        return auth.anonymous()
-    return {
-        "authenticated": True, "subject": "local-demo", "role": "admin",
-        "permissions": sorted(ROLE_PERMISSIONS["admin"]), "mode": "open",
-    }
+    """统一解析身份：兼容 PITSENTINEL_API_KEY，同时支持 RBAC Key / JWT / OIDC。"""
+    return access_mod.resolve_auth_context(auth, API_KEY, authorization, x_api_key, enforce, ROLE_PERMISSIONS)
 
 
 def require_write_auth(
@@ -497,16 +426,10 @@ def require_write_auth(
     x_api_key: str | None = Header(default=None),
     authorization: str | None = Header(default=None),
 ) -> dict[str, Any]:
-    """写入鉴权：开放演示模式放行；配置 API Key 或 RBAC/OIDC 后要求有效令牌与 write 权限。"""
+    """写入鉴权：开放演示模式放行；否则要求全局写权限，或项目角色在项目范围接口内写（处理器二次校验项目）。"""
     ctx = resolve_auth_context(authorization, x_api_key, enforce=True)
-    if "write" not in ctx["permissions"]:
-        # JWT/RBAC 的 projects claim 可在具体项目内授予写角色；全局管理接口不接受项目级提权。
-        proj_roles = ctx.get("projects") or {}
-        elevated = any(r in {"operator", "safety_manager", "admin"} for r in proj_roles.values())
-        denied_prefixes = ("/api/admin/", "/api/demo/", "/api/agent/", "/api/domains/", "/api/thresholds", "/api/frames")
-        if not elevated or request.url.path.startswith(denied_prefixes):
-            raise HTTPException(status_code=403, detail="当前身份没有写入权限")
     request.state.auth_context = ctx
+    access_mod.require_write_or_403(ctx, request, store)
     return ctx
 
 
@@ -529,38 +452,48 @@ def _auth_configured() -> bool:
 
 
 def _effective_project_role(ctx: dict[str, Any], pid: str) -> str | None:
-    """项目角色解析：全局 admin 最高；其次 JWT/RBAC project claims；最后项目成员表。"""
-    if ctx.get("role") == "admin":
-        return "admin"
-    claims = ctx.get("projects")
-    if isinstance(claims, dict):
-        if "*" in claims:
-            role = claims.get("*")
-            if role in ROLE_PERMISSIONS:
-                return str(role)
-        role = claims.get(pid)
-        if role in ROLE_PERMISSIONS:
-            return str(role)
-    member = store.get_project_member(pid, str(ctx.get("subject") or ""))
-    return str(member.get("role")) if member else None
+    return access_mod.effective_project_role(ctx, pid, store)
 
 
 def _ensure_project_access(request: Request, project_id: str | None, need_write: bool = False) -> None:
-    """请求体携带 project_id 时做成员权限校验（query/header 已由中间件拦截）。"""
-    pid = project_id or "default"
-    if pid == "default" or not _auth_configured():
-        return
+    """请求体/资源所属项目做权限校验；default 共享可读，写入需全局写或 default 项目写角色。"""
     ctx = getattr(request.state, "auth_context", None) or resolve_auth_context(
         request.headers.get("authorization"), request.headers.get("x-api-key"), enforce=False)
-    if not ctx.get("authenticated"):
-        raise HTTPException(status_code=401, detail="访问该项目需要登录令牌")
-    if ctx.get("role") == "admin":
-        return
-    role = _effective_project_role(ctx, pid)
-    if role is None:
-        raise HTTPException(status_code=403, detail="不是该项目成员，无法访问")
-    if need_write and role == "viewer":
-        raise HTTPException(status_code=403, detail="项目角色为只读，无法写入")
+    access_mod.ensure_project_access(ctx, project_id, configured=_auth_configured(), store=store, need_write=need_write)
+
+
+def _read_scope(request: Request, project_id: str | None) -> tuple[str | None, set[str] | None]:
+    """列表接口读取范围：显式 project_id 做成员校验，未传时非管理员只看可读项目。"""
+    ctx = getattr(request.state, "auth_context", None) or resolve_auth_context(
+        request.headers.get("authorization"), request.headers.get("x-api-key"), enforce=False)
+    return access_mod.project_read_scope(ctx, configured=_auth_configured(), store=store, requested_pid=project_id)
+
+
+def _alert_stats(project_id: str | None, allowed: set[str] | None) -> dict[str, Any]:
+    """按可读项目集合汇总告警统计，避免未授权项目计数泄漏。"""
+    if allowed is None:
+        return store.project_summary(project_id)["alerts"] if project_id else store.stats()
+    out: dict[str, Any] = {"pending": 0, "confirmed": 0, "in_progress": 0, "closed": 0, "domains": {}}
+    for pid in sorted(allowed):
+        if pid != "default" and not store.get_project(pid):
+            continue
+        a = store.project_summary(pid)["alerts"]
+        for k in ("pending", "confirmed", "in_progress", "closed"):
+            out[k] += int(a.get(k, 0))
+        for d, n in (a.get("domains") or {}).items():
+            out["domains"][d] = out["domains"].get(d, 0) + int(n)
+    out["active"] = out["pending"] + out["confirmed"] + out["in_progress"]
+    out["total"] = out["active"] + out["closed"]
+    return out
+
+
+app.include_router(build_hse_router(
+    get_store=lambda: store,
+    write_auth=require_write_auth,
+    ensure_project_access=_ensure_project_access,
+    read_scope=_read_scope,
+    get_reminder_notifier=lambda: reminder_notifier,
+))
 
 
 @app.get("/api/behaviors")
@@ -829,231 +762,6 @@ camera_manager = CameraManager(
 )
 
 
-class IfcImportPayload(BaseModel):
-    filename: str = ""
-    content: str = Field(min_length=1)
-    project_id: str = "default"
-
-
-class WorkOrderCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
-    alert_id: str = ""
-    project_id: str = "default"
-    priority: Literal["low", "medium", "high", "urgent"] = "medium"
-    assignee: str = ""
-    due_at: float | None = None
-    notes: str = ""
-    source_type: str = ""
-    source_id: str = ""
-    evidence_before: str = ""
-    evidence_after: str = ""
-
-
-class WorkOrderUpdate(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=200)
-    project_id: str | None = None
-    priority: Literal["low", "medium", "high", "urgent"] | None = None
-    assignee: str | None = None
-    due_at: float | None = None
-    status: Literal["open", "in_progress", "closed"] | None = None
-    notes: str | None = None
-    evidence_before: str | None = None
-    evidence_after: str | None = None
-
-
-class WorkOrderVerifyIn(BaseModel):
-    verified_by: str = Field(min_length=1, max_length=120)
-    notes: str = ""
-    evidence_after: str = ""
-
-
-class PersonnelIn(BaseModel):
-    project_id: str = "default"
-    name: str = Field(min_length=1, max_length=100)
-    role_type: str = "worker"
-    team: str = ""
-    phone: str = ""
-    id_card_last4: str = ""
-
-
-class PersonnelUpdateIn(BaseModel):
-    name: str | None = None
-    role_type: str | None = None
-    team: str | None = None
-    phone: str | None = None
-    id_card_last4: str | None = None
-    status: Literal["active", "inactive"] | None = None
-
-
-class CertificateIn(BaseModel):
-    cert_type: str = "other"
-    cert_no: str = ""
-    issued_at: float | None = None
-    expires_at: float | None = None
-    note: str = ""
-
-
-class TrainingIn(BaseModel):
-    training_type: str = "three_level"
-    title: str = ""
-    trained_at: float | None = None
-    trainer: str = ""
-    hours: float = 0.0
-    evidence_note: str = ""
-
-
-class InspectionItemIn(BaseModel):
-    criterion: str = Field(min_length=1, max_length=200)
-    severity: Literal["minor", "major", "critical"] = "minor"
-    result: Literal["pass", "fail", "na"] = "pass"
-    action_taken: str = ""
-    corrected_at: float | None = None
-    note: str = ""
-
-
-class InspectionIn(BaseModel):
-    project_id: str = "default"
-    title: str = Field(min_length=1, max_length=200)
-    template_code: str = "general"
-    inspector: str = ""
-    location: str = ""
-    items: list[InspectionItemIn] = Field(default_factory=list)
-    signature: str = ""
-    inspected_at: float | None = None
-
-
-class HazardIn(BaseModel):
-    project_id: str = "default"
-    title: str = Field(min_length=1, max_length=200)
-    category: str = ""
-    likelihood: int = Field(default=3, ge=1, le=5)
-    severity: int = Field(default=3, ge=1, le=5)
-    controls: str = ""
-    source_type: str = "manual"
-    source_id: str = ""
-
-
-class HazardUpdateIn(BaseModel):
-    title: str | None = None
-    category: str | None = None
-    likelihood: int | None = Field(default=None, ge=1, le=5)
-    severity: int | None = Field(default=None, ge=1, le=5)
-    controls: str | None = None
-    status: Literal["open", "controlled", "closed"] | None = None
-
-
-class PermitIn(BaseModel):
-    project_id: str = "default"
-    permit_type: Literal["hot_work", "confined_space", "height", "lifting", "excavation", "electrical"]
-    title: str = ""
-    location: str = ""
-    applicant: str = ""
-    approver: str = ""
-    valid_from: float | None = None
-    valid_to: float | None = None
-    conditions: str = ""
-
-
-class PermitDecisionIn(BaseModel):
-    decision: Literal["approve", "reject", "revoke"]
-    approver: str = ""
-    conditions: str | None = None
-
-
-class IncidentIn(BaseModel):
-    project_id: str = "default"
-    title: str = Field(min_length=1, max_length=200)
-    level: Literal["near_miss", "minor", "major", "fatal"] = "near_miss"
-    location: str = ""
-    occurred_at: float | None = None
-    description: str = ""
-    timeline: list[dict[str, Any]] = Field(default_factory=list)
-
-
-class IncidentUpdateIn(BaseModel):
-    title: str | None = None
-    level: Literal["near_miss", "minor", "major", "fatal"] | None = None
-    location: str | None = None
-    description: str | None = None
-    timeline: list[dict[str, Any]] | None = None
-    root_cause: str | None = None
-    corrective_actions: str | None = None
-    status: Literal["open", "investigating", "closed"] | None = None
-
-
-class BimBindingIn(BaseModel):
-    sensor_ids: list[str] = Field(default_factory=list)
-    camera_ids: list[str] = Field(default_factory=list)
-    risk_rules: list[str] = Field(default_factory=list)
-
-
-class RetentionIn(BaseModel):
-    days_alerts: int = Field(default=90, ge=1, le=3650)
-    days_sensors: int = Field(default=180, ge=1, le=3650)
-    days_audit: int = Field(default=365, ge=1, le=3650)
-    days_evidence: int = Field(default=90, ge=1, le=3650)
-    dry_run: bool = True
-    project_id: str | None = None
-
-
-class RetentionPolicyIn(BaseModel):
-    days_alerts: int = Field(default=90, ge=1, le=3650)
-    days_sensors: int = Field(default=180, ge=1, le=3650)
-    days_audit: int = Field(default=365, ge=1, le=3650)
-    days_evidence: int = Field(default=90, ge=1, le=3650)
-
-
-class ReminderDispatchIn(BaseModel):
-    project_id: str | None = None
-    days: int = Field(default=30, ge=1, le=365)
-    dry_run: bool = False
-
-
-class ProjectMemberIn(BaseModel):
-    subject: str = Field(min_length=1, max_length=120)
-    role: Literal["viewer", "operator", "safety_manager", "admin"] = "viewer"
-
-
-class ProjectIn(BaseModel):
-    id: str = Field(min_length=1, max_length=64)
-    name: str = Field(min_length=1, max_length=120)
-    code: str = ""
-    location: str = ""
-    owner: str = ""
-    status: Literal["active", "paused", "archived"] = "active"
-    meta: dict[str, Any] = Field(default_factory=dict)
-
-
-class GB28181ChannelIn(BaseModel):
-    channel_id: str = Field(min_length=20, max_length=20)
-    device_id: str = Field(min_length=20, max_length=20)
-    name: str = ""
-    project_id: str = "default"
-    parent_id: str = ""
-    gateway_host: str = ""
-    gateway_port: int = 5060
-    transport: Literal["UDP", "TCP", "udp", "tcp"] = "UDP"
-    enabled: bool = True
-
-
-class CameraStartPayload(BaseModel):
-    camera_id: str = Field(min_length=1, max_length=64)
-    name: str = Field(default="", max_length=128)
-    source_type: Literal["rtsp", "file", "webcam"] = "rtsp"
-    source_uri: str = Field(min_length=1, max_length=512)
-    sample_every: int = Field(default=1, ge=1, le=30)
-    environment: dict[str, Any] | None = None
-    project_id: str = Field(default="default", max_length=64)
-
-
-class CameraUpdatePayload(BaseModel):
-    name: str | None = Field(default=None, max_length=128)
-    source_type: Literal["rtsp", "file", "webcam"] | None = None
-    source_uri: str | None = Field(default=None, max_length=512)
-    environment: dict[str, Any] | None = None
-    project_id: str | None = Field(default=None, max_length=64)
-
-
 @app.post("/api/frames")
 def ingest_frame(frame: FrameIn, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     """Accept one frame from the edge detector, run domain pack rules, persist time-series and alerts."""
@@ -1263,15 +971,29 @@ async def stop_camera(camera_id: str, request: Request, _perm: dict[str, Any] = 
 
 
 @app.get("/api/cameras")
-def list_cameras(project_id: str | None = None) -> dict[str, Any]:
-    items = _merged_cameras(project_id=project_id)
+def list_cameras(request: Request, project_id: str | None = None) -> dict[str, Any]:
+    scope_pid, allowed = _read_scope(request, project_id)
+    items = access_mod.filter_project_rows(_merged_cameras(project_id=scope_pid), allowed)
     return {"items": items, "count": len(items), "running": sum(1 for c in items if c.get("running")),
             "project_id": project_id or ""}
+
+
+def _camera_project(camera_id: str) -> str:
+    cfg = store.get_camera_config(camera_id)
+    return str((cfg or {}).get("project_id") or "default")
 
 
 @app.websocket("/api/cameras/{camera_id}/counts/ws")
 async def camera_counts_ws(websocket: WebSocket, camera_id: str) -> None:
     """WebSocket 实时推送某路摄像头计数与风险分（对应 Construction-PPE 的 WS 广播）。"""
+    if _auth_configured():
+        token = websocket.query_params.get("api_key") or websocket.headers.get("x-api-key")
+        ctx = resolve_auth_context(websocket.headers.get("authorization"), token, enforce=False)
+        try:
+            access_mod.ensure_project_access(ctx, _camera_project(camera_id), configured=True, store=store)
+        except HTTPException:
+            await websocket.close(code=1008)
+            return
     await websocket.accept()
     queue = camera_manager.subscribe(camera_id)
     try:
@@ -1291,13 +1013,15 @@ async def camera_counts_ws(websocket: WebSocket, camera_id: str) -> None:
 
 
 @app.get("/api/cameras/{camera_id}/clips")
-def camera_clips(camera_id: str) -> dict[str, Any]:
+def camera_clips(camera_id: str, request: Request) -> dict[str, Any]:
+    _ensure_project_access(request, _camera_project(camera_id))
     items = camera_manager.list_clips(camera_id)
     return {"camera_id": camera_id, "items": items, "count": len(items)}
 
 
 @app.get("/api/cameras/{camera_id}/clips/{name}")
-def camera_clip_file(camera_id: str, name: str) -> FileResponse:
+def camera_clip_file(camera_id: str, name: str, request: Request) -> FileResponse:
+    _ensure_project_access(request, _camera_project(camera_id))
     path = camera_manager.resolve_clip(camera_id, name)
     if path is None:
         raise HTTPException(status_code=404, detail="证据片段不存在")
@@ -1306,7 +1030,8 @@ def camera_clip_file(camera_id: str, name: str) -> FileResponse:
 
 
 @app.get("/api/cameras/{camera_id}/snapshot")
-def camera_snapshot(camera_id: str) -> Response:
+def camera_snapshot(camera_id: str, request: Request) -> Response:
+    _ensure_project_access(request, _camera_project(camera_id))
     frame = camera_manager.get_latest_frame(camera_id)
     if not frame:
         raise HTTPException(status_code=404, detail="摄像头无可用画面")
@@ -1314,7 +1039,8 @@ def camera_snapshot(camera_id: str) -> Response:
 
 
 @app.get("/api/cameras/{camera_id}/stream")
-async def camera_stream(camera_id: str) -> StreamingResponse:
+async def camera_stream(camera_id: str, request: Request) -> StreamingResponse:
+    _ensure_project_access(request, _camera_project(camera_id))
     # 摄像头刚启动时首帧推理可能尚未完成：等待最多 6 秒再决定是否 404，避免前端 MJPEG 首次请求误失败
     for _ in range(60):
         if camera_manager.get_latest_frame(camera_id) is not None:
@@ -1337,7 +1063,8 @@ async def camera_stream(camera_id: str) -> StreamingResponse:
 
 
 @app.get("/api/cameras/{camera_id}/result")
-def camera_result(camera_id: str) -> dict[str, Any]:
+def camera_result(camera_id: str, request: Request) -> dict[str, Any]:
+    _ensure_project_access(request, _camera_project(camera_id))
     result = camera_manager.get_latest_result(camera_id)
     if result is None:
         raise HTTPException(status_code=404, detail="摄像头尚无检测结果")
@@ -1433,8 +1160,10 @@ def bim_components(project_id: str = "default") -> dict[str, Any]:
 
 
 @app.get("/api/bim/bindings")
-def list_bim_bindings(project_id: str | None = None) -> dict[str, Any]:
-    return {"items": store.list_bim_bindings(project_id=project_id), "project_id": project_id or "", "ts": time.time()}
+def list_bim_bindings(request: Request, project_id: str | None = None) -> dict[str, Any]:
+    scope_pid, allowed = _read_scope(request, project_id)
+    items = access_mod.filter_project_rows(store.list_bim_bindings(project_id=scope_pid), allowed)
+    return {"items": items, "project_id": project_id or "", "ts": time.time()}
 
 
 @app.put("/api/bim/bindings/{component_id}")
@@ -1444,6 +1173,7 @@ def put_bim_binding(component_id: str, payload: BimBindingIn, request: Request, 
     pid = project_id or "default"
     if pid != "default" and not store.get_project(pid):
         raise HTTPException(status_code=404, detail="项目不存在")
+    _ensure_project_access(request, pid, need_write=True)
     current = build_bim_ledger(store, camera_list=[], project_id=pid)
     ids = {str(i.get("component_id")) for i in current.get("items", [])}
     if component_id not in ids:
@@ -1462,9 +1192,10 @@ def put_bim_binding(component_id: str, payload: BimBindingIn, request: Request, 
 
 
 @app.delete("/api/bim/bindings/{component_id}")
-def delete_bim_binding(component_id: str, project_id: str = "default",
+def delete_bim_binding(component_id: str, request: Request, project_id: str = "default",
                        _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     pid = project_id or "default"
+    _ensure_project_access(request, pid, need_write=True)
     if not store.delete_bim_binding(component_id, project_id=pid):
         raise HTTPException(status_code=404, detail="绑定不存在")
     store.audit("api", "bim.binding.delete", "bim_binding", component_id, {"project_id": pid})
@@ -1547,239 +1278,13 @@ def bim_ifc_imports(limit: int = 20, project_id: str = "default") -> dict[str, A
 
 
 @app.delete("/api/bim/ifc/imports")
-def bim_ifc_clear(project_id: str = "default", _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
+def bim_ifc_clear(request: Request, project_id: str = "default",
+                  _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     pid = project_id or "default"
+    _ensure_project_access(request, pid, need_write=True)
     store.clear_ifc_imports(pid)
     store.audit("api", "ifc.clear", "ifc_import", pid, {"project_id": pid})
     return {"ok": True, "project_id": pid}
-
-
-@app.get("/api/personnel")
-def list_personnel(project_id: str | None = None, status: str | None = None) -> dict[str, Any]:
-    items = store.list_personnel(project_id=project_id, status=status)
-    return {"items": items, "summary": store.personnel_summary(project_id=project_id), "ts": time.time()}
-
-
-@app.post("/api/personnel")
-def create_personnel(payload: PersonnelIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    if payload.project_id != "default" and not store.get_project(payload.project_id):
-        raise HTTPException(status_code=404, detail="项目不存在")
-    _ensure_project_access(request, payload.project_id, need_write=True)
-    try:
-        item = store.create_personnel(payload.project_id, payload.name, role_type=payload.role_type, team=payload.team,
-                                      phone=payload.phone, id_card_last4=payload.id_card_last4)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    store.audit("api", "personnel.create", "personnel", str(item["id"]), {"project_id": item["project_id"]})
-    return {"ok": True, "item": item}
-
-
-@app.patch("/api/personnel/{pid}")
-def update_personnel(pid: int, payload: PersonnelUpdateIn, request: Request,
-                     _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    existing = store._hse_row("personnel", pid)  # noqa: SLF001
-    if existing is None:
-        raise HTTPException(status_code=404, detail="人员不存在")
-    _ensure_project_access(request, existing.get("project_id"), need_write=True)
-    try:
-        item = store._hse_update("personnel", pid, payload.model_dump(exclude_unset=True), store.PERSONNEL_COLS - {"project_id"})  # noqa: SLF001
-    except (ValueError, KeyError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"ok": True, "item": item}
-
-
-@app.post("/api/personnel/{pid}/certificates")
-def add_certificate(pid: int, payload: CertificateIn, request: Request,
-                    _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    person = store._hse_row("personnel", pid)  # noqa: SLF001
-    if person is None:
-        raise HTTPException(status_code=404, detail="人员不存在")
-    _ensure_project_access(request, person.get("project_id"), need_write=True)
-    try:
-        item = store.add_certificate(pid, payload.cert_type, payload.cert_no, payload.issued_at, payload.expires_at, payload.note)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    store.audit("api", "certificate.create", "certificate", str(item["id"]), {"project_id": item["project_id"], "personnel_id": pid})
-    return {"ok": True, "item": item}
-
-
-@app.get("/api/personnel/{pid}/certificates")
-def list_person_certificates(pid: int, days: int = 30) -> dict[str, Any]:
-    return {"items": store.list_certificates(personnel_id=pid, days=days)}
-
-
-@app.delete("/api/certificates/{cid}")
-def delete_certificate(cid: int, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    cert = store.get_certificate(cid)
-    if cert is None:
-        raise HTTPException(status_code=404, detail="证书记录不存在")
-    _ensure_project_access(request, cert.get("project_id"), need_write=True)
-    store.delete_certificate(cid)
-    return {"ok": True}
-
-
-@app.get("/api/certificates/expiring")
-def expiring_certificates(days: int = 30, project_id: str | None = None) -> dict[str, Any]:
-    return {"items": store.expiring_certificates(days=days, project_id=project_id), "days": days}
-
-
-@app.post("/api/personnel/{pid}/training")
-def add_training(pid: int, payload: TrainingIn, request: Request,
-                 _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    person = store._hse_row("personnel", pid)  # noqa: SLF001
-    if person is None:
-        raise HTTPException(status_code=404, detail="人员不存在")
-    _ensure_project_access(request, person.get("project_id"), need_write=True)
-    item = store.add_training(pid, payload.training_type, payload.title, payload.trained_at, payload.trainer,
-                              payload.hours, payload.evidence_note)
-    return {"ok": True, "item": item}
-
-
-@app.get("/api/personnel/{pid}/training")
-def list_person_training(pid: int) -> dict[str, Any]:
-    return {"items": store.list_training(personnel_id=pid)}
-
-
-@app.get("/api/inspections")
-def list_inspections(project_id: str | None = None, limit: int = 100) -> dict[str, Any]:
-    return {"items": store.list_inspections(project_id=project_id, limit=limit)}
-
-
-@app.post("/api/inspections")
-def create_inspection(payload: InspectionIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    if payload.project_id != "default" and not store.get_project(payload.project_id):
-        raise HTTPException(status_code=404, detail="项目不存在")
-    _ensure_project_access(request, payload.project_id, need_write=True)
-    try:
-        item = store.create_inspection(payload.project_id, payload.title, payload.template_code, payload.inspector,
-                                       payload.location, [i.model_dump() for i in payload.items], payload.signature, payload.inspected_at)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    store.audit("api", "inspection.create", "inspection", str(item["id"]),
-                {"project_id": item["project_id"], "findings": item["findings_count"]})
-    return {"ok": True, "item": item}
-
-
-@app.get("/api/inspections/{iid}")
-def get_inspection(iid: int) -> dict[str, Any]:
-    item = store.get_inspection(iid)
-    if item is None:
-        raise HTTPException(status_code=404, detail="巡检记录不存在")
-    return {"item": item}
-
-
-@app.get("/api/hazards")
-def list_hazards(project_id: str | None = None, status: str | None = None, limit: int = 200) -> dict[str, Any]:
-    return {"items": store.list_hazards(project_id=project_id, status=status, limit=limit)}
-
-
-@app.post("/api/hazards")
-def create_hazard(payload: HazardIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    if payload.project_id != "default" and not store.get_project(payload.project_id):
-        raise HTTPException(status_code=404, detail="项目不存在")
-    _ensure_project_access(request, payload.project_id, need_write=True)
-    try:
-        item = store.create_hazard(payload.project_id, payload.title, payload.category, payload.likelihood, payload.severity,
-                                   payload.controls, payload.source_type, payload.source_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    store.audit("api", "hazard.create", "hazard", str(item["id"]), {"project_id": item["project_id"], "risk_level": item["risk_level"]})
-    return {"ok": True, "item": item}
-
-
-@app.patch("/api/hazards/{hid}")
-def update_hazard(hid: int, payload: HazardUpdateIn, request: Request,
-                  _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    existing = store._hse_row("hazards", hid)  # noqa: SLF001
-    if existing is None:
-        raise HTTPException(status_code=404, detail="危险源不存在")
-    _ensure_project_access(request, existing.get("project_id"), need_write=True)
-    try:
-        item = store.update_hazard(hid, payload.model_dump(exclude_unset=True))
-    except (ValueError, KeyError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"ok": True, "item": item}
-
-
-@app.get("/api/work-permits")
-def list_work_permits(project_id: str | None = None, status: str | None = None, limit: int = 200) -> dict[str, Any]:
-    return {"items": store.list_permits(project_id=project_id, status=status, limit=limit)}
-
-
-@app.post("/api/work-permits")
-def create_work_permit(payload: PermitIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    if payload.project_id != "default" and not store.get_project(payload.project_id):
-        raise HTTPException(status_code=404, detail="项目不存在")
-    _ensure_project_access(request, payload.project_id, need_write=True)
-    try:
-        item = store.create_permit(payload.project_id, payload.permit_type, payload.title, payload.location,
-                                   payload.applicant, payload.approver, payload.valid_from, payload.valid_to, payload.conditions)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    store.audit("api", "permit.create", "work_permit", str(item["id"]), {"project_id": item["project_id"], "type": item["permit_type"]})
-    return {"ok": True, "item": item}
-
-
-@app.post("/api/work-permits/{pid}/decision")
-def decide_work_permit(pid: int, payload: PermitDecisionIn, request: Request,
-                       _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    existing = store._hse_row("work_permits", pid)  # noqa: SLF001
-    if existing is None:
-        raise HTTPException(status_code=404, detail="作业票不存在")
-    _ensure_project_access(request, existing.get("project_id"), need_write=True)
-    try:
-        item = store.decide_permit(pid, payload.decision, payload.approver, payload.conditions)
-    except (ValueError, KeyError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    store.audit(payload.approver or "api", f"permit.{payload.decision}", "work_permit", str(pid),
-                {"project_id": item.get("project_id"), "status": item.get("status")})
-    return {"ok": True, "item": item}
-
-
-@app.get("/api/incidents")
-def list_hse_incidents(project_id: str | None = None, limit: int = 100) -> dict[str, Any]:
-    return {"items": store.list_incidents(project_id=project_id, limit=limit)}
-
-
-@app.post("/api/incidents")
-def create_hse_incident(payload: IncidentIn, request: Request, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    if payload.project_id != "default" and not store.get_project(payload.project_id):
-        raise HTTPException(status_code=404, detail="项目不存在")
-    _ensure_project_access(request, payload.project_id, need_write=True)
-    try:
-        item = store.create_incident(payload.project_id, payload.title, payload.level, payload.location,
-                                     payload.occurred_at, payload.description, payload.timeline)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    store.audit("api", "incident.create", "incident", str(item["id"]), {"project_id": item["project_id"], "level": item["level"]})
-    return {"ok": True, "item": item}
-
-
-@app.patch("/api/incidents/{iid}")
-def update_hse_incident(iid: int, payload: IncidentUpdateIn, request: Request,
-                        _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
-    existing = store._hse_row("incidents", iid)  # noqa: SLF001
-    if existing is None:
-        raise HTTPException(status_code=404, detail="事故记录不存在")
-    _ensure_project_access(request, existing.get("project_id"), need_write=True)
-    try:
-        item = store.update_incident(iid, payload.model_dump(exclude_unset=True))
-    except (ValueError, KeyError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"ok": True, "item": item}
-
-
-def _build_reminders(project_id: str | None, days: int) -> dict[str, Any]:
-    now = time.time()
-    certs = store.expiring_certificates(days=days, project_id=project_id)
-    overdue = [w for w in store.list_work_orders(project_id=project_id, limit=500)
-               if w.get("status") != "closed" and w.get("due_at") is not None and float(w["due_at"]) < now]
-    permits = [p for p in store.list_permits(project_id=project_id, limit=500)
-               if p.get("status") == "approved" and p.get("valid_to") and float(p["valid_to"]) <= now + days * 86400]
-    return {"generated_at": now, "project_id": project_id or "", "days": days,
-            "certificates": certs, "overdue_work_orders": overdue, "expiring_permits": permits,
-            "counts": {"certificates": len(certs), "overdue_work_orders": len(overdue), "expiring_permits": len(permits)},
-            "total": len(certs) + len(overdue) + len(permits)}
 
 
 @app.post("/api/cameras/{camera_id}/probe")
@@ -1800,72 +1305,13 @@ async def probe_camera_stream(camera_id: str, request: Request,
     return {"camera_id": camera_id, "project_id": cfg.get("project_id") or "default", **result}
 
 
-@app.get("/api/reminders")
-def reminders(project_id: str | None = None, days: int = 30) -> dict[str, Any]:
-    """到期/逾期提醒聚合：证书到期、工单逾期、作业票即将到期。"""
-    return _build_reminders(project_id, days)
-
-
-@app.post("/api/reminders/dispatch")
-def dispatch_reminders(payload: ReminderDispatchIn, request: Request,
-                       _perm: dict[str, Any] = Depends(require_permission("alert.transition"))) -> dict[str, Any]:
-    """把提醒聚合结果通过 Webhook 外发；未配置提醒/告警 Webhook 时 delivered=0。"""
-    if payload.project_id and payload.project_id != "default" and not store.get_project(payload.project_id):
-        raise HTTPException(status_code=404, detail="项目不存在")
-    if payload.project_id:
-        _ensure_project_access(request, payload.project_id, need_write=True)
-    data = _build_reminders(payload.project_id, payload.days)
-    delivered = 0
-    if not payload.dry_run:
-        delivered = reminder_notifier.notify_sync(payload.project_id or "default", payload.days, data)
-        store.audit(str(_perm.get("subject") or "api"), "reminders.dispatch", "reminders", payload.project_id or "default",
-                    {"project_id": payload.project_id or "default", "counts": data["counts"], "delivered": delivered},
-                    trace_id=getattr(request.state, "trace_id", ""))
-    return {"ok": True, "dry_run": payload.dry_run, "enabled": bool(reminder_notifier.enabled),
-            "delivered": 0 if payload.dry_run else delivered, "counts": data["counts"], "total": data["total"],
-            "project_id": payload.project_id or "default", "days": payload.days}
-
-
-@app.get("/api/regulatory/codes")
-def regulatory_codes() -> dict[str, Any]:
-    return {"region": "浙江省“智安工兵”", "codes": ZHEJIANG_RSK, "count": len(ZHEJIANG_RSK),
-            "rule_mapping": {"ppe": ["RSK-005"], "surcharge": ["RSK-012"], "edge": ["RSK-013", "RSK-018"]},
-            "note": "仅本地编码映射，submission_status 恒为 not_submitted；不代表已上报监管平台。"}
-
-
-@app.get("/api/regulatory/export")
-def regulatory_export_api(project_id: str = "default", format: str = "json") -> Any:
-    alerts = store.list_alerts(project_id=project_id)
-    records = regulatory_export(alerts, project_id=project_id)
-    if format == "csv":
-        buf = io.StringIO()
-        writer = csv.writer(buf)
-        writer.writerow(["project_id", "alert_id", "rule", "title", "severity", "status", "rsk_codes", "rsk_names", "submission_status"])
-        for r in records:
-            writer.writerow([r["project_id"], r["alert_id"], r["rule"], r["title"], r["severity"], r["status"],
-                             ";".join(x["code"] for x in r["rsk_codes"]), ";".join(x["name"] for x in r["rsk_codes"]),
-                             r["submission_status"]])
-        return Response(content="\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
-                        headers={"Content-Disposition": "attachment; filename=regulatory_export.csv"})
-    return {"project_id": project_id, "records": records, "count": len(records),
-            "submission_status": "not_submitted", "note": "本地映射导出，未向监管平台上报。"}
-
-
 @app.get("/api/projects")
 def list_projects(request: Request) -> dict[str, Any]:
     items = store.list_projects()
     if _auth_configured():
         ctx = resolve_auth_context(request.headers.get("authorization"), request.headers.get("x-api-key"), enforce=False)
-        if ctx.get("role") != "admin" or not ctx.get("authenticated"):
-            allowed = {"default"}
-            if ctx.get("authenticated"):
-                allowed |= store.member_project_ids(str(ctx.get("subject") or ""))
-                claims = ctx.get("projects") or {}
-                if isinstance(claims, dict):
-                    if "*" in claims:
-                        allowed |= {p["id"] for p in items}
-                    else:
-                        allowed |= set(claims.keys())
+        allowed = access_mod.accessible_project_ids(ctx, store)
+        if allowed is not None:
             items = [p for p in items if p["id"] in allowed]
     summaries = {}
     for p in items:
@@ -1927,8 +1373,9 @@ def delete_project(project_id: str, _perm: dict[str, Any] = Depends(require_perm
 
 
 @app.get("/api/gb28181/channels")
-def list_gb28181_channels(project_id: str | None = None) -> dict[str, Any]:
-    items = store.list_gb28181_channels(project_id=project_id)
+def list_gb28181_channels(request: Request, project_id: str | None = None) -> dict[str, Any]:
+    scope_pid, allowed = _read_scope(request, project_id)
+    items = access_mod.filter_project_rows(store.list_gb28181_channels(project_id=scope_pid), allowed)
     return {"items": items, "total": len(items), "protocol": "GB/T 28181", "signaling": "registry_only",
             "note": "本接口仅维护国标通道台账与心跳状态，不实现 SIP 信令/媒体流网关；接入实际网关时由网关回写心跳与流地址。"}
 
@@ -2057,11 +1504,12 @@ def update_work_order(order_id: int, payload: WorkOrderUpdate, request: Request,
 
 @app.get("/api/alerts")
 def list_alerts(
-    status: str | None = None, domain: str | None = None, camera_id: str | None = None,
+    request: Request, status: str | None = None, domain: str | None = None, camera_id: str | None = None,
     severity: str | None = None, since: float | None = None, until: float | None = None,
     limit: int | None = None, offset: int = 0, project_id: str | None = None,
 ) -> dict[str, Any]:
-    rows = store.list_alerts(status, project_id=project_id)
+    scope_pid, allowed = _read_scope(request, project_id)
+    rows = access_mod.filter_project_rows(store.list_alerts(status, project_id=scope_pid), allowed)
     if domain:
         rows = [a for a in rows if a.get("domain") == domain]
     if camera_id:
@@ -2079,18 +1527,19 @@ def list_alerts(
         rows = rows[start:start + take]
     elif start:
         rows = rows[start:]
-    stats = store.project_summary(project_id)["alerts"] if project_id else store.stats()
+    stats = _alert_stats(scope_pid, allowed)
     return {"items": rows, "stats": stats, "total": total, "limit": limit, "offset": start}
 
 
 @app.get("/api/alerts/export.csv")
 def export_alerts_csv(
-    status: str | None = None, domain: str | None = None,
+    request: Request, status: str | None = None, domain: str | None = None,
     camera_id: str | None = None, severity: str | None = None,
     since: float | None = None, until: float | None = None, project_id: str | None = None,
 ) -> StreamingResponse:
     """服务端导出告警台账 CSV（UTF-8 BOM，Excel 可直接打开；对应参考项目 violations/export）。"""
-    rows = store.list_alerts(status, project_id=project_id)
+    scope_pid, allowed = _read_scope(request, project_id)
+    rows = access_mod.filter_project_rows(store.list_alerts(status, project_id=scope_pid), allowed)
     if domain:
         rows = [a for a in rows if a.get("domain") == domain]
     if camera_id:
@@ -2128,22 +1577,25 @@ def get_alert(alert_id: str, request: Request) -> dict[str, Any]:
 
 
 @app.get("/api/alerts/{alert_id}/clips")
-def alert_clips(alert_id: str) -> dict[str, Any]:
+def alert_clips(alert_id: str, request: Request) -> dict[str, Any]:
     alert = store.get_alert(alert_id)
     if alert is None:
         raise HTTPException(status_code=404, detail="告警不存在")
+    _ensure_project_access(request, alert.get("project_id"))
     items = camera_manager.find_clips(str(alert.get("dedupe_key") or ""))
     return {"alert_id": alert_id, "dedupe_key": alert.get("dedupe_key"), "items": items, "count": len(items)}
 
 
 @app.post("/api/alerts/{alert_id}/clips/archive")
 def archive_alert_clips(
-    alert_id: str, request: Request, _perm: dict[str, Any] = Depends(require_permission("evidence.archive")),
+    alert_id: str, request: Request, _auth: dict[str, Any] = Depends(require_write_auth),
 ) -> dict[str, Any]:
     """把告警关联的本地 MP4 片段与触发帧 JPEG 归档到对象存储（S3 / 本地 data/objects）。"""
     alert = store.get_alert(alert_id)
     if alert is None:
         raise HTTPException(status_code=404, detail="告警不存在")
+    _ensure_project_access(request, alert.get("project_id"), need_write=True)
+    _perm = _auth
     clips = camera_manager.find_clips(str(alert.get("dedupe_key") or ""))
     archived: list[dict[str, Any]] = []
     for clip in clips:
@@ -2233,12 +1685,14 @@ def _build_alert_evidence(alert_id: str) -> dict[str, Any]:
 @app.post("/api/alerts/{alert_id}/evidence/archive")
 def archive_alert_evidence(
     alert_id: str, request: Request, body: EvidenceArchivePayload | None = None,
-    _perm: dict[str, Any] = Depends(require_permission("evidence.archive")),
+    _auth: dict[str, Any] = Depends(require_write_auth),
 ) -> dict[str, Any]:
     """把告警证据包归档为 JSON 对象（S3 兼容对象存储或本地 data/objects）。"""
     alert = store.get_alert(alert_id)
     if alert is None:
         raise HTTPException(status_code=404, detail="告警不存在")
+    _ensure_project_access(request, alert.get("project_id"), need_write=True)
+    _perm = _auth
     bundle = _build_alert_evidence(alert_id)
     now = time.time()
     payload = {
@@ -2259,12 +1713,23 @@ def archive_alert_evidence(
 
 
 @app.get("/api/evidence/archives")
-def list_alert_evidence_archives(alert_id: str | None = None, project_id: str | None = None, limit: int = 50) -> dict[str, Any]:
-    prefix = f"evidence/{project_id}/" if project_id else "evidence/"
+def list_alert_evidence_archives(request: Request, alert_id: str | None = None,
+                                 project_id: str | None = None, limit: int = 50) -> dict[str, Any]:
+    scope_pid, allowed = _read_scope(request, project_id)
+    prefix = f"evidence/{scope_pid}/" if scope_pid else "evidence/"
     try:
         all_items = object_store.list(prefix)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=503, detail=f"对象存储不可用：{type(exc).__name__}")
+    if allowed is not None and scope_pid is None:
+        known = {p["id"] for p in store.list_projects()}
+
+        def _archive_project(key: str) -> str:
+            parts = key.split("/")
+            pid = parts[2] if len(parts) >= 3 and parts[1] == "clips" else (parts[1] if len(parts) >= 2 else "default")
+            return pid if pid in known or pid == "default" else "default"
+
+        all_items = [it for it in all_items if _archive_project(str(it.get("key") or "")) in allowed]
     if alert_id:
         needle = f"/{alert_id}/"
         all_items = [it for it in all_items
@@ -2275,7 +1740,8 @@ def list_alert_evidence_archives(alert_id: str | None = None, project_id: str | 
 
 @app.post("/api/alerts/{alert_id}/transition")
 def transition_alert(alert_id: str, body: AlertAction, request: Request,
-                     _perm: dict[str, Any] = Depends(require_permission("alert.transition"))) -> dict[str, Any]:
+                     _auth: dict[str, Any] = Depends(require_write_auth)) -> dict[str, Any]:
+    _perm = _auth
     existing = store.get_alert(alert_id)
     if existing is None:
         raise HTTPException(status_code=404, detail="告警不存在")
@@ -2640,8 +2106,11 @@ def heartbeat_asset(asset_id: str, request: Request, body: AssetHeartbeatPayload
 
 
 @app.get("/api/audit")
-def list_audit(limit: int = 100, project_id: str | None = None) -> dict[str, Any]:
-    return {"items": store.list_audit(limit, project_id=project_id), "project_id": project_id or ""}
+def list_audit(request: Request, limit: int = 100, project_id: str | None = None) -> dict[str, Any]:
+    scope_pid, allowed = _read_scope(request, project_id)
+    rows = store.list_audit(1000 if allowed is not None and scope_pid is None else limit, project_id=scope_pid)
+    rows = access_mod.filter_project_rows(rows, allowed)[: max(1, min(1000, int(limit or 100)))]
+    return {"items": rows, "project_id": project_id or ""}
 
 
 @app.get("/api/metrics")
@@ -2689,7 +2158,7 @@ def evaluation_summary() -> dict[str, Any]:
 
 
 @app.post("/api/evaluation/detections")
-def evaluate_detections(body: DetectionEvalPayload) -> dict[str, Any]:
+def evaluate_detections(body: DetectionEvalPayload, _auth: None = Depends(require_write_auth)) -> dict[str, Any]:
     """按图像批次评估检测模型：mAP@50/75/50-95 与混淆矩阵（基于 supervision.metrics）。"""
     from pitsentinel.metrics import evaluate_detection_batch
 

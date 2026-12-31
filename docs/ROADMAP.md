@@ -368,3 +368,14 @@
 - **A6 CI E2E 门禁**：`.github/workflows/ci.yml` e2e job 去掉 `continue-on-error`，改为阻断检查。
 - **验证**：新增 `tests/test_engineering_v132.py` 6 项；全量 199 项：198 passed / 1 skipped；`ruff check .` 通过；`node --check web/hse.js` 与静态页检查通过。
 - **外部阻塞保持**：R-01 合规姿态权重、R-10 GPU 训练、R-30 真实 RTSP/GB28181 现场联调、R-31 真实行为模型权重与现场评估、R-23 真实工地数据、监管平台凭证；详见 `docs/V1.32-FULL-CLOSEOUT-PLAN.md` B 节。
+
+
+## 十八、v1.33.0 代码重构与清理：模块化、去旧、优化
+
+- **前端模块化**：`prototype/index.html` 从 383KB 单文件拆成 HTML 外壳 + `styles.css` + `app.js` + `twin.js`；`tools/build_web.py` 支持 `@include` 展开和 `--static-out` 独立静态产物；`web/index.html` 可复现构建。
+- **后端模块化**：身份/项目授权抽到 `pitsentinel/access.py`；33 个 Pydantic 模型抽到 `pitsentinel/api_models.py`；HSE 人员/证书/巡检/危险源/作业票/事故/提醒/监管导出拆为 `pitsentinel/hse_api.py` 路由工厂；`app.py` 净减 600+ 行，只做路由装配。
+- **旧内容清理**：删除原型中的巨型内联 style/script（保留到独立源文件）；移除 app.py 重复模型/内联策略实现；无运行时产物入库。
+- **仓库卫生门禁**：新增 `tests/test_repo_hygiene_v133.py` 4 项，校验前端构建可复现、静态产物无后端标记、git 不跟踪 db/onnx/缓存、架构文档覆盖核心模块。
+- **文档**：新增 `docs/ARCHITECTURE.md` 与 `docs/REAL_ENGINEERING_V1.33.md`。
+- **验证**：全量 208 项 207 passed / 1 skipped；E2E 1 passed；ruff、node --check、静态检查通过。
+- **外部阻塞保持不变**：R-01、R-10、R-30 现场联调、R-31 真实权重/现场评估、真实工地试点、监管平台凭证；不伪造。

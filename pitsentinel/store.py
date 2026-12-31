@@ -1073,6 +1073,12 @@ class AlertStore:
             rows = self.conn.execute("SELECT project_id FROM project_members WHERE subject=?", (subject,)).fetchall()
             return {str(r["project_id"]) for r in rows}
 
+    def member_project_roles(self, subject: str) -> dict[str, str]:
+        """身份在项目成员表中的 {project_id: role} 映射（用于项目级写权限判断）。"""
+        with self._lock:
+            rows = self.conn.execute("SELECT project_id, role FROM project_members WHERE subject=?", (subject,)).fetchall()
+            return {str(r["project_id"]): str(r["role"]) for r in rows}
+
     def delete_project(self, project_id: str) -> bool:
         if project_id == "default":
             raise ValueError("不能删除默认项目")

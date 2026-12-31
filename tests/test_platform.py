@@ -132,7 +132,7 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(self.client.post(f"/api/alerts/{aid}/transition", json={"action": "confirm"}, headers=H("viewer-token")).status_code, 403)
         ok = self.client.post(f"/api/alerts/{aid}/transition", json={"action": "confirm"}, headers=H("ops-token"))
         self.assertEqual(ok.status_code, 200, ok.text)
-        audit = self.client.get("/api/audit").json()["items"]
+        audit = self.client.get("/api/audit", headers=H("admin-token")).json()["items"]
         confirm = next(a for a in audit if a["action"] == "alert.confirm")
         self.assertEqual(confirm["actor"], "值班员")
         # config needs safety_manager/admin

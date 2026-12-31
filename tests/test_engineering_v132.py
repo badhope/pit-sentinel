@@ -91,9 +91,11 @@ class EngineeringV132Tests(unittest.TestCase):
 
     def test_frontend_token_ui_and_headers_present(self):
         html = Path("prototype/index.html").read_text(encoding="utf-8")
+        app_js = Path("prototype/app.js").read_text(encoding="utf-8")
         web = Path("web/index.html").read_text(encoding="utf-8")
-        for name, text in (("prototype", html), ("built web", web)):
+        for name, text in (("prototype shell", html), ("built web", web)):
             self.assertIn("apiTokenInput", text, name)
+        for name, text in (("prototype app.js", app_js), ("built web", web)):
             self.assertIn("ps_api_token", text, name)
             self.assertIn("X-API-Key", text, name)
         hse = Path("web/hse.js").read_text(encoding="utf-8")

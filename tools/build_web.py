@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -60,21 +61,57 @@ REPLACEMENTS = {
 }
 
 
-def build(src_path: Path = DEFAULT_SRC) -> Path:
+INCLUDE_RE = re.compile(r"/\* @include:([^ ]+) \*/")
+
+
+def render(src_path: Path = DEFAULT_SRC, *, replacements: bool = True, backend_marker: bool = True) -> str:
+    """展开 prototype/src 模块并生成单文件 HTML。
+
+    prototype/index.html 是模块化外壳（styles.css / app.js / twin.js 通过 @include 引入）；
+    web/index.html 使用本地贴图与 vendor 依赖并注入后端标记；
+    静态发布产物只展开模块、保留远端字体/贴图 URL，不注入后端标记。
+    """
     html = src_path.read_text(encoding="utf-8")
-    if '<meta name="pitsentinel-backend"' not in html:
+    src_dir = src_path.parent
+    def _inc(m: re.Match[str]) -> str:
+        rel = m.group(1).strip()
+        target = (src_dir / rel).resolve()
+        if not target.is_file():
+            raise FileNotFoundError(f"include 文件不存在：{rel}")
+        return target.read_text(encoding="utf-8")
+    html = INCLUDE_RE.sub(_inc, html)
+    if backend_marker and '<meta name="pitsentinel-backend"' not in html:
         for charset in ('<meta charset="UTF-8">', '<meta charset="utf-8">'):
             if charset in html:
                 html = html.replace(charset, charset + '\n<meta name="pitsentinel-backend" content="1">', 1)
                 break
-    for remote, local in REPLACEMENTS.items():
-        html = html.replace(remote, local)
+    if replacements:
+        for remote, local in REPLACEMENTS.items():
+            html = html.replace(remote, local)
+    return html
+
+
+def build(src_path: Path = DEFAULT_SRC) -> Path:
+    html = render(src_path, replacements=True, backend_marker=True)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(html, encoding="utf-8")
     return OUT
 
 
+def build_static(src_path: Path, out_path: Path) -> Path:
+    """生成可独立发布的单文件 HTML（模块展开、远端资源保持）。"""
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(render(src_path, replacements=False, backend_marker=False), encoding="utf-8")
+    return out_path
+
+
 if __name__ == "__main__":
-    src = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else DEFAULT_SRC
-    out = build(src)
-    print(f"built {out} from {src}")
+    args = sys.argv[1:]
+    if "--static-out" in args:
+        out_path = Path(args[args.index("--static-out") + 1]).resolve()
+        out = build_static(DEFAULT_SRC, out_path)
+        print(f"built static {out}")
+    else:
+        src = Path(args[0]).resolve() if args else DEFAULT_SRC
+        out = build(src)
+        print(f"built {out} from {src}")

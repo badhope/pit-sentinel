@@ -508,3 +508,11 @@ Apache License 2.0，详见 [LICENSE](LICENSE)。
 - 按 `docs/V1.32-FULL-CLOSEOUT-PLAN.md` 一次性完成代码侧剩余项：项目级传感器保留清理、OIDC/JWT 项目 claim、主站/HSE 访问令牌入口与 SSE 鉴权、GB/T 28181 本地 UDP SIP 信令接收器、抽烟/明火/临电/周界行为规则与类别映射适配层、CI E2E 阻断门禁。
 - 外部阻塞不伪造：R-01 合规姿态权重、R-10 GPU 训练、R-30 真实 RTSP/GB28181 现场联调、R-31 真实视觉权重与现场评估、真实工地试点、监管平台凭证，边界与恢复条件见计划书 B 节。
 - 全量测试 199 项：198 passed / 1 skipped；`ruff`、静态页检查与 `node --check web/hse.js` 通过。
+
+
+## v1.33.0 代码重构与清理
+
+- 前端源码拆分为 `prototype/index.html` + `styles.css` + `app.js` + `twin.js`，`tools/build_web.py` 支持 `@include` 展开与 `--static-out`；`web/index.html` 保持单文件可部署。
+- 后端拆出 `pitsentinel/access.py`（鉴权/项目角色策略）、`pitsentinel/api_models.py`（33 个 Pydantic 模型）、`pitsentinel/hse_api.py`（HSE 路由工厂）；`app.py` 只做装配与 include_router，净减 600+ 行。
+- 新增架构文档 `docs/ARCHITECTURE.md`、重构记录 `docs/REAL_ENGINEERING_V1.33.md` 与仓库卫生测试 `tests/test_repo_hygiene_v133.py`。
+- 全量测试 208 项：207 passed / 1 skipped；E2E 通过；ruff / node --check 通过。
