@@ -101,3 +101,4 @@
 - 新增 `pitsentinel/asset_project_api.py`（`build_asset_project_router`），承接项目/成员、保留策略清理、BIM/IFC 导入与绑定、GB/T 28181 通道路由。
 - `app.py` 净减 500+ 行（约 1820 行），删除未使用的 `accessible_exists`，保持抽离路由的项目级鉴权与列表过滤。
 - 新增 `tests/test_engineering_v134.py` 3 项回归；全量 210 passed / 1 skipped。
+- 真实后端演示验收 8/8 场景通过（12 条告警），新增桌面/移动端实测截图 `docs/screenshots/v134-overview.png`、`v134-overview-mobile.png`；计划书 `基坑哨兵_后续完善计划书_v1.34.0.md`。

@@ -393,3 +393,4 @@
 - **回归测试**：新增 `tests/test_engineering_v134.py` 3 项，覆盖模块边界、抽离后摄像头/项目/BIM/国标接口的跨项目 403 与列表过滤。
 - **验证**：全量 211 项 210 passed / 1 skipped；`ruff check .`、`node --check`、`python3 tools/build_web.py` 一致性通过。
 - **外部阻塞保持**：R-01、R-10、R-30 现场联调、R-31 真实权重/现场评估、R-23 真实工地数据、监管平台凭证；不伪造。
+- **真实界面验收（2026-12-31）**：`tools/demo_acceptance.py` 真实 uvicorn + 临时 SQLite 跑通 8/8 演示场景（12 条告警），Playwright 桌面 1440×1000 / 移动 390×844 截图确认抽离后摄像头/项目/BIM 路由仍驱动总览正常渲染（后端已连接 · SQLite）；截图 `docs/screenshots/v134-overview.png`、`docs/screenshots/v134-overview-mobile.png`。
