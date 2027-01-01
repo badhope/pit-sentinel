@@ -149,7 +149,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.38.0",
+    version="1.39.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )

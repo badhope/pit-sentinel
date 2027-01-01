@@ -140,3 +140,13 @@
 - **测试与质量**：新增 `tests/test_engineering_v138.py` 8 项；修复 `tests/test_rfdetr_tool.py` 已安装 rfdetr 时子进程超时；`pytest -q` 242 项 **240 passed / 2 skipped**；mypy 74 文件 0 错误；ruff 通过；bandit 中高危 0；`node --check` 与 `tools/build_web.py` 通过；`compileall` 通过。
 - **真实后端验收**：`tools/demo_acceptance.py` 8/8 场景、12 条告警、version 1.38.0；桌面/移动截图 `docs/screenshots/v138-overview.png`、`v138-overview-mobile.png`，`docs/ACCEPTANCE_REPORT.md`/`acceptance_result.json` 已刷新。
 - **计划与边界**：完整计划/结果/外部边界见 [`docs/V1.38-CLOSEOUT-PLAN.md`](V1.38-CLOSEOUT-PLAN.md)；R-30 现场设备联调、R-23 真实工地数据、监管平台凭证、R-31 现场评估集、R-10 GPU 生产训练仍待外部条件，不伪造。
+
+
+## v1.39.0 品牌化发布：多语言 README、动态演示与截图门禁
+
+- **品牌资产**：新增 `docs/assets/brand/logo.svg`、`banner.svg` / `banner.png`（1280×420 深色雷达主视觉）与 `logo.png`。
+- **动态演示**：新增 `docs/assets/brand/demo.gif`（960×600，约 8 秒，3.2MB），由真实本地 FastAPI + 临时 SQLite + 8 个演示场景经 Playwright 逐帧录制，动线：态势总览 → 三维现场拖拽旋转 → 告警闭环 → 监测数据 → 返回总览；画面标注为合成演示数据。
+- **多语言 README**：重写 `README.md`（重点先行、截图墙、30 秒启动、质量与真实边界），新增 `README.en.md`、`README.ja.md`、`README.es.md`，顶部统一四语言切换与版本/许可/技术栈徽章，删除旧长清单式介绍。
+- **文档门禁**：新增 `tests/test_readme_v139.py` 2 项（四种语言 README 互相链接、banner/demo.gif/版本号存在、本地图片全部可解析且不再残留旧测试数）；版本号升至 `1.39.0`。
+- **验证**：`pytest -q` 244 项 **242 passed / 2 skipped**；mypy 74 文件 0 错误；ruff / bandit 中高危 0 / compileall / node --check / build_web 通过；`tools/demo_acceptance.py` 8/8 场景、12 条告警、version 1.39.0，截图与验收报告已刷新。
+- **边界**：v1.38 的外部边界保持不变（现场设备、真实工地数据、GPU 生产训练、行为模型现场评估、监管凭证），README 中如实披露，不宣称现场可用。

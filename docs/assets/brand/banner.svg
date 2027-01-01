@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#060d13"/>
+      <stop offset="0.55" stop-color="#0a1a22"/>
+      <stop offset="1" stop-color="#102b33"/>
+    </linearGradient>
+    <radialGradient id="glowOrange" cx="0.12" cy="0.12" r="0.85">
+      <stop offset="0" stop-color="#ff7a18" stop-opacity="0.32"/>
+      <stop offset="0.45" stop-color="#ff7a18" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#ff7a18" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowTeal" cx="0.92" cy="0.85" r="0.7">
+      <stop offset="0" stop-color="#17b8a6" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#17b8a6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff8a2a"/>
+      <stop offset="1" stop-color="#d94a06"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#9bd6d0" stroke-opacity="0.06" stroke-width="1"/>
+    </pattern>
+    <filter id="blur"><feGaussianBlur stdDeviation="22"/></filter>
+  </defs>
+
+  <rect width="1280" height="420" fill="url(#bg)"/>
+  <rect width="1280" height="420" fill="url(#grid)"/>
+  <rect width="1280" height="420" fill="url(#glowOrange)"/>
+  <rect width="1280" height="420" fill="url(#glowTeal)"/>
+
+  <!-- right visual: risk radar + excavation contour -->
+  <g transform="translate(1005 210)" opacity="0.95">
+    <circle r="138" fill="none" stroke="#ff8a2a" stroke-opacity="0.22" stroke-width="1.5"/>
+    <circle r="104" fill="none" stroke="#ff8a2a" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="4 7"/>
+    <circle r="68" fill="#ff7a18" fill-opacity="0.07" stroke="#ff8a2a" stroke-opacity="0.55" stroke-width="2"/>
+    <path d="M-138 0H138M0 -138V138" stroke="#9bd6d0" stroke-opacity="0.16" stroke-width="1"/>
+    <path d="M-118 -48 -42 -96 34 -36 96 -78 132 -20" fill="none" stroke="#ff9d4d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M-118 -48 -42 -96 34 -36 96 -78 132 -20V96H-118Z" fill="#ff7a18" fill-opacity="0.06"/>
+    <circle cx="-42" cy="-96" r="6" fill="#ff9d4d"/>
+    <circle cx="34" cy="-36" r="6" fill="#35d6c2"/>
+    <circle cx="96" cy="-78" r="6" fill="#ff5b4a"/>
+    <circle r="68" fill="none" stroke="#ff8a2a" stroke-width="3" stroke-dasharray="230 198" stroke-linecap="round" transform="rotate(-90)"/>
+    <text x="0" y="-4" text-anchor="middle" font-family="'DejaVu Sans',Arial,sans-serif" font-size="34" font-weight="800" fill="#f4f7f9">73</text>
+    <text x="0" y="18" text-anchor="middle" font-family="'DejaVu Sans',Arial,sans-serif" font-size="11" letter-spacing="2" fill="#9bd6d0">RISK INDEX</text>
+  </g>
+
+  <!-- left brand block -->
+  <g transform="translate(64 62)">
+    <g transform="translate(0 0)">
+      <rect width="72" height="72" rx="17" fill="url(#mark)"/>
+      <path d="M12 48 36 14l24 34" fill="none" stroke="#fff" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M22 48h28M26 58h20" stroke="#fff" stroke-width="5.6" stroke-linecap="round"/>
+      <circle cx="36" cy="33" r="4.6" fill="#fff"/>
+    </g>
+    <text x="94" y="22" font-family="'DejaVu Sans',Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="3.4" fill="#ff9d4d">PIT SENTINEL / 06</text>
+    <text x="94" y="62" font-family="'Noto Sans CJK SC','Noto Sans CJK TC','Microsoft YaHei',sans-serif" font-size="34" font-weight="800" fill="#f4f7f9">基坑哨兵</text>
+  </g>
+
+  <text x="64" y="196" font-family="'Noto Sans CJK SC','Noto Sans CJK TC','Microsoft YaHei',sans-serif" font-size="52" font-weight="800" fill="#ffffff">深基坑施工现场安全智能检测</text>
+  <text x="66" y="238" font-family="'DejaVu Sans',Arial,sans-serif" font-size="19" fill="#a9c4c8">Real-time safety intelligence for deep excavation sites</text>
+
+  <g font-family="'Noto Sans CJK SC','Noto Sans CJK TC','Microsoft YaHei',sans-serif" font-size="17" font-weight="600">
+    <g transform="translate(64 282)">
+      <rect width="160" height="42" rx="21" fill="#ff7a18" fill-opacity="0.13" stroke="#ff8a2a" stroke-opacity="0.55"/>
+      <text x="80" y="27" text-anchor="middle" fill="#ffb072">规则引擎 R1–R8</text>
+    </g>
+    <g transform="translate(238 282)">
+      <rect width="150" height="42" rx="21" fill="#35d6c2" fill-opacity="0.09" stroke="#35d6c2" stroke-opacity="0.4"/>
+      <text x="75" y="27" text-anchor="middle" fill="#8de7db">3D 数字孪生</text>
+    </g>
+    <g transform="translate(402 282)">
+      <rect width="172" height="42" rx="21" fill="#35d6c2" fill-opacity="0.09" stroke="#35d6c2" stroke-opacity="0.4"/>
+      <text x="86" y="27" text-anchor="middle" fill="#8de7db">边缘视觉 ONNX</text>
+    </g>
+    <g transform="translate(588 282)">
+      <rect width="154" height="42" rx="21" fill="#35d6c2" fill-opacity="0.09" stroke="#35d6c2" stroke-opacity="0.4"/>
+      <text x="77" y="27" text-anchor="middle" fill="#8de7db">Agent 任务闭环</text>
+    </g>
+  </g>
+
+  <g transform="translate(64 356)" font-family="'DejaVu Sans',Arial,sans-serif">
+    <text x="0" y="0" font-size="13" fill="#7f9aa0" letter-spacing="1.6">FASTAPI · SQLITE / POSTGRES MIRROR · ONNX RUNTIME · THREE.JS · APACHE-2.0</text>
+  </g>
+</svg>
