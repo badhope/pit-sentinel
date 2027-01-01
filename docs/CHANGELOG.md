@@ -161,3 +161,11 @@
 - **HSE 前端修复**：`refresh()` 忙碌时 `pendingRefresh` 排队避免初始加载期间页签点击被吞；统一 `render()` 更新标题/副标题/侧栏高亮；移除 `loadTab()` 重复渲染；`reg-layout` 移动端单列消除 29px 横向溢出。
 - **测试与质量**：新增 `tests/test_engineering_v140.py` 9 项、`tests/test_readme_v140.py`；全量 253 项 **251 passed / 2 skipped**；mypy 76 文件 0 错误；ruff / bandit 中高危 0 / compileall / node --check / build_web 通过；`tools/demo_acceptance.py` 8/8 场景、12 条告警、version 1.40.0，截图 `v140-overview.png`、`v140-overview-mobile.png`。
 - **外部边界**：E2 GPU 生产训练、E3 现场设备、E4 真实项目资料与 no_helmet 能力、E5 浙江平台接口规范/凭证、E1 现场标注集与烟雾模型均未解决，不伪造；详见 [`docs/V1.40-EVAL-REGULATORY-PLAN.md`](V1.40-EVAL-REGULATORY-PLAN.md)。
+
+
+## v1.40.1 隐私清理：移除个人云存储直链与内部环境路径
+
+- 清理 `prototype/index.html`、`prototype/twin.js`、`tools/build_web.py` 中 34 个个人云空间对象直链，改为仓库内 `web/assets/` 本地素材相对路径；`tools/build_web.py` 用统一前缀替换，公开仓库不再携带云空间对象 ID。
+- 清理 `docs/V1.32-FULL-CLOSEOUT-PLAN.md` 中的内部 Agent 工作区截图脚本绝对路径，改为通用编译检查命令。
+- 新增门禁测试：公开仓库文本文件不得包含个人云存储直链或内部 Agent 工作区路径；四语言 README 徽章同步 v1.40.1。
+- 验证：全量 254 项 **252 passed / 2 skipped**；`tools/demo_acceptance.py` 8/8 场景、12 条告警、version 1.40.1；`test_repo_hygiene_v133` 构建可复现测试通过。

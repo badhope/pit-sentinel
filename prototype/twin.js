@@ -717,9 +717,9 @@
     // 模型源：Grab3D（CC0 1.0），excavator-light.glb 与 dump-truck.glb；
     // 构建后端完整程序时 tools/build_web.py 会把下面 URL 替换成本地 ./assets/models/*.glb。
     const GLB_URLS = {
-      excavator: 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Xd5tbEztHotX2RxtevycBCymnzt',
-      truck: 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/P85lbAkQ6oQk7ixKi9wcx5mrnEb',
-      worker: 'https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/UVAsbOwI2oozBhx5yanc645LnXb'
+      excavator: '../web/assets/models/excavator-light.glb',
+      truck: '../web/assets/models/dump-truck.glb',
+      worker: '../web/assets/models/worker-line.glb'
     };
     let gltfExcAnim = null;
     let gltfWheels = [];

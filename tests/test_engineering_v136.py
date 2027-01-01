@@ -78,7 +78,7 @@ class EngineeringV136Tests(unittest.TestCase):
         self.assertNotIn("test.gz", actions)
         metrics = self.client.get("/api/metrics")
         self.assertEqual(metrics.status_code, 200, metrics.text)
-        self.assertEqual(metrics.json()["version"], "1.40.0")
+        self.assertEqual(metrics.json()["version"], "1.40.1")
 
     def test_extracted_config_and_eval_routes_keep_permissions(self):
         viewer = self._h({"p-sh": "operator"}, role="viewer")

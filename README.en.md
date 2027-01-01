@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-v1.40.0-e8590c?style=flat-square"></a>
+  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-v1.40.1-e8590c?style=flat-square"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-17a398?style=flat-square"></a>
   <a href="https://www.python.org/"><img alt="Python" src="https://img.shields.io/badge/Python-3.12-142a36?style=flat-square"></a>
   <a href="https://fastapi.tiangolo.com/"><img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-SQLite%20%2F%20PG%20mirror-17a398?style=flat-square"></a>
@@ -90,7 +90,7 @@ bash models/download_behavior_model.sh  # Fire-Detection-Engine, Apache-2.0
 
 | Item | Current result |
 |---|---|
-| Automated tests | **253 collected: 251 passed / 2 skipped** (optional E2E + missing-rfdetr branch when rfdetr is installed) |
+| Automated tests | **254 collected: 252 passed / 2 skipped** (optional E2E + missing-rfdetr branch when rfdetr is installed) |
 | Static & security gates | mypy 74 files 0 errors; ruff passes; bandit medium/high 0; compileall / node --check / build_web pass |
 | Real backend acceptance | 8/8 demo scenarios, 12 alerts, evidence bundles readable; `docs/ACCEPTANCE_REPORT.md` |
 | PPE evaluation | Public real construction-site set (Roboflow `constructionsite/ppe-fruwx`, MIT, 368-image test split): pooled F1 0.6504 / mAP@50 0.3975; `no_helmet` AP@50 only 0.0043. Synthetic F1 0.9956 is not field evidence; see `docs/CONSTRUCTION_PPE_PUBLIC_EVAL.md` |

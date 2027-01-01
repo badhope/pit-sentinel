@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-v1.40.0-e8590c?style=flat-square"></a>
+  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-v1.40.1-e8590c?style=flat-square"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-17a398?style=flat-square"></a>
   <a href="https://www.python.org/"><img alt="Python" src="https://img.shields.io/badge/Python-3.12-142a36?style=flat-square"></a>
   <a href="https://onnxruntime.ai/"><img alt="ONNX Runtime" src="https://img.shields.io/badge/ONNX-4%20real%20models-e8590c?style=flat-square"></a>
@@ -87,7 +87,7 @@ bash models/download_behavior_model.sh  # Fire-Detection-Engine, Apache-2.0
 
 | 項目 | 現状 |
 |---|---|
-| 自動テスト | **253 件：251 passed / 2 skipped**（任意 E2E + rfdetr 導入済み時の依存欠落分岐） |
+| 自動テスト | **254 件：252 passed / 2 skipped**（任意 E2E + rfdetr 導入済み時の依存欠落分岐） |
 | 静的・セキュリティ | mypy 74 ファイル 0 エラー、ruff 通過、bandit 中高 0、compileall / node --check / build_web 通過 |
 | 実バックエンド受入 | 8/8 デモシナリオ、12 アラート、証拠バンドル読取可（`docs/ACCEPTANCE_REPORT.md`） |
 | PPE 評価 | 公開実工事現場データ（Roboflow `constructionsite/ppe-fruwx`、MIT、test 368 枚）で統合 F1 0.6504 / mAP@50 0.3975、`no_helmet` の AP@50 は 0.0043 のみ。合成セットの F1 0.9956 は現場の根拠にならない（`docs/CONSTRUCTION_PPE_PUBLIC_EVAL.md`） |

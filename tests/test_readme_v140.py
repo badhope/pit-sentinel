@@ -15,7 +15,7 @@ class ReadmeV140Tests(unittest.TestCase):
             text = (ROOT / name).read_text(encoding="utf-8")
             self.assertIn("docs/assets/brand/banner.svg", text, name)
             self.assertIn("docs/assets/brand/demo.gif", text, name)
-            self.assertIn("v1.40.0", text, name)
+            self.assertIn("v1.40.1", text, name)
             # 语言切换必须链接到其余三种 README（当前语言无需自链接）
             for target in READMES:
                 if target != name:
@@ -38,7 +38,7 @@ class ReadmeV140Tests(unittest.TestCase):
                     continue
                 self.assertTrue((ROOT / link).exists(), f"{name}: 裂图 {link}")
         zh = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("253 项", zh)
+        self.assertIn("254 项", zh)
         self.assertNotIn("217 项", zh)
         self.assertNotIn("233 passed", zh)
         self.assertNotIn("244 项", zh)
@@ -48,6 +48,27 @@ class ReadmeV140Tests(unittest.TestCase):
             self.assertTrue((ROOT / doc).exists(), doc)
         self.assertIn("V1.40-EVAL-REGULATORY-PLAN.md", zh)
         self.assertIn("监管上报", zh)
+
+
+    def test_no_private_cloud_links_or_internal_agent_paths(self):
+        """公开仓库不得包含个人云空间对象直链或内部 Agent 工作区路径。"""
+        import subprocess
+        files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+        banned = ("media." + "doubao.com", "/home/user/" + ".doubao/" + "agent_mode",
+                  ".skills/" + "html/" + "scripts/shot.py")
+        hits = []
+        for name in files:
+            p = ROOT / name
+            if not p.is_file() or p.stat().st_size > 800_000 or p.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".db", ".onnx", ".glb"}:
+                continue
+            try:
+                text = p.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            for token in banned:
+                if token in text:
+                    hits.append(f"{name}: {token}")
+        self.assertEqual(hits, [], f"发现隐私/内部路径残留：{hits}")
 
 
 if __name__ == "__main__":

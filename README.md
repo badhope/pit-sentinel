@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-v1.40.0-e8590c?style=flat-square"></a>
+  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-v1.40.1-e8590c?style=flat-square"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-17a398?style=flat-square"></a>
   <a href="https://www.python.org/"><img alt="Python" src="https://img.shields.io/badge/Python-3.12-142a36?style=flat-square"></a>
   <a href="https://fastapi.tiangolo.com/"><img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-SQLite%20%2F%20PG%20mirror-17a398?style=flat-square"></a>
@@ -90,7 +90,7 @@ bash models/download_behavior_model.sh  # Fire-Detection-Engine，Apache-2.0
 
 | 项目 | 当前结果 |
 |---|---|
-| 自动测试 | **253 项：251 passed / 2 skipped**（可选 E2E + 已装 rfdetr 时缺依赖分支） |
+| 自动测试 | **254 项：252 passed / 2 skipped**（可选 E2E + 已装 rfdetr 时缺依赖分支） |
 | 静态与安全 | mypy 74 文件 0 错误；ruff 通过；bandit 中高危 0；compileall / node --check / build_web 通过 |
 | 真实后端验收 | 8/8 演示场景、12 条告警、证据包可读；`docs/ACCEPTANCE_REPORT.md` |
 | PPE 评估 | 公开真实施工现场集（Roboflow `constructionsite/ppe-fruwx`，MIT，test 368 图）合并 F1 0.6504 / mAP@50 0.3975，`no_helmet` AP@50 仅 0.0043；合成集 F1 0.9956 不代表现场，详见 `docs/CONSTRUCTION_PPE_PUBLIC_EVAL.md` |
