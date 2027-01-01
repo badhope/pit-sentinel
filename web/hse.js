@@ -10,7 +10,7 @@
     return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
   };
   const day = (ts) => (ts ? new Date(Number(ts) * 1000).toLocaleDateString("zh-CN") : "—");
-  const S = { tab: "overview", project: "default", busy: false, cache: {}, personnelFilter: "all", hazardFilter: "all" };
+  const S = { tab: "overview", project: "default", busy: false, pendingRefresh: false, cache: {}, personnelFilter: "all", hazardFilter: "all" };
   const TAB_META = {
     overview: ["HSE 总览与提醒", "证书到期、工单逾期与作业票到期聚合"],
     personnel: ["人员与证书培训", "人员台账、证书到期状态与三级安全教育记录"],
@@ -19,6 +19,7 @@
     permits: ["作业票管理", "动火 / 有限空间 / 高处 / 吊装 / 开挖 / 临时用电审批"],
     incidents: ["事故与险情调查", "分级、时间线、根因与纠正措施"],
     capa: ["整改复核", "工单 CAPA：复核人 + 复核说明后才能关闭"],
+    regulatory: ["监管平台上报", "浙江智安工兵 RSK 编码导出、载荷预览与可配置上报回执"],
   };
   const roleLabel = { worker: "作业人员", safety_officer: "安全员", manager: "管理人员", special: "特种作业", other: "其他" };
   const certLabel = { safety_officer: "安全员证", special_operation: "特种作业证", three_level_education: "三级教育", other: "其他证书" };
@@ -29,6 +30,7 @@
   const incLevel = { near_miss: ["muted", "未遂事件"], minor: ["warn", "一般事故"], major: ["bad", "较大事故"], fatal: ["bad", "重大事故"] };
   const incState = { open: ["warn", "待处理"], investigating: ["blue", "调查中"], closed: ["ok", "已结案"] };
   const woState = { open: ["warn", "待整改"], in_progress: ["blue", "整改中"], closed: ["ok", "已复核"] };
+  const regState = { submitted: ["ok", "已受理"], failed: ["bad", "上报失败"], not_configured: ["muted", "未配置通道"], preview: ["blue", "仅预览"], empty: ["muted", "无记录"] };
 
   function toast(msg, err = false) {
     const el = document.createElement("div");
@@ -67,38 +69,49 @@
   }
 
   async function refresh() {
-    if (S.busy) return;
+    if (S.busy) { S.pendingRefresh = true; return; }
     S.busy = true;
     const box = $("#content");
     box.innerHTML = '<div class="empty">加载中…</div>';
     try {
       await loadTab();
+      render();
       setStatus(true, "后端在线");
     } catch (e) {
       if (e.status === 401) box.innerHTML = '<div class="empty">需要登录后访问：请先 <a href="/" style="color:var(--orange);font-weight:700">返回态势总览登录</a>，或检查当前账号是否有该项目权限。</div>';
       else box.innerHTML = `<div class="empty">加载失败：${esc(e.message)}</div>`;
       setStatus(false, "连接异常");
-    } finally { S.busy = false; }
+    } finally {
+      S.busy = false;
+      if (S.pendingRefresh) { S.pendingRefresh = false; refresh(); }
+    }
   }
 
   async function loadTab() {
     const pid = S.project;
     if (S.tab === "overview") {
       const [rem, per] = await Promise.all([api(`/api/reminders?${q({ project_id: pid, days: 30 })}`), api(`/api/personnel?${q({ project_id: pid })}`)]);
-      S.cache = { rem, per }; renderOverview();
+      S.cache = { rem, per };
     } else if (S.tab === "personnel") {
       const [per, certs] = await Promise.all([api(`/api/personnel?${q({ project_id: pid })}`), api(`/api/certificates/expiring?${q({ project_id: pid, days: 90 })}`)]);
-      S.cache = { per, certs }; renderPersonnel();
+      S.cache = { per, certs };
     } else if (S.tab === "inspections") {
-      S.cache.inspections = await api(`/api/inspections?${q({ project_id: pid })}`); renderInspections();
+      S.cache.inspections = await api(`/api/inspections?${q({ project_id: pid })}`);
     } else if (S.tab === "hazards") {
-      S.cache.hazards = await api(`/api/hazards?${q({ project_id: pid })}`); renderHazards();
+      S.cache.hazards = await api(`/api/hazards?${q({ project_id: pid })}`);
     } else if (S.tab === "permits") {
-      S.cache.permits = await api(`/api/work-permits?${q({ project_id: pid })}`); renderPermits();
+      S.cache.permits = await api(`/api/work-permits?${q({ project_id: pid })}`);
     } else if (S.tab === "incidents") {
-      S.cache.incidents = await api(`/api/incidents?${q({ project_id: pid })}`); renderIncidents();
+      S.cache.incidents = await api(`/api/incidents?${q({ project_id: pid })}`);
     } else if (S.tab === "capa") {
-      S.cache.orders = await api(`/api/work-orders?${q({ project_id: pid })}`); renderCapa();
+      S.cache.orders = await api(`/api/work-orders?${q({ project_id: pid })}`);
+    } else if (S.tab === "regulatory") {
+      const [exp, status, subs] = await Promise.all([
+        api(`/api/regulatory/export?${q({ project_id: pid, format: "json" })}`),
+        api(`/api/regulatory/status?${q({ project_id: pid })}`),
+        api(`/api/regulatory/submissions?${q({ project_id: pid, limit: 50 })}`),
+      ]);
+      S.cache = { exp, status, subs };
     }
   }
 
@@ -305,6 +318,110 @@
       </div>`;
   }
 
+
+  function renderRegulatory() {
+    const { exp, status, subs } = S.cache;
+    const cfg = status.config || {};
+    const records = exp.records || [];
+    const history = subs.items || [];
+    const latest = status.latest_submission;
+    const configured = !!cfg.configured;
+    const channelPill = configured ? '<span class="pill ok">已配置上报端点</span>'
+      : (cfg.endpoint_present ? '<span class="pill bad">端点格式无效</span>' : '<span class="pill muted">未配置（仅本地导出）</span>');
+    const statusText = configured ? "可提交（尚不代表已受理）" : "仅导出/预览，不自动标记已上报";
+    let endpointHost = "—";
+    if (cfg.endpoint) {
+      try { const u = new URL(cfg.endpoint); endpointHost = `${u.origin}${u.pathname}`; } catch { endpointHost = cfg.endpoint; }
+    }
+    const historyRows = history.map((h) => `<tr>
+      <td>${esc(fmt(h.created_at))}</td>
+      <td>${badge(regState, h.status)}</td>
+      <td>${h.http_status ?? "—"}</td>
+      <td>${esc(h.record_count)}</td>
+      <td>${esc(h.created_by || "—")}</td>
+      <td><div class="item-meta" style="margin:0;max-width:320px;white-space:pre-wrap;word-break:break-all">${esc((h.receipt || h.detail || "—").slice(0, 300))}</div></td>
+    </tr>`).join("");
+    const recordRows = records.slice(0, 60).map((r) => `<tr>
+      <td><b>${esc(r.title || "—")}</b><div class="item-meta">告警 ${esc(r.alert_id || "—")} · ${esc(r.severity || "—")} · ${esc(r.status || "—")}</div></td>
+      <td>${esc(r.rule || "—")}</td>
+      <td>${(r.rsk_codes || []).map((c) => `<div><b>${esc(c.code)}</b> <span class="item-meta">${esc(c.name || "")}</span></div>`).join("") || "—"}</td>
+      <td><span class="pill muted">未上报</span></td>
+    </tr>`).join("");
+    $("#content").innerHTML = `
+      <div class="cards">
+        <div class="stat"><div class="k">可映射告警记录</div><div class="v">${esc(records.length)}</div><div class="hint">当前项目 RSK 编码映射</div></div>
+        <div class="stat"><div class="k">上报通道</div><div class="v" style="font-size:20px;margin-top:8px">${configured ? "已配置" : "未配置"}</div><div class="hint">${configured ? "仅服务端环境变量，不回显令牌" : "导出与预览可用"}</div></div>
+        <div class="stat"><div class="k">已受理上报（2xx）</div><div class="v" style="color:${status.submitted_count ? "var(--green)" : "var(--muted)"}">${esc(status.submitted_count ?? 0)}</div><div class="hint">只统计收到平台 2xx 回执的记录</div></div>
+        <div class="stat"><div class="k">最近一次上报</div><div class="v" style="font-size:20px;margin-top:8px">${latest ? badge(regState, latest.status) : '<span class="pill muted">暂无</span>'}</div><div class="hint">${latest ? esc(fmt(latest.created_at)) : "尚未发起过真实上报"}</div></div>
+      </div>
+      <div class="grid2 reg-layout">
+        <div class="panel">
+          <div class="item-head"><div><h2>上报通道与操作</h2><div class="desc">${esc(status.note || "")}</div></div>${channelPill}</div>
+          <div class="reg-banner"><b>${esc(statusText)}</b><br>只有配置 <code>PITSENTINEL_REGULATORY_ENDPOINT</code> 并收到平台 2xx 响应，系统才记录为“已受理”；未配置或失败时保持本地导出/预览，不会伪造上报状态。</div>
+          <dl class="kv">
+            <dt>上报端点</dt><dd>${esc(endpointHost)}</dd>
+            <dt>鉴权令牌</dt><dd>${cfg.token_configured ? "已配置（Bearer，不回显）" : "未配置（不发送 Authorization）"}</dd>
+            <dt>超时</dt><dd>${esc(cfg.timeout_s ?? 15)} 秒</dd>
+            <dt>当前项目</dt><dd>${esc(status.project_id || S.project)}</dd>
+          </dl>
+          <div class="actions">
+            <button class="btn sm" data-act="regulatory-export" data-format="json">导出 JSON</button>
+            <button class="btn sm" data-act="regulatory-export" data-format="csv">导出 CSV</button>
+            <button class="btn sm" data-act="regulatory-preview">预览上报载荷</button>
+            <button class="btn sm primary" data-act="regulatory-submit" ${configured && records.length ? "" : "disabled"}>正式上报</button>
+          </div>
+          <div class="item-meta" style="margin-top:9px">上报前会二次确认；正式上报会写入审计日志与上报历史。未配置端点时按钮禁用。</div>
+        </div>
+        <div class="panel"><h2>RSK 编码映射记录</h2><div class="desc">共 ${esc(records.length)} 条${records.length > 60 ? "，此处显示前 60 条" : ""}；告警本地状态不因上报自动改写，受理结果以右侧历史回执为准</div>
+          ${recordRows ? `<div class="table-wrap"><table><thead><tr><th>告警</th><th>规则</th><th>浙江 RSK 映射</th><th>上报名义状态</th></tr></thead><tbody>${recordRows}</tbody></table></div>` : '<div class="empty">当前项目暂无可映射的告警记录</div>'}
+        </div>
+      </div>
+      <div class="panel" style="margin-top:16px"><h2>上报历史与平台回执</h2><div class="desc">只记录已配置端点的真实请求（成功/失败均留痕）；未配置时的预览不会写入历史</div>
+        ${historyRows ? `<div class="table-wrap"><table><thead><tr><th>时间</th><th>结果</th><th>HTTP</th><th>记录数</th><th>操作人</th><th>回执 / 详情</th></tr></thead><tbody>${historyRows}</tbody></table></div>` : '<div class="empty">暂无上报历史：配置端点并完成一次真实提交后，这里会显示平台响应回执或失败原因</div>'}
+      </div>`;
+  }
+
+  async function downloadExport(format) {
+    const tk = (() => { try { return localStorage.getItem("ps_api_token") || ""; } catch (e) { return ""; } })();
+    const headers = tk ? { "X-API-Key": tk } : {};
+    const res = await fetch(`/api/regulatory/export?${q({ project_id: S.project, format })}`, { credentials: "same-origin", headers });
+    if (!res.ok) { let msg = `导出失败 (${res.status})`; try { const d = await res.json(); msg = d.detail || msg; } catch {} throw new Error(msg); }
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `regulatory_export_${S.project}.${format === "csv" ? "csv" : "json"}`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast(format === "csv" ? "CSV 已导出" : "JSON 已导出");
+  }
+
+  async function previewRegulatory() {
+    const data = await api("/api/regulatory/submit", { method: "POST", body: JSON.stringify({ project_id: S.project, dry_run: true }) });
+    $("#modal").innerHTML = `<div class="modal-head"><div><h2>上报载荷预览</h2><div class="item-meta">仅预览，不发送网络请求、不写入上报历史；共 ${esc(data.record_count)} 条记录</div></div><button class="btn sm" data-act="modal-close">关闭</button></div>
+      <pre class="code">${esc(JSON.stringify(data.payload, null, 2))}</pre>`;
+    $("#modalBg").classList.add("open");
+  }
+
+  async function submitRegulatory(btn) {
+    if (!confirm(`确认将当前项目（${S.project}）的映射告警上报到已配置的监管端点？此操作会发送真实网络请求并写入审计日志。`)) return;
+    if (btn) btn.disabled = true;
+    try {
+      const r = await api("/api/regulatory/submit", { method: "POST", body: JSON.stringify({ project_id: S.project, dry_run: false }) });
+      if (r.status === "submitted") {
+        toast(`平台已受理 ${r.record_count} 条记录（HTTP ${r.http_status}）`);
+        $("#modal").innerHTML = `<div class="modal-head"><div><h2>监管平台已受理</h2><div class="item-meta">提交编号 ${esc(r.submission_id)} · HTTP ${esc(r.http_status)} · ${esc(r.record_count)} 条记录</div></div><button class="btn sm" data-act="modal-close">关闭</button></div><pre class="code">${esc(r.receipt || "（平台未返回正文，仅 2xx 状态）")}</pre>`;
+        $("#modalBg").classList.add("open");
+      } else if (r.status === "not_configured") {
+        toast("未配置上报端点：仅本地导出/预览，未发送请求");
+      } else if (r.status === "empty") {
+        toast("当前项目没有可映射的告警记录");
+      } else {
+        toast(r.detail || "监管平台上报失败", true);
+      }
+      await reloadTab();
+    } catch (e) { toast(e.message, true); if (btn) btn.disabled = false; }
+  }
+
   function render() {
     const m = TAB_META[S.tab] || TAB_META.overview;
     $("#pageTitle").textContent = m[0];
@@ -317,6 +434,7 @@
     else if (S.tab === "permits") renderPermits();
     else if (S.tab === "incidents") renderIncidents();
     else if (S.tab === "capa") renderCapa();
+    else if (S.tab === "regulatory") renderRegulatory();
   }
 
   async function reloadTab() {
@@ -403,6 +521,9 @@
         await api(`/api/work-permits/${act.dataset.id}/decision`, { method: "POST", body: JSON.stringify(payload) });
         toast("作业票状态已更新"); return reloadTab();
       }
+      if (name === "regulatory-export") return downloadExport(act.dataset.format || "json");
+      if (name === "regulatory-preview") return previewRegulatory();
+      if (name === "regulatory-submit") return submitRegulatory(act);
     } catch (e) { toast(e.message, true); }
   }
 

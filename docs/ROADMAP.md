@@ -1,6 +1,6 @@
 # 基坑哨兵 · 后续完善计划书
 
-> 当前版本：**v1.38.0**（计划书代码侧收口版；v1.37 全仓 bug 扫描与外部库替换；v1.38 完成 R-01 合规 RTMPose 姿态权重真图接入、R-31 明火/烟雾与吸烟视觉模型接入事件管线、R-10 RF-DETR CPU 小样本真实训练/导出与解码修复；共 242 项测试：240 passed / 2 skipped。现场设备/真实工地数据/GPU 生产训练/监管凭证/行为模型现场评估仍是外部边界，详见 `docs/V1.38-CLOSEOUT-PLAN.md`）
+> 当前版本：**v1.40.0**（现场公开集评估与监管上报适配器版；v1.40 完成 E1 明火/烟雾 800 图公开评估与 2×2 分块推理、E4 公开真实施工现场 PPE 368 图评估（暴露 no_helmet 不可用）、E3 GB28181 可选 SIP Digest 鉴权、E5 监管上报适配器/存储/API/HSE 页面与真实截图；共 253 项测试：251 passed / 2 skipped。E1 烟雾不可用、E2 GPU 训练、E3 现场设备、E4 真实项目资料、E5 浙江平台接口规范仍为外部边界，详见 `docs/V1.40-EVAL-REGULATORY-PLAN.md`）
 > 编制目的：把参考项目吸收后的剩余缺口、已有能力优化项和工程化补强统一列成可执行清单。后续按本计划书逐项推进，不需要再反复确认“还要加什么”。
 > **自主推进规则（用户不需要再回复“继续”）**：本文件是唯一全量待办入口，所有剩余事项都已写入第三节与第七节队列。后续每轮直接取「七、自主执行队列」第一个未完成项，执行到 DoD、标 `[x]` 并记录版本/提交号，再取下一项；遇到环境/许可硬阻塞标 `[!]` 并在同轮继续下一个可执行项，不把“再列一次清单”当结果。新发现必须当轮补进本文件对应优先级和队列，不在对话里另开待办；每轮结束后不需要问用户“是否继续”。
 > 配套文档：开源参考能力覆盖矩阵见仓库 `docs/CAPABILITY_MATRIX.md`；本文件同步保存在仓库 `docs/ROADMAP.md`。
@@ -316,9 +316,9 @@
 | R-26 | 项目成员权限与多租户 | `[x]` | 项目成员表 `project_members` + `GET/POST/DELETE /api/projects/{id}/members`（仅管理员）；中间件拦截非默认项目 query/header 访问；告警详情/证据/流转、工单、IFC、GB 通道、摄像头等请求体 project_id 也做成员校验；项目列表按成员过滤；项目角色 viewer 只读、operator 可写；未做 OIDC/JWT project claim 与按项目细分权限矩阵（边界如实保留） |
 | R-27 | 人员实名/考勤/培训证书/安全员台账 | `[x]` | 已完成：`personnel/certificates/training_records` 表，人员 CRUD（证件仅存后四位）、证书增删查与 expired/expiring/valid 动态状态、到期提醒接口、三级安全教育/培训记录与汇总；不虚构人脸考勤；独立 `/hse` 前端页已提供人员证书/培训/巡检/危险源/作业票/事故/整改复核全流程操作 |
 | R-28 | HSE 完整闭环（巡检/危险源/事故/作业票/整改复核） | `[x]` | 已完成核心：巡检模板编号+逐项 criterion/result/action_taken+签名、findings_count；危险源 5×5 矩阵自动 risk_score/risk_level 与受控状态；作业票 hot_work/confined_space/height/lifting/excavation/electrical 审批/驳回/吊销；事故近失/轻/重/死亡分级+时间线+根因/纠正措施；工单 CAPA 复核接口 verify（复核人+复核说明+整改后证据引用，复核后关闭）；证据字段为引用文本，不含文件上传存储；独立 `/hse` 前端页已提供全流程操作 |
-| R-29 | 监管隐患编码映射与标准上报 | `[x]` | 已完成本地映射：`pitsentinel/regulatory.py` 18 类 RSK-001~018 全量；仅映射语义明确的 ppe→RSK-005、surcharge→RSK-012、edge→RSK-013/018；`/api/regulatory/codes` 与 `/api/regulatory/export?format=json|csv`（BOM），`submission_status` 恒为 `not_submitted`；真实监管平台上报需凭证后续对接，不伪造 |
-| R-30 | 摄像头按项目归属 + 真实视频链路 | `[~]` | 已完成：`cameras.project_id` 自动迁移、启动/更新/删除/列表按项目归属与过滤、非成员拦截；未完成：真实 RTSP 现场长稳与 GB/T 28181 网关联调报告，暂不宣称“视频已生产级纳管” |
-| R-31 | 安全行为模型扩展（抽烟/明火/临时用电/周界） | `[~]` | v1.38.0 已接入 Apache-2.0 Fire-Detection-Engine（明火/烟雾）与 Smoking-detection-YOLO26s（吸烟）权重、行为事件进 `EdgePipeline`；公开 Fire 30+30 实测泛化有限（fire 21/30 argmax、2/30 >0.5），吸烟仅单图验证；真实工地评估集与现场阈值标定仍需外部数据，不宣称现场可用 |
+| R-29 | 监管隐患编码映射与标准上报 | `[x]` | v1.29 完成 RSK-001~018 本地映射与 JSON/CSV 导出；v1.40 新增通用 JSON POST 上报适配器（`regulatory_config_from_env`/`build_submission_payload`/`submit_payload`）、`regulatory_submissions` 历史表、`/api/regulatory/status|submissions|submit` 与 HSE「监管上报」页（导出/预览/二次确认上报/回执与审计）；未配置端点不伪造、仅 HTTP 2xx 记已受理；浙江平台真实字段/签名/凭证未提供，未发送真实上报，`submission_status` 仍为 `not_submitted` |
+| R-30 | 摄像头按项目归属 + 真实视频链路 | `[~]` | 已完成：摄像头项目归属隔离、RTSP 探测与 30 分钟 soak、本地 GB28181 UDP 注册/心跳/可选 SIP Digest 鉴权（401 challenge + MD5 + nonce TTL，v1.40）；未完成：现场 NVR/平台联调、INVITE/RTP/PS/TCP 与目录订阅/点播，`field_validated=false`，暂不宣称“视频已生产级纳管” |
+| R-31 | 安全行为模型扩展（抽烟/明火/临时用电/周界） | `[~]` | v1.38 接入明火/烟雾与吸烟模型；v1.40 完成公开 Fire 800 图完整评估并启用 2×2 分块+整帧组合（@0.45 二分类 recall 0.7933 / FP 4/55 / F1 0.8821；火焰组 0.8939；**烟雾组仅 0.0072 不可用**），报告 `docs/FIRE_SMOKE_PUBLIC_EVAL.md`；吸烟仍未做公开集评估，仅单图 0.8074；真实工地评估集仍未解决，不宣称现场可用 |
 | R-32 | 证据/审计按项目分区与到期提醒 | `[x]` | `audit_log` 增 `project_id` 并可按项目过滤；对象存储归档 key 改为 `evidence/{project_id}/{alert_id}/...` 与 clips 前缀并兼容旧 key；`/api/reminders` 聚合 + `POST /api/reminders/dispatch` Webhook 外发（需配 `PITSENTINEL_REMINDER_WEBHOOK_URL` 或复用告警 Webhook）；`project_retention` 按项目保留策略与 `/api/projects/{id}/retention`、cleanup 支持项目清理（sensor_readings 无项目维度跳过并提示） |
 
 ### 13.3 当前真实状态
@@ -459,3 +459,16 @@
 - **验证**：`pytest -q` 242 项 **240 passed / 2 skipped**；mypy 74 文件 0 错误；ruff 通过；bandit 中高危 0；compileall、`node --check`、`tools/build_web.py` 通过；`tools/demo_acceptance.py` 8/8 场景、12 条告警、version 1.38.0；桌面/移动真实后端截图 `docs/screenshots/v138-overview.png`、`v138-overview-mobile.png`。
 - **外部边界**：R-30 现场 RTSP/GB28181 设备联调、R-23 真实工地 IFC/监测/摄像头数据、监管平台正式上报凭证、R-31 真实工地评估集、R-10 GPU 生产训练与真实标注集；不伪造结果。
 - **详细计划/结果/边界**：见 [`docs/V1.38-CLOSEOUT-PLAN.md`](V1.38-CLOSEOUT-PLAN.md)。
+
+
+---
+
+## 二十四、v1.40.0 现场公开集评估与监管上报适配器（E1/E3/E4/E5 代码侧收口）
+
+- **E1 明火/烟雾公开集评估**：`FireSmokeClassifier` 支持 `tile_grid` 非重叠分块与 `include_whole_frame` 概率叠加，`predict_probabilities` 返回逐类最大概率；`configs/safety_behaviors.json` 启用 `tile_grid=2` / `include_whole_frame=true` / `threshold=0.45` 并写入公开集 calibration；新增 `tools/eval_fire_smoke.py`（整帧/分块/组合 × 阈值 0.30–0.60 × 分组与二分类 + `--from-json`）。公开 Fire valid 800 图（330 火焰 / 415 烟雾 / 55 正常）：@0.45 整帧 recall 0.5866 / FP 3、分块 0.7772 / FP 4、组合 **0.7933 / FP 4 / F1 0.8821**；组合分组火焰 295/330=0.8939、烟雾 **3/415=0.0072（不可用）**、argmax 正常 0.946。报告 `docs/FIRE_SMOKE_PUBLIC_EVAL.md` + JSON。
+- **E4 公开真实施工现场 PPE 评估**：新增 `tools/eval_public_ppe.py` 将公开集 8 类映射到现有 10 类模型可评的 5 类（boots/no boots 排除），候选低阈值一次推理扫 0.25–0.60。test 368 图 @0.45 合并 F1 **0.6504** / mAP@50 **0.3975** / mAP@50-95 0.1953；hardhat AP50 0.5602、safety_vest 0.5414、person 0.5188、no_vest 0.3629、**no_helmet AP50 0.0043 / F1 0.05**；valid 555 图 @0.50 F1 0.6582 / mAP@50 0.4145 / no_helmet AP50 0.0032 一致。人工查看 test 样例确认左侧 no helmet 被误判 hardhat 0.887。报告 `docs/CONSTRUCTION_PPE_PUBLIC_EVAL.md` 与 JSON。
+- **E3 GB28181 信令增强**：`pitsentinel/gb28181_gateway.py` 新增可选 SIP Digest（RFC 2617 MD5、`qop="auth"`、nonce TTL 300s、401 challenge + stale 判断、`auth_challenges/auth_failures` 统计）；`tools/gb28181_gateway.py` 增 `--auth USER:PASSWORD` / `--realm`；`/api/gb28181/gateway` 能力说明同步。仍未实现 INVITE/RTP/PS/TCP，现场未联调。
+- **E5 监管上报适配器与 HSE 页面**：`pitsentinel/regulatory.py` 增 `regulatory_config_from_env`（不回显令牌）、`build_submission_payload`（`pit-sentinel-regulatory-v1`）、`submit_payload`（httpx POST、不跟随重定向、Bearer 可选、仅 2xx 记 submitted）；`store.py` 新增 `regulatory_submissions` 表；`hse_api.py` 新增 `/api/regulatory/status|submissions|submit`（dry_run 不写历史，未配置 `not_configured` 不伪造，成功/失败留痕并审计，项目权限隔离）；`web/hse.html` + `web/hse.js` 新增「08 监管上报」页（四指标卡、通道/导出 JSON/CSV/预览/正式上报、RSK 记录表、上报历史）。真实 uvicorn + 临时 SQLite 截图 `docs/screenshots/v140-hse-regulatory.png`、`v140-hse-regulatory-preview.png`、`v140-hse-regulatory-mobile.png`。
+- **HSE 前端交互修复**：`refresh()` 忙碌时改 `pendingRefresh` 排队，修复初始加载期间点击页签被吞；每次刷新统一 `render()` 更新标题、副标题与侧栏高亮；`loadTab()` 不再重复渲染；`reg-layout` CSS 类补移动端单列，消除 29px 横向溢出；Playwright 实测桌面/移动标题与激活导航正确、`overflow=0`、无 pageerror。
+- **测试/门禁**：新增 `tests/test_engineering_v140.py` 9 项、`tests/test_readme_v140.py`；版本号 1.40.0；全量 253 项（251 passed / 2 skipped）；mypy 76 文件 0 错误；ruff / bandit 中高危 0 / compileall / `node --check web/hse.js` / `build_web.py` 通过；`tools/demo_acceptance.py` 8/8 场景、12 条告警、version 1.40.0，截图 `docs/screenshots/v140-overview.png`、`v140-overview-mobile.png`。
+- **外部边界（不伪造）**：E1 烟雾类别不可用且缺真实施工现场标注集；E2 无 GPU 与真实标注 COCO 集，生产训练未做；E3 无现场 NVR/GB28181 平台凭证；E4 无真实项目 IFC/监测/摄像头资料；E5 浙江“智安工兵”平台接口 schema/签名/账号未提供，未发送任何真实上报。详见 [`docs/V1.40-EVAL-REGULATORY-PLAN.md`](V1.40-EVAL-REGULATORY-PLAN.md)。

@@ -1,4 +1,4 @@
-# 基坑哨兵 · 开源参考能力覆盖矩阵与验收清单（v1.38.0）
+# 基坑哨兵 · 开源参考能力覆盖矩阵与验收清单（v1.40.0）
 
 > 目标：对照 5 个参考开源项目逐模块补齐能力、修复错误，确保可运行能力只比参考多、不比参考少；不整库照搬代码，不引入 AGPL/GPL 运行时依赖，不把参考仓库、模型权重或测试数据提交进公开仓。
 
@@ -111,3 +111,16 @@
 2. 姿态已接入 Apache-2.0 RTMPose 并在单张公开真图验证 3 人骨架/PPE 归属；未做真实工地多工况姿态精度评估。明火/烟雾量化模型在公开 30+30 评估集上泛化有限（fire 21/30 argmax、2/30 >0.5），吸烟模型仅单图验证，均未做工地评估，不宣称现场可用。
 3. 真实 RTSP 网络摄像头未做现场长时稳定性测试，仅完成文件视频源 + 真实推理模型的端到端验证；RTSP 走同一 `OpenCVCameraSource` 实现。
 4. Frigate 的 NVR 录像/FFmpeg/PTZ/GenAI 子系统不在本项目范围，未吸收。
+
+
+## 5. v1.40.0 现场公开集评估与监管上报补充
+
+| 领域 | v1.40.0 新增/结论 | 证据 |
+|---|---|---|
+| R-31 明火/烟雾公开评估 | `FireSmokeClassifier` 支持 2×2 分块 + 整帧叠加；公开 Fire 800 图 @0.45 组合 recall 0.7933 / FP 4/55 / F1 0.8821，火焰组 0.8939，**烟雾组仅 0.0072 不可用**；吸烟仍未做公开集评估 | `docs/FIRE_SMOKE_PUBLIC_EVAL.md`、`docs/fire_smoke_public_eval.json`、`tools/eval_fire_smoke.py` |
+| 真实施工现场 PPE 评估（R-23 模型侧） | 公开 Roboflow `constructionsite/ppe-fruwx` v5 test 368 图 @0.45 合并 F1 0.6504 / mAP@50 0.3975 / mAP@50-95 0.1953；valid 555 图 @0.50 F1 0.6582 / mAP@50 0.4145；**no_helmet AP50 0.0043 / F1 0.05 不可用**，R6 未戴帽告警需重训/换权重后复评 | `docs/CONSTRUCTION_PPE_PUBLIC_EVAL.md`、`docs/construction_ppe_public_eval.json`、`docs/construction_ppe_public_valid_eval.json`、`tools/eval_public_ppe.py` |
+| R-30 GB28181 信令 | UDP SIP REGISTER/MESSAGE 增可选 SIP Digest（401 challenge + MD5 + qop=auth + nonce TTL + stale），本地 UDP 环回测试；仍未实现 INVITE/RTP/PS/TCP，现场未联调 | `pitsentinel/gb28181_gateway.py`、`tools/gb28181_gateway.py`、`tests/test_engineering_v140.py` |
+| 监管上报（R-29 / E5） | 通用 JSON POST 适配器 + `regulatory_submissions` 表 + `/api/regulatory/status|submissions|submit` + HSE「监管上报」页（导出/预览/确认上报/历史回执）；未配置返回 `not_configured`，仅 2xx 记受理，dry_run 不写历史；浙江平台真实 schema/签名/凭证未提供，未发送真实上报 | `pitsentinel/regulatory.py`、`pitsentinel/hse_api.py`、`web/hse.js`、`docs/screenshots/v140-hse-regulatory*.png`、`docs/V1.40-EVAL-REGULATORY-PLAN.md` |
+| HSE 前端修复 | 初始加载期页签点击排队不丢、标题/侧栏高亮每次刷新同步、移动端监管布局单列无 29px 溢出 | `web/hse.js`、`web/hse.html`、`docs/screenshots/v140-hse-regulatory-mobile.png` |
+
+**v1.40.0 验收**：全量 253 项收集（251 passed / 2 skipped）；新增 `tests/test_engineering_v140.py` 9 项、`tests/test_readme_v140.py`；mypy 76 文件 0 错误；ruff / bandit 中高危 0；真实后端 `tools/demo_acceptance.py` 8/8 场景、12 条告警、version 1.40.0；HSE 监管页桌面/移动/预览三张真实后端截图已查看。外部边界仍为 E1 现场标注集与烟雾模型、E2 GPU 生产训练、E3 现场设备联调、E4 真实项目资料与 no_helmet 能力、E5 浙江监管平台接口规范与凭证。

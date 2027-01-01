@@ -291,3 +291,8 @@ class ReminderDispatchIn(BaseModel):
     days: int = Field(default=30, ge=1, le=365)
     dry_run: bool = False
 
+
+
+class RegulatorySubmitIn(BaseModel):
+    project_id: str | None = None
+    dry_run: bool = False

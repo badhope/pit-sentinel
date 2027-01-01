@@ -18,6 +18,9 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=5060)
     ap.add_argument("--db", default="")
     ap.add_argument("--seconds", type=int, default=0, help="运行秒数，0 表示直到 Ctrl-C")
+    ap.add_argument("--auth", action="append", default=[], metavar="USER:PASSWORD",
+                    help="启用 SIP Digest 鉴权并添加账号，可重复；不传则保持开放注册（仅限本地联调）")
+    ap.add_argument("--realm", default="PitSentinel")
     args = ap.parse_args()
     store = AlertStore(Path(args.db)) if args.db else None
 
@@ -28,8 +31,18 @@ def main() -> int:
             if found:
                 store.heartbeat_gb28181_channel(device_id)
 
-    reg = GB28181Registrar(args.host, args.port, on_heartbeat=on_heartbeat).start()
-    print(f"GB28181 SIP registrar listening on udp://{args.host}:{reg.port} (code-side only)")
+    auth_users: dict[str, str] = {}
+    for item in args.auth:
+        if ":" not in item:
+            ap.error("--auth 需要 USER:PASSWORD 格式")
+        user, password = item.split(":", 1)
+        if not user or not password:
+            ap.error("--auth 的 USER 与 PASSWORD 均不能为空")
+        auth_users[user] = password
+    reg = GB28181Registrar(args.host, args.port, on_heartbeat=on_heartbeat,
+                           auth_users=auth_users or None, realm=args.realm).start()
+    print(f"GB28181 SIP registrar listening on udp://{args.host}:{reg.port} "
+          f"(code-side only, digest_auth={bool(auth_users)})")
     try:
         end = time.time() + args.seconds if args.seconds > 0 else None
         while end is None or time.time() < end:

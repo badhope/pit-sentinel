@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-v1.39.0-e8590c?style=flat-square"></a>
+  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-v1.40.0-e8590c?style=flat-square"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-17a398?style=flat-square"></a>
   <a href="https://www.python.org/"><img alt="Python" src="https://img.shields.io/badge/Python-3.12-142a36?style=flat-square"></a>
   <a href="https://onnxruntime.ai/"><img alt="ONNX Runtime" src="https://img.shields.io/badge/ONNX-4%20real%20models-e8590c?style=flat-square"></a>
@@ -53,6 +53,10 @@
 |---|---|
 | ![Graph](docs/screenshots/safety-graph.png) | ![Acceptance](docs/screenshots/acceptance-overview.png) |
 
+| Envío regulatorio HSE (backend real) | Envío regulatorio en móvil |
+|---|---|
+| ![Envío regulatorio HSE](docs/screenshots/v140-hse-regulatory.png) | ![Envío regulatorio móvil](docs/screenshots/v140-hse-regulatory-mobile.png) |
+
 ## Ejecutar en 30 segundos
 
 ```bash
@@ -83,17 +87,18 @@ bash models/download_behavior_model.sh  # Fire-Detection-Engine, Apache-2.0
 
 | Ítem | Resultado actual |
 |---|---|
-| Pruebas automáticas | **244 recopiladas: 242 passed / 2 skipped** (E2E opcional + rama sin rfdetr cuando rfdetr está instalado) |
+| Pruebas automáticas | **253 recopiladas: 251 passed / 2 skipped** (E2E opcional + rama sin rfdetr cuando rfdetr está instalado) |
 | Puertas estáticas y de seguridad | mypy 74 archivos 0 errores; ruff pasa; bandit medio/alto 0; compileall / node --check / build_web pasan |
 | Aceptación con backend real | 8/8 escenarios de demo, 12 alertas, evidencias legibles; `docs/ACCEPTANCE_REPORT.md` |
-| Evaluación PPE | 38 frames aumentados / 342 cajas de una escena sintética; se recomienda `PITSENTINEL_DET_CONF=0.50` (F1 0.9956); se declara el límite de datos sintéticos |
+| Evaluación PPE | Conjunto público real de obra (Roboflow `constructionsite/ppe-fruwx`, MIT, test 368 imágenes): F1 global 0.6504 / mAP@50 0.3975; `no_helmet` AP@50 solo 0.0043. El F1 sintético 0.9956 no es evidencia de campo; ver `docs/CONSTRUCTION_PPE_PUBLIC_EVAL.md` |
 | Postura | Esqueleto de 3 personas + asignación PPE verificado en una foto pública real; sin evaluación de precisión en obra |
-| Fuego/humo | El modelo cuantizado generaliza poco en 30 fire + 30 normal públicos (21/30 argmax fire, solo 2/30 >0.5); **solo demo/validación de adaptador, no listo para obra** |
+| Fuego/humo | Conjunto público de 800 imágenes: 2×2 mosaico + máximo con cuadro completo (`tile_grid=2`, `include_whole_frame=true`) da recall de llama 0.894 con umbral 0.45 y 4/55 falsos positivos en normales; **humo solo 3/415 (0.007, prácticamente inutilizable)**; datos interiores públicos, no obra; ver `docs/FIRE_SMOKE_PUBLIC_EVAL.md` |
 | Tabaquismo | Una sola imagen pública verificada con 0.8074; sin evaluación en obra |
 | RF-DETR | Entrenamiento smoke real en CPU de 1 epoch / 3 imágenes y exportación ONNX (confianza máx. 0.216); **entrenamiento GPU de producción y dataset real pendientes** |
-| Integración de campo | Soak RTSP de 30 min con MediaMTX + ffmpeg aprobado; NVR en obra / GB/T 28181 / datos reales / credenciales regulatorias siguen siendo requisitos externos |
+| Integración de campo | Soak RTSP de 30 min con MediaMTX + ffmpeg aprobado; se añadió SIP Digest opcional (reto 401 + verificación MD5) al bucle local GB/T 28181; NVR en obra / GB/T 28181 / datos reales siguen siendo requisitos externos |
+| Envío regulatorio | Adaptador configurable con `PITSENTINEL_REGULATORY_ENDPOINT`: la vista previa no envía nada; solo un 2xx registra `submitted` con recibo/historial; si no se configura queda `not_configured`; consola HSE añade pestaña de envío regulatorio; cuenta/API/credenciales de la plataforma de Zhejiang siguen siendo externas |
 
-Más límites en [`docs/V1.38-CLOSEOUT-PLAN.md`](docs/V1.38-CLOSEOUT-PLAN.md) y [`docs/ROADMAP.md`](docs/ROADMAP.md).
+Más límites en [`docs/V1.40-EVAL-REGULATORY-PLAN.md`](docs/V1.40-EVAL-REGULATORY-PLAN.md), [`docs/V1.38-CLOSEOUT-PLAN.md`](docs/V1.38-CLOSEOUT-PLAN.md) y [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Capacidades
 
@@ -106,7 +111,7 @@ Más límites en [`docs/V1.38-CLOSEOUT-PLAN.md`](docs/V1.38-CLOSEOUT-PLAN.md) y 
 | Sensores | Curvas de asentamiento/axial/nivel freático/puntal, reglas de anomalía, MQTT, historial y retención |
 | Grafo / activos | Grafo de conocimiento de seguridad, latidos de activos, alertas de desconexión |
 | Sistema / plataforma | RBAC/OIDC, tokens API, tareas/aprobaciones/SSE de Agent, auditoría, rollback de umbrales, diagnóstico, métricas, objetos, espejo PG |
-| Herramientas de aceptación | `tools/demo_acceptance.py`, `tools/pilot_acceptance.py`, `tools/benchmark.py`, `tools/eval_ppe_dataset.py`, `tools/rfdetr_ppe_pipeline.py` |
+| Herramientas de aceptación | `tools/demo_acceptance.py`, `tools/pilot_acceptance.py`, `tools/benchmark.py`, `tools/eval_ppe_dataset.py`, `tools/eval_public_ppe.py`, `tools/eval_fire_smoke.py`, `tools/rfdetr_ppe_pipeline.py` |
 
 ## Arquitectura
 
@@ -123,8 +128,8 @@ Detalle en [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 ## Documentación
 
 - [Cambios](CHANGELOG.md) · [Arquitectura](docs/ARCHITECTURE.md) · [Matriz de capacidades](docs/CAPABILITY_MATRIX.md)
-- [Hoja de ruta y límites externos](docs/ROADMAP.md) · [Cierre v1.38 y límites](docs/V1.38-CLOSEOUT-PLAN.md)
-- [Informe de aceptación](docs/ACCEPTANCE_REPORT.md) · [Evaluación PPE](docs/PPE_EVALUATION_REPORT.md) · [RTSP soak](docs/RTSP_SOAK_REPORT.md)
+- [Hoja de ruta y límites externos](docs/ROADMAP.md) · [Plan v1.40 de evaluación y registro](docs/V1.40-EVAL-REGULATORY-PLAN.md) · [Cierre v1.38 y límites](docs/V1.38-CLOSEOUT-PLAN.md)
+- [Informe de aceptación](docs/ACCEPTANCE_REPORT.md) · [Evaluación PPE](docs/PPE_EVALUATION_REPORT.md) · [Evaluación PPE pública](docs/CONSTRUCTION_PPE_PUBLIC_EVAL.md) · [Evaluación fuego/humo](docs/FIRE_SMOKE_PUBLIC_EVAL.md) · [RTSP soak](docs/RTSP_SOAK_REPORT.md)
 - [Licencias y mediciones de modelos](models/README.md) · [Licencias de recursos](docs/ASSETS_AND_LICENSES.md) · [Avisos de terceros](NOTICE)
 
 ## Licencia

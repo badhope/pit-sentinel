@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-v1.39.0-e8590c?style=flat-square"></a>
+  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-v1.40.0-e8590c?style=flat-square"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-17a398?style=flat-square"></a>
   <a href="https://www.python.org/"><img alt="Python" src="https://img.shields.io/badge/Python-3.12-142a36?style=flat-square"></a>
   <a href="https://onnxruntime.ai/"><img alt="ONNX Runtime" src="https://img.shields.io/badge/ONNX-4%20real%20models-e8590c?style=flat-square"></a>
@@ -53,6 +53,10 @@
 |---|---|
 | ![Graph](docs/screenshots/safety-graph.png) | ![Acceptance](docs/screenshots/acceptance-overview.png) |
 
+| HSE 規制プラットフォーム送信（実バックエンド） | 規制プラットフォーム送信（モバイル） |
+|---|---|
+| ![HSE 規制送信](docs/screenshots/v140-hse-regulatory.png) | ![規制送信モバイル](docs/screenshots/v140-hse-regulatory-mobile.png) |
+
 ## 30 秒で開始
 
 ```bash
@@ -83,17 +87,18 @@ bash models/download_behavior_model.sh  # Fire-Detection-Engine, Apache-2.0
 
 | 項目 | 現状 |
 |---|---|
-| 自動テスト | **244 件：242 passed / 2 skipped**（任意 E2E + rfdetr 導入済み時の依存欠落分岐） |
+| 自動テスト | **253 件：251 passed / 2 skipped**（任意 E2E + rfdetr 導入済み時の依存欠落分岐） |
 | 静的・セキュリティ | mypy 74 ファイル 0 エラー、ruff 通過、bandit 中高 0、compileall / node --check / build_web 通過 |
 | 実バックエンド受入 | 8/8 デモシナリオ、12 アラート、証拠バンドル読取可（`docs/ACCEPTANCE_REPORT.md`） |
-| PPE 評価 | 単一合成シーンを 38 フレーム / 342 ボックスに拡張してしきい値走査。推奨 `PITSENTINEL_DET_CONF=0.50`（F1 0.9956）。合成データの境界を明記 |
+| PPE 評価 | 公開実工事現場データ（Roboflow `constructionsite/ppe-fruwx`、MIT、test 368 枚）で統合 F1 0.6504 / mAP@50 0.3975、`no_helmet` の AP@50 は 0.0043 のみ。合成セットの F1 0.9956 は現場の根拠にならない（`docs/CONSTRUCTION_PPE_PUBLIC_EVAL.md`） |
 | 骨格 | 公開実画像 1 枚で 3 人の骨格 + PPE 割当を確認。現場での多条件精度評価は未実施 |
-| 火災・煙 | 公開 30 fire + 30 normal で量子化モデルの汎化は限定的（fire 21/30 argmax、2/30 のみ >0.5）。**デモ / アダプタ検証であり現場利用可とは言えない** |
+| 火災・煙 | 公開火災セット 800 枚：2×2 分割 + 全体フレーム最大（`tile_grid=2`、`include_whole_frame=true`）でしきい値 0.45 の炎Recall 0.894、正常画像の誤報 4/55。**煙は 3/415（0.007）で実質使用不可**。公開屋内データであり現場検証ではない（`docs/FIRE_SMOKE_PUBLIC_EVAL.md`） |
 | 喫煙 | 公開画像 1 枚で 0.8074 を確認。現場評価なし |
 | RF-DETR | CPU 1 epoch / 3 画像のスモーク学習と ONNX 出力（最高信頼度 0.216）。**GPU 本番学習・実アノテーションは未実施** |
-| 現場連携 | MediaMTX + ffmpeg の 30 分 RTSP soak は通過。現場 NVR / GB/T 28181 機器 / 実現場データ / 規制プラットフォーム資格情報は外部前提 |
+| 現場連携 | MediaMTX + ffmpeg の 30 分 RTSP soak は通過。国標 SIP に任意の Digest 認証（401 challenge + MD5 検証）を追加しローカルループバック確認。現場 NVR / GB/T 28181 機器 / 実現場データは外部前提 |
+| 規制プラットフォーム送信 | `PITSENTINEL_REGULATORY_ENDPOINT` 設定による送信アダプタを追加。プレビューは送信せず、2xx のみ `submitted` として受領応答・履歴を保存、未設定は `not_configured`。HSE 管理画面に「規制プラットフォーム送信」タブを追加。浙江省プラットフォームのアカウント・API仕様・資格情報は外部前提 |
 
-詳細な境界は [`docs/V1.38-CLOSEOUT-PLAN.md`](docs/V1.38-CLOSEOUT-PLAN.md) と [`docs/ROADMAP.md`](docs/ROADMAP.md) を参照。
+詳細な境界は [`docs/V1.40-EVAL-REGULATORY-PLAN.md`](docs/V1.40-EVAL-REGULATORY-PLAN.md)、[`docs/V1.38-CLOSEOUT-PLAN.md`](docs/V1.38-CLOSEOUT-PLAN.md)、[`docs/ROADMAP.md`](docs/ROADMAP.md) を参照。
 
 ## 主な機能
 
@@ -106,7 +111,7 @@ bash models/download_behavior_model.sh  # Fire-Detection-Engine, Apache-2.0
 | センサー | 沈下 / 軸力 / 地下水位 / 支保軸力の曲線、異常ルール、MQTT 取込、履歴と保持 |
 | グラフ / 資産 | 安全知識グラフ、資産ハートビート台帳、オフラインアラート |
 | システム / 基盤 | RBAC/OIDC、API トークン、Agent タスク / 承認 / SSE、監査、しきい値ロールバック、診断、指標、オブジェクトストレージ、PG ミラー |
-| 受入ツール | `tools/demo_acceptance.py`、`tools/pilot_acceptance.py`、`tools/benchmark.py`、`tools/eval_ppe_dataset.py`、`tools/rfdetr_ppe_pipeline.py` |
+| 受入ツール | `tools/demo_acceptance.py`、`tools/pilot_acceptance.py`、`tools/benchmark.py`、`tools/eval_ppe_dataset.py`、`tools/eval_public_ppe.py`、`tools/eval_fire_smoke.py`、`tools/rfdetr_ppe_pipeline.py` |
 
 ## アーキテクチャ
 
@@ -123,8 +128,8 @@ models/ + tools/                 モデル取得スクリプトと学習・受�
 ## ドキュメント
 
 - [変更履歴](CHANGELOG.md) · [アーキテクチャ](docs/ARCHITECTURE.md) · [能力マトリクス](docs/CAPABILITY_MATRIX.md)
-- [ロードマップと外部境界](docs/ROADMAP.md) · [v1.38 計画と境界](docs/V1.38-CLOSEOUT-PLAN.md)
-- [受入報告](docs/ACCEPTANCE_REPORT.md) · [PPE 評価](docs/PPE_EVALUATION_REPORT.md) · [RTSP soak](docs/RTSP_SOAK_REPORT.md)
+- [ロードマップと外部境界](docs/ROADMAP.md) · [v1.40 評価・規制対応計画](docs/V1.40-EVAL-REGULATORY-PLAN.md) · [v1.38 計画と境界](docs/V1.38-CLOSEOUT-PLAN.md)
+- [受入報告](docs/ACCEPTANCE_REPORT.md) · [PPE 評価](docs/PPE_EVALUATION_REPORT.md) · [公開 PPE 評価](docs/CONSTRUCTION_PPE_PUBLIC_EVAL.md) · [火災・煙評価](docs/FIRE_SMOKE_PUBLIC_EVAL.md) · [RTSP soak](docs/RTSP_SOAK_REPORT.md)
 - [モデルのライセンスと実測](models/README.md) · [素材ライセンス](docs/ASSETS_AND_LICENSES.md) · [第三者通知](NOTICE)
 
 ## ライセンス

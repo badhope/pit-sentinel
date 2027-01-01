@@ -1,0 +1,693 @@
+{
+  "generated_at": "2027-01-01T08:37:56",
+  "dataset": {
+    "name": "Roboflow constructionsite/ppe-fruwx v5",
+    "source": "https://huggingface.co/datasets/vikasaarna/roboflow-construction-ppe-fruwx",
+    "license": "MIT",
+    "split": "test",
+    "images": 368,
+    "classes": [
+      "boots",
+      "helmet",
+      "helmet on",
+      "no boots",
+      "no helmet",
+      "no vest",
+      "person",
+      "vest"
+    ],
+    "mapping": {
+      "boots": null,
+      "no boots": null,
+      "helmet": "hardhat",
+      "helmet on": "hardhat",
+      "no helmet": "no_helmet",
+      "person": "person",
+      "vest": "safety_vest",
+      "no vest": "no_vest"
+    },
+    "evaluated_classes": [
+      "hardhat",
+      "no_helmet",
+      "no_vest",
+      "person",
+      "safety_vest"
+    ],
+    "box_counts": {
+      "raw_boxes": {
+        "boots": 574,
+        "helmet": 457,
+        "helmet on": 109,
+        "no boots": 10,
+        "no helmet": 35,
+        "no vest": 78,
+        "person": 390,
+        "vest": 381
+      },
+      "mapped_boxes": {
+        "hardhat": 566,
+        "no_helmet": 35,
+        "no_vest": 78,
+        "person": 390,
+        "safety_vest": 381
+      }
+    },
+    "note": "公开真实工地照片数据集；类别体系与本项目 10 类模型不完全一致，boots/no boots 未映射，helmet 与 helmet on 合并映射到 hardhat；不能替代自有工地试点。"
+  },
+  "model": {
+    "path": "models/ppe_construction_yolov8n.onnx",
+    "name": "mancalazure/construction-ppe-safety",
+    "license": "CC-BY-4.0",
+    "input": [
+      640,
+      640
+    ],
+    "resize_mode": "stretch",
+    "conf_candidate": 0.05,
+    "nms_threshold": 0.45,
+    "thresholds": [
+      0.25,
+      0.3,
+      0.35,
+      0.45,
+      0.5,
+      0.6
+    ]
+  },
+  "elapsed_seconds": 35.4,
+  "results": [
+    {
+      "conf": 0.25,
+      "counts": {
+        "tp": 927,
+        "fp": 519,
+        "fn": 523,
+        "precision": 0.6411,
+        "recall": 0.6393,
+        "f1": 0.6402,
+        "per_class": {
+          "hardhat": {
+            "tp": 343,
+            "fp": 67,
+            "fn": 223
+          },
+          "no_helmet": {
+            "tp": 2,
+            "fp": 51,
+            "fn": 33
+          },
+          "no_vest": {
+            "tp": 51,
+            "fp": 124,
+            "fn": 27
+          },
+          "person": {
+            "tp": 297,
+            "fp": 220,
+            "fn": 93
+          },
+          "safety_vest": {
+            "tp": 234,
+            "fp": 57,
+            "fn": 147
+          }
+        }
+      },
+      "metrics": {
+        "map50": 0.4165,
+        "map75": 0.1721,
+        "map50_95": 0.202,
+        "precision_50": 0.7089,
+        "precision_75": 0.44,
+        "recall_50": 0.6393,
+        "recall_75": 0.3821,
+        "f1_50": 0.6563,
+        "f1_75": 0.4007,
+        "mar_100": 0.2985
+      },
+      "per_class": {
+        "hardhat": {
+          "ap50": 0.5775,
+          "map50_95": 0.3089,
+          "precision_50": 0.8366,
+          "precision_75": 0.5634,
+          "recall_50": 0.606,
+          "recall_75": 0.4081,
+          "f1_50": 0.7029,
+          "f1_75": 0.4734
+        },
+        "no_helmet": {
+          "ap50": 0.0043,
+          "map50_95": 0.003,
+          "precision_50": 0.0377,
+          "precision_75": 0.0377,
+          "recall_50": 0.0571,
+          "recall_75": 0.0571,
+          "f1_50": 0.0455,
+          "f1_75": 0.0455
+        },
+        "no_vest": {
+          "ap50": 0.3754,
+          "map50_95": 0.1471,
+          "precision_50": 0.2914,
+          "precision_75": 0.12,
+          "recall_50": 0.6538,
+          "recall_75": 0.2692,
+          "f1_50": 0.4032,
+          "f1_75": 0.166
+        },
+        "person": {
+          "ap50": 0.5431,
+          "map50_95": 0.2427,
+          "precision_50": 0.5745,
+          "precision_75": 0.294,
+          "recall_50": 0.7615,
+          "recall_75": 0.3897,
+          "f1_50": 0.6549,
+          "f1_75": 0.3352
+        },
+        "safety_vest": {
+          "ap50": 0.582,
+          "map50_95": 0.3082,
+          "precision_50": 0.8041,
+          "precision_75": 0.5086,
+          "recall_50": 0.6142,
+          "recall_75": 0.3885,
+          "f1_50": 0.6964,
+          "f1_75": 0.4405
+        }
+      }
+    },
+    {
+      "conf": 0.3,
+      "counts": {
+        "tp": 915,
+        "fp": 468,
+        "fn": 535,
+        "precision": 0.6616,
+        "recall": 0.631,
+        "f1": 0.646,
+        "per_class": {
+          "hardhat": {
+            "tp": 340,
+            "fp": 61,
+            "fn": 226
+          },
+          "no_helmet": {
+            "tp": 2,
+            "fp": 49,
+            "fn": 33
+          },
+          "no_vest": {
+            "tp": 49,
+            "fp": 110,
+            "fn": 29
+          },
+          "person": {
+            "tp": 295,
+            "fp": 196,
+            "fn": 95
+          },
+          "safety_vest": {
+            "tp": 229,
+            "fp": 52,
+            "fn": 152
+          }
+        }
+      },
+      "metrics": {
+        "map50": 0.4119,
+        "map75": 0.1721,
+        "map50_95": 0.2002,
+        "precision_50": 0.7242,
+        "precision_75": 0.4498,
+        "recall_50": 0.631,
+        "recall_75": 0.3786,
+        "f1_50": 0.6598,
+        "f1_75": 0.4034,
+        "mar_100": 0.295
+      },
+      "per_class": {
+        "hardhat": {
+          "ap50": 0.5775,
+          "map50_95": 0.3078,
+          "precision_50": 0.8479,
+          "precision_75": 0.5686,
+          "recall_50": 0.6007,
+          "recall_75": 0.4028,
+          "f1_50": 0.7032,
+          "f1_75": 0.4716
+        },
+        "no_helmet": {
+          "ap50": 0.0043,
+          "map50_95": 0.003,
+          "precision_50": 0.0392,
+          "precision_75": 0.0392,
+          "recall_50": 0.0571,
+          "recall_75": 0.0571,
+          "f1_50": 0.0465,
+          "f1_75": 0.0465
+        },
+        "no_vest": {
+          "ap50": 0.3663,
+          "map50_95": 0.1447,
+          "precision_50": 0.3082,
+          "precision_75": 0.1321,
+          "recall_50": 0.6282,
+          "recall_75": 0.2692,
+          "f1_50": 0.4135,
+          "f1_75": 0.1772
+        },
+        "person": {
+          "ap50": 0.5373,
+          "map50_95": 0.241,
+          "precision_50": 0.6008,
+          "precision_75": 0.3096,
+          "recall_50": 0.7564,
+          "recall_75": 0.3897,
+          "f1_50": 0.6697,
+          "f1_75": 0.3451
+        },
+        "safety_vest": {
+          "ap50": 0.574,
+          "map50_95": 0.3046,
+          "precision_50": 0.8149,
+          "precision_75": 0.5196,
+          "recall_50": 0.601,
+          "recall_75": 0.3832,
+          "f1_50": 0.6918,
+          "f1_75": 0.4411
+        }
+      }
+    },
+    {
+      "conf": 0.35,
+      "counts": {
+        "tp": 907,
+        "fp": 440,
+        "fn": 543,
+        "precision": 0.6733,
+        "recall": 0.6255,
+        "f1": 0.6486,
+        "per_class": {
+          "hardhat": {
+            "tp": 340,
+            "fp": 57,
+            "fn": 226
+          },
+          "no_helmet": {
+            "tp": 2,
+            "fp": 46,
+            "fn": 33
+          },
+          "no_vest": {
+            "tp": 49,
+            "fp": 101,
+            "fn": 29
+          },
+          "person": {
+            "tp": 291,
+            "fp": 185,
+            "fn": 99
+          },
+          "safety_vest": {
+            "tp": 225,
+            "fp": 51,
+            "fn": 156
+          }
+        }
+      },
+      "metrics": {
+        "map50": 0.4091,
+        "map75": 0.1721,
+        "map50_95": 0.1995,
+        "precision_50": 0.7315,
+        "precision_75": 0.4561,
+        "recall_50": 0.6255,
+        "recall_75": 0.3772,
+        "f1_50": 0.6606,
+        "f1_75": 0.4057,
+        "mar_100": 0.2937
+      },
+      "per_class": {
+        "hardhat": {
+          "ap50": 0.5775,
+          "map50_95": 0.3078,
+          "precision_50": 0.8564,
+          "precision_75": 0.5743,
+          "recall_50": 0.6007,
+          "recall_75": 0.4028,
+          "f1_50": 0.7061,
+          "f1_75": 0.4735
+        },
+        "no_helmet": {
+          "ap50": 0.0043,
+          "map50_95": 0.003,
+          "precision_50": 0.0417,
+          "precision_75": 0.0417,
+          "recall_50": 0.0571,
+          "recall_75": 0.0571,
+          "f1_50": 0.0482,
+          "f1_75": 0.0482
+        },
+        "no_vest": {
+          "ap50": 0.3663,
+          "map50_95": 0.1447,
+          "precision_50": 0.3267,
+          "precision_75": 0.14,
+          "recall_50": 0.6282,
+          "recall_75": 0.2692,
+          "f1_50": 0.4298,
+          "f1_75": 0.1842
+        },
+        "person": {
+          "ap50": 0.5313,
+          "map50_95": 0.2399,
+          "precision_50": 0.6113,
+          "precision_75": 0.3172,
+          "recall_50": 0.7462,
+          "recall_75": 0.3872,
+          "f1_50": 0.6721,
+          "f1_75": 0.3487
+        },
+        "safety_vest": {
+          "ap50": 0.5659,
+          "map50_95": 0.3022,
+          "precision_50": 0.8152,
+          "precision_75": 0.5254,
+          "recall_50": 0.5906,
+          "recall_75": 0.3806,
+          "f1_50": 0.6849,
+          "f1_75": 0.4414
+        }
+      }
+    },
+    {
+      "conf": 0.45,
+      "counts": {
+        "tp": 882,
+        "fp": 380,
+        "fn": 568,
+        "precision": 0.6989,
+        "recall": 0.6083,
+        "f1": 0.6504,
+        "per_class": {
+          "hardhat": {
+            "tp": 333,
+            "fp": 46,
+            "fn": 233
+          },
+          "no_helmet": {
+            "tp": 2,
+            "fp": 43,
+            "fn": 33
+          },
+          "no_vest": {
+            "tp": 48,
+            "fp": 87,
+            "fn": 30
+          },
+          "person": {
+            "tp": 283,
+            "fp": 161,
+            "fn": 107
+          },
+          "safety_vest": {
+            "tp": 216,
+            "fp": 43,
+            "fn": 165
+          }
+        }
+      },
+      "metrics": {
+        "map50": 0.3975,
+        "map75": 0.1699,
+        "map50_95": 0.1953,
+        "precision_50": 0.7537,
+        "precision_75": 0.4755,
+        "recall_50": 0.6083,
+        "recall_75": 0.3717,
+        "f1_50": 0.6604,
+        "f1_75": 0.4104,
+        "mar_100": 0.2882
+      },
+      "per_class": {
+        "hardhat": {
+          "ap50": 0.5602,
+          "map50_95": 0.3012,
+          "precision_50": 0.8786,
+          "precision_75": 0.5937,
+          "recall_50": 0.5883,
+          "recall_75": 0.3975,
+          "f1_50": 0.7048,
+          "f1_75": 0.4762
+        },
+        "no_helmet": {
+          "ap50": 0.0043,
+          "map50_95": 0.003,
+          "precision_50": 0.0444,
+          "precision_75": 0.0444,
+          "recall_50": 0.0571,
+          "recall_75": 0.0571,
+          "f1_50": 0.05,
+          "f1_75": 0.05
+        },
+        "no_vest": {
+          "ap50": 0.3629,
+          "map50_95": 0.1444,
+          "precision_50": 0.3556,
+          "precision_75": 0.1556,
+          "recall_50": 0.6154,
+          "recall_75": 0.2692,
+          "f1_50": 0.4507,
+          "f1_75": 0.1972
+        },
+        "person": {
+          "ap50": 0.5188,
+          "map50_95": 0.2345,
+          "precision_50": 0.6374,
+          "precision_75": 0.3356,
+          "recall_50": 0.7256,
+          "recall_75": 0.3821,
+          "f1_50": 0.6787,
+          "f1_75": 0.3573
+        },
+        "safety_vest": {
+          "ap50": 0.5414,
+          "map50_95": 0.2934,
+          "precision_50": 0.834,
+          "precision_75": 0.5483,
+          "recall_50": 0.5669,
+          "recall_75": 0.3727,
+          "f1_50": 0.675,
+          "f1_75": 0.4437
+        }
+      }
+    },
+    {
+      "conf": 0.5,
+      "counts": {
+        "tp": 871,
+        "fp": 358,
+        "fn": 579,
+        "precision": 0.7087,
+        "recall": 0.6007,
+        "f1": 0.6502,
+        "per_class": {
+          "hardhat": {
+            "tp": 332,
+            "fp": 42,
+            "fn": 234
+          },
+          "no_helmet": {
+            "tp": 1,
+            "fp": 42,
+            "fn": 34
+          },
+          "no_vest": {
+            "tp": 46,
+            "fp": 81,
+            "fn": 32
+          },
+          "person": {
+            "tp": 278,
+            "fp": 153,
+            "fn": 112
+          },
+          "safety_vest": {
+            "tp": 214,
+            "fp": 40,
+            "fn": 167
+          }
+        }
+      },
+      "metrics": {
+        "map50": 0.3938,
+        "map75": 0.1689,
+        "map50_95": 0.1942,
+        "precision_50": 0.7614,
+        "precision_75": 0.4819,
+        "recall_50": 0.6007,
+        "recall_75": 0.369,
+        "f1_50": 0.6597,
+        "f1_75": 0.4115,
+        "mar_100": 0.281
+      },
+      "per_class": {
+        "hardhat": {
+          "ap50": 0.5602,
+          "map50_95": 0.3012,
+          "precision_50": 0.8877,
+          "precision_75": 0.5989,
+          "recall_50": 0.5866,
+          "recall_75": 0.3958,
+          "f1_50": 0.7064,
+          "f1_75": 0.4766
+        },
+        "no_helmet": {
+          "ap50": 0.003,
+          "map50_95": 0.0021,
+          "precision_50": 0.0233,
+          "precision_75": 0.0233,
+          "recall_50": 0.0286,
+          "recall_75": 0.0286,
+          "f1_50": 0.0256,
+          "f1_75": 0.0256
+        },
+        "no_vest": {
+          "ap50": 0.3523,
+          "map50_95": 0.1421,
+          "precision_50": 0.3622,
+          "precision_75": 0.1654,
+          "recall_50": 0.5897,
+          "recall_75": 0.2692,
+          "f1_50": 0.4488,
+          "f1_75": 0.2049
+        },
+        "person": {
+          "ap50": 0.5124,
+          "map50_95": 0.232,
+          "precision_50": 0.645,
+          "precision_75": 0.3411,
+          "recall_50": 0.7128,
+          "recall_75": 0.3769,
+          "f1_50": 0.6772,
+          "f1_75": 0.3581
+        },
+        "safety_vest": {
+          "ap50": 0.5414,
+          "map50_95": 0.2934,
+          "precision_50": 0.8425,
+          "precision_75": 0.5591,
+          "recall_50": 0.5617,
+          "recall_75": 0.3727,
+          "f1_50": 0.674,
+          "f1_75": 0.4472
+        }
+      }
+    },
+    {
+      "conf": 0.6,
+      "counts": {
+        "tp": 838,
+        "fp": 305,
+        "fn": 612,
+        "precision": 0.7332,
+        "recall": 0.5779,
+        "f1": 0.6464,
+        "per_class": {
+          "hardhat": {
+            "tp": 325,
+            "fp": 37,
+            "fn": 241
+          },
+          "no_helmet": {
+            "tp": 1,
+            "fp": 41,
+            "fn": 34
+          },
+          "no_vest": {
+            "tp": 43,
+            "fp": 68,
+            "fn": 35
+          },
+          "person": {
+            "tp": 264,
+            "fp": 129,
+            "fn": 126
+          },
+          "safety_vest": {
+            "tp": 205,
+            "fp": 30,
+            "fn": 176
+          }
+        }
+      },
+      "metrics": {
+        "map50": 0.3794,
+        "map75": 0.1645,
+        "map50_95": 0.188,
+        "precision_50": 0.7818,
+        "precision_75": 0.4975,
+        "recall_50": 0.5779,
+        "recall_75": 0.3572,
+        "f1_50": 0.6548,
+        "f1_75": 0.4106,
+        "mar_100": 0.2697
+      },
+      "per_class": {
+        "hardhat": {
+          "ap50": 0.5514,
+          "map50_95": 0.2972,
+          "precision_50": 0.8978,
+          "precision_75": 0.6133,
+          "recall_50": 0.5742,
+          "recall_75": 0.3922,
+          "f1_50": 0.7004,
+          "f1_75": 0.4784
+        },
+        "no_helmet": {
+          "ap50": 0.003,
+          "map50_95": 0.0021,
+          "precision_50": 0.0238,
+          "precision_75": 0.0238,
+          "recall_50": 0.0286,
+          "recall_75": 0.0286,
+          "f1_50": 0.026,
+          "f1_75": 0.026
+        },
+        "no_vest": {
+          "ap50": 0.3408,
+          "map50_95": 0.1364,
+          "precision_50": 0.3874,
+          "precision_75": 0.1712,
+          "recall_50": 0.5513,
+          "recall_75": 0.2436,
+          "f1_50": 0.455,
+          "f1_75": 0.2011
+        },
+        "person": {
+          "ap50": 0.4861,
+          "map50_95": 0.2217,
+          "precision_50": 0.6718,
+          "precision_75": 0.3537,
+          "recall_50": 0.6769,
+          "recall_75": 0.3564,
+          "f1_50": 0.6743,
+          "f1_75": 0.355
+        },
+        "safety_vest": {
+          "ap50": 0.5159,
+          "map50_95": 0.2828,
+          "precision_50": 0.8723,
+          "precision_75": 0.583,
+          "recall_50": 0.5381,
+          "recall_75": 0.3596,
+          "f1_50": 0.6656,
+          "f1_75": 0.4448
+        }
+      }
+    }
+  ],
+  "recommended_conf": 0.45
+}

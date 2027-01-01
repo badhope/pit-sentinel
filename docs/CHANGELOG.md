@@ -150,3 +150,14 @@
 - **文档门禁**：新增 `tests/test_readme_v139.py` 2 项（四种语言 README 互相链接、banner/demo.gif/版本号存在、本地图片全部可解析且不再残留旧测试数）；版本号升至 `1.39.0`。
 - **验证**：`pytest -q` 244 项 **242 passed / 2 skipped**；mypy 74 文件 0 错误；ruff / bandit 中高危 0 / compileall / node --check / build_web 通过；`tools/demo_acceptance.py` 8/8 场景、12 条告警、version 1.39.0，截图与验收报告已刷新。
 - **边界**：v1.38 的外部边界保持不变（现场设备、真实工地数据、GPU 生产训练、行为模型现场评估、监管凭证），README 中如实披露，不宣称现场可用。
+
+
+## v1.40.0 现场公开集评估与监管上报适配器
+
+- **E1 明火/烟雾评估（R-31）**：`FireSmokeClassifier` 支持 2×2 非重叠分块 + 整帧概率叠加（`tile_grid` / `include_whole_frame`），`configs/safety_behaviors.json` 启用并写入公开集 calibration；新增 `tools/eval_fire_smoke.py`。公开 Fire 800 图 @0.45：整帧 recall 0.5866 / FP 3，分块 0.7772 / FP 4，组合 **0.7933 / FP 4 / F1 0.8821**；火焰组 295/330=0.8939；**烟雾组 3/415=0.0072 不可用**（报告 `docs/FIRE_SMOKE_PUBLIC_EVAL.md`）。
+- **E4 施工现场 PPE 评估（R-23 模型侧）**：新增 `tools/eval_public_ppe.py` 映射 5 类评估。test 368 图 @0.45 F1 **0.6504** / mAP@50 **0.3975** / mAP@50-95 0.1953；hardhat AP50 0.5602、safety_vest 0.5414、person 0.5188、no_vest 0.3629、**no_helmet AP50 0.0043 / F1 0.05**；valid 555 图 @0.50 F1 0.6582 / mAP@50 0.4145 一致。真实工地 no_helmet 能力差，R6 未戴帽告警不可靠（报告 `docs/CONSTRUCTION_PPE_PUBLIC_EVAL.md`）。
+- **E3 GB28181（R-30）**：`gb28181_gateway.py` 新增可选 SIP Digest 鉴权（RFC 2617 401 challenge、MD5、qop=auth、nonce TTL、stale 判断、鉴权失败统计），`tools/gb28181_gateway.py` 增 `--auth` / `--realm`；仍未实现 INVITE/RTP/PS/TCP，现场未联调。
+- **E5 监管上报**：`regulatory.py` 新增环境配置、上报载荷构造与 `submit_payload`（仅 HTTP 2xx 记已受理、`follow_redirects=False`、Bearer 可选）；`store.py` 新增 `regulatory_submissions` 表；`hse_api.py` 新增 `GET /api/regulatory/status`、`GET /api/regulatory/submissions`、`POST /api/regulatory/submit`（dry_run 预览不写历史、未配置不伪造、成功/失败留痕并审计、项目权限隔离）；HSE 新增「08 监管上报」页（导出 JSON/CSV、载荷预览、二次确认正式上报、RSK 映射表、历史上报回执），真实后端截图 `docs/screenshots/v140-hse-regulatory.png`、`v140-hse-regulatory-preview.png`、`v140-hse-regulatory-mobile.png`。
+- **HSE 前端修复**：`refresh()` 忙碌时 `pendingRefresh` 排队避免初始加载期间页签点击被吞；统一 `render()` 更新标题/副标题/侧栏高亮；移除 `loadTab()` 重复渲染；`reg-layout` 移动端单列消除 29px 横向溢出。
+- **测试与质量**：新增 `tests/test_engineering_v140.py` 9 项、`tests/test_readme_v140.py`；全量 253 项 **251 passed / 2 skipped**；mypy 76 文件 0 错误；ruff / bandit 中高危 0 / compileall / node --check / build_web 通过；`tools/demo_acceptance.py` 8/8 场景、12 条告警、version 1.40.0，截图 `v140-overview.png`、`v140-overview-mobile.png`。
+- **外部边界**：E2 GPU 生产训练、E3 现场设备、E4 真实项目资料与 no_helmet 能力、E5 浙江平台接口规范/凭证、E1 现场标注集与烟雾模型均未解决，不伪造；详见 [`docs/V1.40-EVAL-REGULATORY-PLAN.md`](V1.40-EVAL-REGULATORY-PLAN.md)。

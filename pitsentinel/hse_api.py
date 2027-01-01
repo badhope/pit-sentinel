@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import io
+import os
 import time
 from typing import Any, Callable
 
@@ -15,9 +16,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pitsentinel import access as access_mod
 from pitsentinel.api_models import (
     CertificateIn, HazardIn, HazardUpdateIn, IncidentIn, IncidentUpdateIn, InspectionIn,
-    PermitDecisionIn, PermitIn, PersonnelIn, PersonnelUpdateIn, ReminderDispatchIn, TrainingIn,
+    PermitDecisionIn, PermitIn, PersonnelIn, PersonnelUpdateIn, RegulatorySubmitIn,
+    ReminderDispatchIn, TrainingIn,
 )
-from pitsentinel.regulatory import ZHEJIANG_RSK, export_records as regulatory_export
+from pitsentinel.regulatory import (
+    TOKEN_ENV, ZHEJIANG_RSK, build_submission_payload, export_records as regulatory_export,
+    regulatory_config_from_env, submit_payload,
+)
 
 
 def build_hse_router(
@@ -325,7 +330,7 @@ def build_hse_router(
     def regulatory_codes() -> dict[str, Any]:
         return {"region": "浙江省“智安工兵”", "codes": ZHEJIANG_RSK, "count": len(ZHEJIANG_RSK),
                 "rule_mapping": {"ppe": ["RSK-005"], "surcharge": ["RSK-012"], "edge": ["RSK-013", "RSK-018"]},
-                "note": "仅本地编码映射，submission_status 恒为 not_submitted；不代表已上报监管平台。"}
+                "note": "本地编码映射与可配置上报适配；未配置端点或未收到平台 2xx 时 submission_status 保持 not_submitted，不代表已上报。"}
 
     @router.get("/api/regulatory/export")
     def regulatory_export_api(request: Request, project_id: str = "default", format: str = "json") -> Any:
@@ -344,6 +349,77 @@ def build_hse_router(
             return Response(content="\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
                             headers={"Content-Disposition": "attachment; filename=regulatory_export.csv"})
         return {"project_id": scope_pid or "default", "records": records, "count": len(records),
-                "submission_status": "not_submitted", "note": "本地映射导出，未向监管平台上报。"}
+                "submission_status": "not_submitted", "note": "本地映射导出，未向监管平台上报。配置 PITSENTINEL_REGULATORY_ENDPOINT 后可通过 /api/regulatory/submit 上报。"}
+
+    @router.get("/api/regulatory/status")
+    def regulatory_status(request: Request, project_id: str | None = None) -> dict[str, Any]:
+        store = get_store()
+        scope_pid, allowed = read_scope(request, project_id)
+        pid = scope_pid or "default"
+        alerts = store.list_alerts(project_id=scope_pid) if scope_pid is None else access_mod.filter_project_rows(
+            store.list_alerts(project_id=scope_pid), allowed)
+        records = regulatory_export(alerts, project_id=pid)
+        cfg = regulatory_config_from_env(os.environ)
+        history = store.list_regulatory_submissions(project_id=pid, limit=10)
+        return {
+            "project_id": pid, "config": cfg, "mapped_records": len(records),
+            "latest_submission": history[0] if history else None,
+            "submitted_count": sum(1 for h in history if h.get("submitted")),
+            "note": "配置端点与令牌仅来自服务端环境变量；前端/接口不回显令牌。",
+        }
+
+    @router.get("/api/regulatory/submissions")
+    def regulatory_submissions(request: Request, project_id: str | None = None, limit: int = 50) -> dict[str, Any]:
+        store = get_store()
+        scope_pid, allowed = read_scope(request, project_id)
+        rows = store.list_regulatory_submissions(project_id=scope_pid, limit=limit)
+        if allowed is not None:
+            rows = access_mod.filter_project_rows(rows, allowed)
+        return {"project_id": scope_pid or "", "items": rows, "count": len(rows)}
+
+    @router.post("/api/regulatory/submit")
+    def regulatory_submit(payload: RegulatorySubmitIn, request: Request,
+                          _auth: dict[str, Any] = Depends(write_auth)) -> dict[str, Any]:
+        store = get_store()
+        pid = payload.project_id or "default"
+        _exists(store, pid)
+        ensure_project_access(request, pid, need_write=True)
+        alerts = store.list_alerts(project_id=pid)
+        records = regulatory_export(alerts, project_id=pid)
+        cfg = regulatory_config_from_env(os.environ)
+        public_cfg = {k: v for k, v in cfg.items() if k != "token_configured"} | {"token_configured": cfg["token_configured"]}
+        if payload.dry_run:
+            preview = build_submission_payload(records, pid)
+            return {"ok": True, "dry_run": True, "submitted": False, "status": "preview",
+                    "record_count": len(records), "payload": preview, "config": public_cfg,
+                    "detail": "预览载荷，未发送任何网络请求。"}
+        if cfg["endpoint_present"] and not cfg["endpoint_valid"]:
+            raise HTTPException(status_code=400, detail="PITSENTINEL_REGULATORY_ENDPOINT 必须是 http(s) URL")
+        if not records:
+            return {"ok": True, "dry_run": False, "submitted": False, "status": "empty",
+                    "record_count": 0, "config": public_cfg, "detail": "当前项目没有可映射的 RSK 告警，未发送请求。"}
+        if not cfg["configured"]:
+            return {"ok": True, "dry_run": False, "submitted": False, "status": "not_configured",
+                    "record_count": len(records), "config": public_cfg,
+                    "detail": "未配置 PITSENTINEL_REGULATORY_ENDPOINT：仅支持本地导出/预览，未向监管平台上报。"}
+        submit_obj = build_submission_payload(records, pid)
+        result = submit_payload(
+            submit_obj, cfg["endpoint"], token=str(os.environ.get(TOKEN_ENV) or "").strip(),
+            timeout=float(cfg["timeout_s"]),
+        )
+        actor = str(_auth.get("subject") or "api") if isinstance(_auth, dict) else "api"
+        row = store.record_regulatory_submission(
+            submission_id=submit_obj["submission_id"], project_id=pid, endpoint=cfg["endpoint"],
+            status=result["status"], submitted=bool(result["submitted"]), http_status=result.get("http_status"),
+            record_count=len(records), receipt=str(result.get("receipt") or ""), detail=str(result.get("detail") or ""),
+            created_by=actor,
+        )
+        store.audit(actor, "regulatory.submit", "regulatory", submit_obj["submission_id"],
+                    {"project_id": pid, "status": result["status"], "submitted": result["submitted"],
+                     "record_count": len(records), "http_status": result.get("http_status")},
+                    trace_id=getattr(request.state, "trace_id", ""), project_id=pid)
+        return {"ok": True, "dry_run": False, "submission_id": submit_obj["submission_id"],
+                "submission_row_id": row.get("id"), "record_count": len(records), "project_id": pid,
+                "config": public_cfg, **result}
 
     return router

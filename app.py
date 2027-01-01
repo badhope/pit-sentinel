@@ -149,7 +149,7 @@ async def _app_lifespan(app_instance):
 
 app = FastAPI(
     title="基坑哨兵 · 深基坑施工现场安全智能检测 API",
-    version="1.39.0",
+    version="1.40.0",
     description="工业级工程安全智能检测平台：可解释规则引擎 + 多模态感知 + Agent 任务闭环 + 证据回放 + 设备资产心跳 + 知识图谱 + PostgreSQL/PostGIS 镜像 + 对象存储 + Prometheus/OTel + RBAC/OIDC。",
     lifespan=_app_lifespan,
 )
@@ -504,9 +504,10 @@ def gb28181_gateway_info() -> dict[str, Any]:
     """R-30 代码侧国标信令接收器能力说明；现场网关联调仍需真实设备。"""
     return {
         "implementation": "pitsentinel/gb28181_gateway.py",
-        "cli": "tools/gb28181_gateway.py --host 0.0.0.0 --port 5060 --db data/pitsentinel.db",
-        "supports": ["UDP REGISTER", "MESSAGE Keepalive", "DeviceID 提取", "心跳回调"],
-        "not_supported": ["INVITE 媒体协商", "RTP/PS 解包", "SIP Digest 鉴权", "TCP 传输"],
+        "cli": "tools/gb28181_gateway.py --host 0.0.0.0 --port 5060 --db data/pitsentinel.db --auth USER:PASSWORD",
+        "supports": ["UDP REGISTER", "MESSAGE Keepalive", "DeviceID 提取", "心跳回调",
+                     "可选 SIP Digest 鉴权（401 challenge + MD5 校验）"],
+        "not_supported": ["INVITE 媒体协商", "RTP/PS 解包", "TCP 传输", "平台级目录订阅/点播"],
         "field_validated": False,
         "boundary": "本地回环信令自测通过不等同现场国标网关联调；真实设备需现场验收。",
     }

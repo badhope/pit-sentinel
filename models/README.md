@@ -66,3 +66,9 @@
 - 来源：Hugging Face `basant18/Smoking-detection-YOLO26s` 的 `weights/best.pt`，权重卡标注 **Apache-2.0**；本地用 `ultralytics 8.4.268` 导出 ONNX（37MB）
 - 类别：`smoke` → schema 映射 `smoking`（RSK-011）；`PITSENTINEL_SMOKING_MODEL=models/smoking_yolov26s.onnx`；`download_behavior_model.sh` 在本机已装 `ultralytics`+`onnx` 时会下载 `.pt` 并导出
 - 实测与局限：单张公开网页测试图检出 `smoking=0.8074`（图版权不明，仅本地测试，未提交/未外发）；对两张本仓库工地样例与一张公开标签拼图无检出；**仅单图验证，未做工地评估/误报率统计**。
+
+
+## 公开评估数据集（不入库，仅用于离线评估，v1.40.0）
+
+- **明火/烟雾**：Hugging Face `rupesh002/Fire_detection_dataset`（`Fire_dataset_YOLOV8.zip`，valid 800 图：330 火焰 / 415 烟雾 / 55 无标注正常；Roboflow `data.yaml` 标 CC BY 4.0，HF 数据卡写 MIT，本项目按 CC BY 4.0 归属）。仅用于 `tools/eval_fire_smoke.py` 离线评估，不参与训练、不随仓库/压缩包分发。结果见 `docs/FIRE_SMOKE_PUBLIC_EVAL.md`。
+- **施工现场 PPE**：Hugging Face `vikasaarna/roboflow-construction-ppe-fruwx`（Roboflow `constructionsite/ppe-fruwx` v5，MIT，valid 555 / test 368，8 类 `boots, helmet, helmet on, no boots, no helmet, no vest, person, vest`）。仅用于 `tools/eval_public_ppe.py` 离线评估（映射到现有 10 类模型可评的 5 类，boots/no boots 排除），不随仓库分发。结果见 `docs/CONSTRUCTION_PPE_PUBLIC_EVAL.md`。

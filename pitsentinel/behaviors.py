@@ -102,6 +102,9 @@ def model_status(config: dict[str, Any] | None = None, env: dict[str, str] | Non
             "license": fire_cfg.get("license", ""), "source": fire_cfg.get("source", ""),
             "status": "ready" if fire_ready else "model_missing",
             "labels": fire_cfg.get("labels", {}),
+            "tile_grid": int(fire_cfg.get("tile_grid") or 1),
+            "include_whole_frame": bool(fire_cfg.get("include_whole_frame", True)),
+            "calibration": fire_cfg.get("calibration") or {},
         },
         "smoking_model": {
             "configured_env": smoke_env, "model_path": smoke_path, "model_ready": smoke_ready,
@@ -159,12 +162,13 @@ def build_behavior_detector(env: dict[str, str] | None = None, config: dict[str,
 
 
 class FireSmokeClassifier:
-    """Apache-2.0 Fire-Detection-Engine ViT 整帧分类器：输出 open_flame / smoke 行为草案。
+    """Apache-2.0 Fire-Detection-Engine ViT 分类器：输出 open_flame / smoke 行为草案。
 
     模型：prithivMLmods/Fire-Detection-Engine-ONNX（Apache-2.0，ONNX 量化版约 87MB）。
     输入 224×224 RGB，归一化到 [-1,1]，输出 3 类 logits：
     0=Fire Needed Action -> open_flame，1=Normal Conditions -> 忽略，2=Smoky Environment -> smoke。
-    这里只做真实模型推理与类别映射；没有真实工地验证前不声称现场精度。
+    支持整帧与 ``tile_grid``×``tile_grid`` 分块推理（对小块逐类取最大概率，可再与整帧概率取最大），
+    缓解小面积火焰在整帧缩放到 224×224 后被背景稀释的问题；没有真实工地验证前不声称现场精度。
     """
 
     def __init__(
@@ -185,6 +189,8 @@ class FireSmokeClassifier:
         self.input_size = (int(size[0]), int(size[1]))
         self.mean = np.asarray(self.fire_cfg.get("mean") or [0.5, 0.5, 0.5], dtype=np.float32)
         self.std = np.asarray(self.fire_cfg.get("std") or [0.5, 0.5, 0.5], dtype=np.float32)
+        self.tile_grid = max(1, int(self.fire_cfg.get("tile_grid") or 1))
+        self.include_whole_frame = bool(self.fire_cfg.get("include_whole_frame", True))
         if session is not None:
             self._session = session
         else:
@@ -195,17 +201,43 @@ class FireSmokeClassifier:
             self._session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
         self._input_name = self._session.get_inputs()[0].name
 
-    def classify(self, image_bgr: Any) -> dict[str, Any]:
-        if image_bgr is None or getattr(image_bgr, "size", 0) == 0:
-            return {"label": "normal", "class_name": "", "confidence": 0.0, "probabilities": [0.0, 0.0, 0.0]}
+    def _predict_probs(self, image_bgr: Any) -> np.ndarray:
         rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
         resized = cv2.resize(rgb, self.input_size, interpolation=cv2.INTER_LINEAR).astype(np.float32) / 255.0
         norm = (resized - self.mean) / self.std
         tensor = norm.transpose(2, 0, 1)[None, ...].astype(np.float32)
-        logits = np.asarray(self._session.run(None, {self._input_name: tensor})[0])[0]
-        logits = logits.astype(np.float64)
+        logits = np.asarray(self._session.run(None, {self._input_name: tensor})[0])[0].astype(np.float64)
         exp = np.exp(logits - float(logits.max()))
-        probs = exp / exp.sum()
+        return exp / exp.sum()
+
+    def predict_probabilities(
+        self, image_bgr: Any, *, tile_grid: int | None = None, include_whole: bool | None = None
+    ) -> np.ndarray:
+        """返回 3 类概率；tile_grid>1 时对非重叠分块逐类取最大，可选叠加整帧概率。"""
+        grid = self.tile_grid if tile_grid is None else max(1, int(tile_grid))
+        use_whole = self.include_whole_frame if include_whole is None else bool(include_whole)
+        whole = self._predict_probs(image_bgr)
+        if grid <= 1:
+            return whole
+        h, w = image_bgr.shape[:2]
+        ys = [int(round(i * h / grid)) for i in range(grid + 1)]
+        xs = [int(round(i * w / grid)) for i in range(grid + 1)]
+        merged = np.zeros_like(whole)
+        for yi in range(grid):
+            for xi in range(grid):
+                tile = image_bgr[ys[yi]:ys[yi + 1], xs[xi]:xs[xi + 1]]
+                if getattr(tile, "size", 0) == 0:
+                    continue
+                merged = np.maximum(merged, self._predict_probs(tile))
+        if use_whole:
+            merged = np.maximum(merged, whole)
+        return merged
+
+    def classify(self, image_bgr: Any) -> dict[str, Any]:
+        if image_bgr is None or getattr(image_bgr, "size", 0) == 0:
+            return {"label": "normal", "class_name": "", "confidence": 0.0, "probabilities": [0.0, 0.0, 0.0],
+                    "tile_grid": self.tile_grid}
+        probs = self.predict_probabilities(image_bgr)
         idx = int(np.argmax(probs))
         raw_label = str(self.labels.get(str(idx), "normal"))
         return {
@@ -213,6 +245,8 @@ class FireSmokeClassifier:
             "confidence": float(probs[idx]),
             "probabilities": [float(p) for p in probs],
             "class_name": "" if raw_label == "normal" else raw_label,
+            "tile_grid": self.tile_grid if self.tile_grid > 1 else 1,
+            "tile_count": self.tile_grid ** 2 if self.tile_grid > 1 else 1,
         }
 
     def infer(self, image_bgr: Any) -> list[dict[str, Any]]:

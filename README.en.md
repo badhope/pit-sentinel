@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-v1.39.0-e8590c?style=flat-square"></a>
+  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-v1.40.0-e8590c?style=flat-square"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-17a398?style=flat-square"></a>
   <a href="https://www.python.org/"><img alt="Python" src="https://img.shields.io/badge/Python-3.12-142a36?style=flat-square"></a>
   <a href="https://fastapi.tiangolo.com/"><img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-SQLite%20%2F%20PG%20mirror-17a398?style=flat-square"></a>
@@ -56,6 +56,10 @@
 |---|---|
 | ![Graph](docs/screenshots/safety-graph.png) | ![Acceptance](docs/screenshots/acceptance-overview.png) |
 
+| HSE regulatory submission (real backend) | Regulatory submission on mobile |
+|---|---|
+| ![HSE regulatory](docs/screenshots/v140-hse-regulatory.png) | ![Regulatory mobile](docs/screenshots/v140-hse-regulatory-mobile.png) |
+
 ## Run in 30 seconds
 
 ```bash
@@ -86,17 +90,18 @@ bash models/download_behavior_model.sh  # Fire-Detection-Engine, Apache-2.0
 
 | Item | Current result |
 |---|---|
-| Automated tests | **244 collected: 242 passed / 2 skipped** (optional E2E + missing-rfdetr branch when rfdetr is installed) |
+| Automated tests | **253 collected: 251 passed / 2 skipped** (optional E2E + missing-rfdetr branch when rfdetr is installed) |
 | Static & security gates | mypy 74 files 0 errors; ruff passes; bandit medium/high 0; compileall / node --check / build_web pass |
 | Real backend acceptance | 8/8 demo scenarios, 12 alerts, evidence bundles readable; `docs/ACCEPTANCE_REPORT.md` |
-| PPE evaluation | 38 augmented frames / 342 boxes from one synthetic scene, threshold sweep; recommended `PITSENTINEL_DET_CONF=0.50` (F1 0.9956); synthetic-data boundary stated |
+| PPE evaluation | Public real construction-site set (Roboflow `constructionsite/ppe-fruwx`, MIT, 368-image test split): pooled F1 0.6504 / mAP@50 0.3975; `no_helmet` AP@50 only 0.0043. Synthetic F1 0.9956 is not field evidence; see `docs/CONSTRUCTION_PPE_PUBLIC_EVAL.md` |
 | Pose | 3-person skeleton + PPE assignment verified on one public real photo; no multi-condition field accuracy study yet |
-| Fire/smoke | Quantized model generalizes poorly on a public 30 fire + 30 normal sample (21/30 fire argmax, only 2/30 >0.5); **demo/adapter validation only, not field-ready** |
+| Fire/smoke | Public fire set (800 images): 2×2 tiling + whole-frame max (`tile_grid=2`, `include_whole_frame=true`) gives flame recall 0.894 at threshold 0.45 with 4/55 normal false positives; **smoke recall is only 3/415 (0.007, effectively unusable)**; indoor public set, not a construction site; see `docs/FIRE_SMOKE_PUBLIC_EVAL.md` |
 | Smoking | Single public image verified at 0.8074; no site evaluation |
 | RF-DETR | CPU 1-epoch / 3-image smoke training and ONNX export (top confidence 0.216); **GPU production training and real annotated dataset not done** |
-| Field integration | Local MediaMTX + ffmpeg 30-minute RTSP soak passed; on-site NVR / GB/T 28181 devices / real site data / regulatory credentials remain external prerequisites |
+| Field integration | Local MediaMTX + ffmpeg 30-minute RTSP soak passed; optional SIP Digest (401 challenge + MD5 verification) added to the local GB/T 28181 loopback; on-site NVR / GB/T 28181 devices / real site data remain external prerequisites |
+| Regulatory submission | Configurable `PITSENTINEL_REGULATORY_ENDPOINT` adapter: preview sends nothing; only a 2xx response records `submitted` with a stored receipt/history; otherwise stays `not_configured`; HSE console adds a Regulatory Submission tab; Zhejiang platform account/API spec/credentials remain external |
 
-See [`docs/V1.38-CLOSEOUT-PLAN.md`](docs/V1.38-CLOSEOUT-PLAN.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md) for full boundaries.
+See [`docs/V1.40-EVAL-REGULATORY-PLAN.md`](docs/V1.40-EVAL-REGULATORY-PLAN.md), [`docs/V1.38-CLOSEOUT-PLAN.md`](docs/V1.38-CLOSEOUT-PLAN.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md) for full boundaries.
 
 ## Capabilities at a glance
 
@@ -109,7 +114,7 @@ See [`docs/V1.38-CLOSEOUT-PLAN.md`](docs/V1.38-CLOSEOUT-PLAN.md) and [`docs/ROAD
 | Sensors | Settlement / axial force / water level / strut force curves, anomaly rules, MQTT ingest, history & retention |
 | Graph / assets | Safety knowledge graph, asset heartbeat ledger, offline alerts |
 | System / platform | RBAC/OIDC, API tokens, Agent tasks/approvals/SSE, audit, threshold rollback, diagnostics, metrics, object storage, PG mirror |
-| Acceptance tools | `tools/demo_acceptance.py`, `tools/pilot_acceptance.py`, `tools/benchmark.py`, `tools/eval_ppe_dataset.py`, `tools/rfdetr_ppe_pipeline.py` |
+| Acceptance tools | `tools/demo_acceptance.py`, `tools/pilot_acceptance.py`, `tools/benchmark.py`, `tools/eval_ppe_dataset.py`, `tools/eval_public_ppe.py`, `tools/eval_fire_smoke.py`, `tools/rfdetr_ppe_pipeline.py` |
 
 ## Architecture
 
@@ -132,8 +137,8 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 ## Documentation
 
 - [Changelog](CHANGELOG.md) · [Architecture](docs/ARCHITECTURE.md) · [Capability matrix](docs/CAPABILITY_MATRIX.md)
-- [Roadmap & external boundaries](docs/ROADMAP.md) · [v1.38 closeout & boundaries](docs/V1.38-CLOSEOUT-PLAN.md)
-- [Acceptance report](docs/ACCEPTANCE_REPORT.md) · [PPE evaluation](docs/PPE_EVALUATION_REPORT.md) · [RTSP soak](docs/RTSP_SOAK_REPORT.md)
+- [Roadmap & external boundaries](docs/ROADMAP.md) · [v1.40 evaluation & regulatory plan](docs/V1.40-EVAL-REGULATORY-PLAN.md) · [v1.38 closeout & boundaries](docs/V1.38-CLOSEOUT-PLAN.md)
+- [Acceptance report](docs/ACCEPTANCE_REPORT.md) · [PPE evaluation](docs/PPE_EVALUATION_REPORT.md) · [Public PPE eval](docs/CONSTRUCTION_PPE_PUBLIC_EVAL.md) · [Fire/smoke eval](docs/FIRE_SMOKE_PUBLIC_EVAL.md) · [RTSP soak](docs/RTSP_SOAK_REPORT.md)
 - [Model licenses & measurements](models/README.md) · [Asset licenses](docs/ASSETS_AND_LICENSES.md) · [Third-party notices](NOTICE)
 
 ## License

@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-v1.39.0-e8590c?style=flat-square"></a>
+  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-v1.40.0-e8590c?style=flat-square"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-17a398?style=flat-square"></a>
   <a href="https://www.python.org/"><img alt="Python" src="https://img.shields.io/badge/Python-3.12-142a36?style=flat-square"></a>
   <a href="https://fastapi.tiangolo.com/"><img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-SQLite%20%2F%20PG%20mirror-17a398?style=flat-square"></a>
@@ -56,6 +56,10 @@
 |---|---|
 | ![知识图谱](docs/screenshots/safety-graph.png) | ![验收](docs/screenshots/acceptance-overview.png) |
 
+| HSE 监管上报（真实后端） | 监管上报移动端 |
+|---|---|
+| ![HSE 监管上报](docs/screenshots/v140-hse-regulatory.png) | ![监管上报移动端](docs/screenshots/v140-hse-regulatory-mobile.png) |
+
 ## 30 秒跑起来
 
 ```bash
@@ -86,17 +90,18 @@ bash models/download_behavior_model.sh  # Fire-Detection-Engine，Apache-2.0
 
 | 项目 | 当前结果 |
 |---|---|
-| 自动测试 | **244 项：242 passed / 2 skipped**（可选 E2E + 已装 rfdetr 时缺依赖分支） |
+| 自动测试 | **253 项：251 passed / 2 skipped**（可选 E2E + 已装 rfdetr 时缺依赖分支） |
 | 静态与安全 | mypy 74 文件 0 错误；ruff 通过；bandit 中高危 0；compileall / node --check / build_web 通过 |
 | 真实后端验收 | 8/8 演示场景、12 条告警、证据包可读；`docs/ACCEPTANCE_REPORT.md` |
-| PPE 评估 | 单场景合成扩增 38 帧、342 框阈值扫描；推荐 `PITSENTINEL_DET_CONF=0.50`（F1 0.9956），明确合成数据边界 |
+| PPE 评估 | 公开真实施工现场集（Roboflow `constructionsite/ppe-fruwx`，MIT，test 368 图）合并 F1 0.6504 / mAP@50 0.3975，`no_helmet` AP@50 仅 0.0043；合成集 F1 0.9956 不代表现场，详见 `docs/CONSTRUCTION_PPE_PUBLIC_EVAL.md` |
 | 姿态 | 单张公开真图 3 人骨架 + PPE 归属成功；未做真实工地多工况精度评估 |
-| 明火/烟雾 | 公开 30 fire + 30 normal 集上量化模型泛化有限（fire 21/30 argmax、仅 2/30 >0.5）；**只作演示/适配验证，不宣称现场可用** |
+| 明火/烟雾 | 公开火灾集 800 图：2×2 分块 + 整帧取最大（`tile_grid=2`、`include_whole_frame=true`）后，阈值 0.45 火焰召回 0.894、正常图误报 4/55；**烟雾仅 3/415（0.007，基本不可用）**；公开室内集非工地，详见 `docs/FIRE_SMOKE_PUBLIC_EVAL.md` |
 | 吸烟 | 仅 1 张公开图验证 0.8074；未做工地评估 |
 | RF-DETR | CPU 1 epoch / 3 图真实冒烟训练并导出 ONNX（样例最高置信 0.216）；**GPU 生产训练与真实标注集验收未发生** |
-| 现场联调 | 本机 MediaMTX + ffmpeg 30 分钟 RTSP soak 通过；现场 NVR / GB/T 28181 设备 / 真实工地数据 / 监管平台凭证仍待外部条件 |
+| 现场联调 | 本机 MediaMTX + ffmpeg 30 分钟 RTSP soak 通过；国标信令新增可选 SIP Digest（401 挑战 + MD5 校验）本地回环；现场 NVR / GB/T 28181 设备 / 真实工地数据仍待外部条件 |
+| 监管上报 | 新增可配置 `PITSENTINEL_REGULATORY_ENDPOINT` 适配：预览不发请求，只有平台 2xx 才记 `submitted` 并存回执/历史，未配置保持 `not_configured`；HSE 管理台新增「监管上报」页；浙江平台账号/接口规范/凭证仍待外部提供 |
 
-完整边界与计划见 [`docs/V1.38-CLOSEOUT-PLAN.md`](docs/V1.38-CLOSEOUT-PLAN.md)、[`docs/ROADMAP.md`](docs/ROADMAP.md)。
+完整边界与计划见 [`docs/V1.40-EVAL-REGULATORY-PLAN.md`](docs/V1.40-EVAL-REGULATORY-PLAN.md)、[`docs/V1.38-CLOSEOUT-PLAN.md`](docs/V1.38-CLOSEOUT-PLAN.md)、[`docs/ROADMAP.md`](docs/ROADMAP.md)。
 
 ## 核心能力一览
 
@@ -105,11 +110,11 @@ bash models/download_behavior_model.sh  # Fire-Detection-Engine，Apache-2.0
 | 态势总览 / 多项目 | 综合风险分、未闭环告警、3D 观测核心、视频识别、规则研判、Agent 建议、项目切换 |
 | 三维现场 | 8 场景域、PBR/HDRI、刚体物理、第一人称漫游、BIM 台账、雨幕/警戒环/围栏缺口 |
 | 视频巡检 | 文件/RTSP/摄像头启停、MJPEG 实时流、WS 计数、PPE/姿态/行为标注、证据片段与快照 |
-| 告警闭环 / HSE | 告警列表/详情/证据包/CSV、工单 CAPA、人员证书/巡检/危险源/作业票/事故、浙江 RSK 编码导出 |
+| 告警闭环 / HSE | 告警列表/详情/证据包/CSV、工单 CAPA、人员证书/巡检/危险源/作业票/事故、浙江 RSK 编码导出；监管上报页支持载荷预览、正式提交、真实回执与历史（未配置端点只导出/预览） |
 | 监测数据 | 地表沉降/轴力/水位/支撑轴力曲线、异常规则、MQTT 接入、传感器历史与保留策略 |
 | 安全图谱 / 设备台账 | 知识图谱、设备资产心跳、离线告警 |
 | 系统中心 / 平台化 | RBAC/OIDC、API Token、Agent 任务/审批/SSE、审计、阈值版本回滚、诊断、指标、对象存储、PostgreSQL 镜像 |
-| 真实验收工具 | `tools/demo_acceptance.py`、`tools/pilot_acceptance.py`、`tools/benchmark.py`、`tools/eval_ppe_dataset.py`、`tools/rfdetr_ppe_pipeline.py` |
+| 真实验收工具 | `tools/demo_acceptance.py`、`tools/pilot_acceptance.py`、`tools/benchmark.py`、`tools/eval_ppe_dataset.py`、`tools/eval_public_ppe.py`、`tools/eval_fire_smoke.py`、`tools/rfdetr_ppe_pipeline.py` |
 
 ## 架构速览
 

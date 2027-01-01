@@ -1,0 +1,629 @@
+{
+  "generated_at": "2027-01-01T08:48:02",
+  "dataset": {
+    "name": "Fire_dataset_YOLOV8 (Roboflow fire-dataset-for-yolov8-mkuwn v1)",
+    "source": "https://huggingface.co/datasets/rupesh002/Fire_detection_dataset",
+    "split_dir": "/tmp/fire_ds/Fire dataset YOLOV8/valid",
+    "license": "Roboflow data.yaml: CC BY 4.0；HF 数据卡写 MIT（按 CC BY 4.0 归属）",
+    "note": "室内/住宅火灾视频抽帧，非工地场景；valid 划分用于留出评估，未使用 train 重新训练",
+    "images": 800,
+    "skipped_unreadable": 0
+  },
+  "model": {
+    "path": "models/fire_detection_engine.onnx",
+    "name": "prithivMLmods/Fire-Detection-Engine-ONNX",
+    "format": "int8 量化 ONNX",
+    "license": "Apache-2.0",
+    "input": [
+      224,
+      224
+    ],
+    "tile_grid": 2,
+    "thresholds": [
+      0.3,
+      0.35,
+      0.4,
+      0.45,
+      0.5,
+      0.55,
+      0.6
+    ],
+    "class_names": [
+      "open_flame",
+      "normal",
+      "smoke"
+    ]
+  },
+  "method": {
+    "whole": "整帧缩放到 224×224 单次推理",
+    "tiles": "2×2 非重叠分块逐块推理，对 3 类概率逐元素取最大",
+    "combined": "whole 与 tiles 概率逐元素取最大",
+    "binary": "异常分数 = max(P(open_flame), P(smoke)) ≥ 阈值；正样本=有火焰/烟雾框",
+    "flame": "flame 组（330 张）P(open_flame) ≥ 阈值，误报率在 55 张 normal 上统计",
+    "smoke": "smoke 组（415 张）P(smoke) ≥ 阈值，误报率在 55 张 normal 上统计"
+  },
+  "elapsed_seconds": 672.2,
+  "metrics": {
+    "counts": {
+      "flame": 330,
+      "smoke": 415,
+      "normal": 55,
+      "flame+smoke": 0
+    },
+    "variants": {
+      "whole": {
+        "thresholds": {
+          "0.30": {
+            "binary": {
+              "tp": 700,
+              "fp": 52,
+              "fn": 45,
+              "tn": 3,
+              "precision": 0.9309,
+              "recall": 0.9396,
+              "f1": 0.9352,
+              "fpr": 0.9455
+            },
+            "flame": {
+              "recall": 0.9879,
+              "tp": 326,
+              "n": 330,
+              "fpr": 0.8909,
+              "fp": 49
+            },
+            "smoke": {
+              "recall": 0.0843,
+              "tp": 35,
+              "n": 415,
+              "fpr": 0.0909,
+              "fp": 5
+            }
+          },
+          "0.35": {
+            "binary": {
+              "tp": 626,
+              "fp": 29,
+              "fn": 119,
+              "tn": 26,
+              "precision": 0.9557,
+              "recall": 0.8403,
+              "f1": 0.8943,
+              "fpr": 0.5273
+            },
+            "flame": {
+              "recall": 0.9273,
+              "tp": 306,
+              "n": 330,
+              "fpr": 0.5273,
+              "fp": 29
+            },
+            "smoke": {
+              "recall": 0.0602,
+              "tp": 25,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          },
+          "0.40": {
+            "binary": {
+              "tp": 550,
+              "fp": 3,
+              "fn": 195,
+              "tn": 52,
+              "precision": 0.9946,
+              "recall": 0.7383,
+              "f1": 0.8475,
+              "fpr": 0.0545
+            },
+            "flame": {
+              "recall": 0.8485,
+              "tp": 280,
+              "n": 330,
+              "fpr": 0.0545,
+              "fp": 3
+            },
+            "smoke": {
+              "recall": 0.0386,
+              "tp": 16,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          },
+          "0.45": {
+            "binary": {
+              "tp": 437,
+              "fp": 3,
+              "fn": 308,
+              "tn": 52,
+              "precision": 0.9932,
+              "recall": 0.5866,
+              "f1": 0.7376,
+              "fpr": 0.0545
+            },
+            "flame": {
+              "recall": 0.7848,
+              "tp": 259,
+              "n": 330,
+              "fpr": 0.0545,
+              "fp": 3
+            },
+            "smoke": {
+              "recall": 0.0072,
+              "tp": 3,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          },
+          "0.50": {
+            "binary": {
+              "tp": 323,
+              "fp": 2,
+              "fn": 422,
+              "tn": 53,
+              "precision": 0.9938,
+              "recall": 0.4336,
+              "f1": 0.6037,
+              "fpr": 0.0364
+            },
+            "flame": {
+              "recall": 0.6636,
+              "tp": 219,
+              "n": 330,
+              "fpr": 0.0364,
+              "fp": 2
+            },
+            "smoke": {
+              "recall": 0.0,
+              "tp": 0,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          },
+          "0.55": {
+            "binary": {
+              "tp": 225,
+              "fp": 0,
+              "fn": 520,
+              "tn": 55,
+              "precision": 1.0,
+              "recall": 0.302,
+              "f1": 0.4639,
+              "fpr": 0.0
+            },
+            "flame": {
+              "recall": 0.5152,
+              "tp": 170,
+              "n": 330,
+              "fpr": 0.0,
+              "fp": 0
+            },
+            "smoke": {
+              "recall": 0.0,
+              "tp": 0,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          },
+          "0.60": {
+            "binary": {
+              "tp": 163,
+              "fp": 0,
+              "fn": 582,
+              "tn": 55,
+              "precision": 1.0,
+              "recall": 0.2188,
+              "f1": 0.359,
+              "fpr": 0.0
+            },
+            "flame": {
+              "recall": 0.4242,
+              "tp": 140,
+              "n": 330,
+              "fpr": 0.0,
+              "fp": 0
+            },
+            "smoke": {
+              "recall": 0.0,
+              "tp": 0,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          }
+        },
+        "argmax": {
+          "flame_group_pred_open_flame": 0.897,
+          "smoke_group_pred_smoke": 0.0627,
+          "normal_group_pred_normal": 0.9273
+        }
+      },
+      "tiles": {
+        "thresholds": {
+          "0.30": {
+            "binary": {
+              "tp": 745,
+              "fp": 55,
+              "fn": 0,
+              "tn": 0,
+              "precision": 0.9313,
+              "recall": 1.0,
+              "f1": 0.9644,
+              "fpr": 1.0
+            },
+            "flame": {
+              "recall": 1.0,
+              "tp": 330,
+              "n": 330,
+              "fpr": 1.0,
+              "fp": 55
+            },
+            "smoke": {
+              "recall": 0.1759,
+              "tp": 73,
+              "n": 415,
+              "fpr": 0.2727,
+              "fp": 15
+            }
+          },
+          "0.35": {
+            "binary": {
+              "tp": 682,
+              "fp": 33,
+              "fn": 63,
+              "tn": 22,
+              "precision": 0.9538,
+              "recall": 0.9154,
+              "f1": 0.9342,
+              "fpr": 0.6
+            },
+            "flame": {
+              "recall": 0.9758,
+              "tp": 322,
+              "n": 330,
+              "fpr": 0.6,
+              "fp": 33
+            },
+            "smoke": {
+              "recall": 0.0048,
+              "tp": 2,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          },
+          "0.40": {
+            "binary": {
+              "tp": 632,
+              "fp": 4,
+              "fn": 113,
+              "tn": 51,
+              "precision": 0.9937,
+              "recall": 0.8483,
+              "f1": 0.9153,
+              "fpr": 0.0727
+            },
+            "flame": {
+              "recall": 0.9424,
+              "tp": 311,
+              "n": 330,
+              "fpr": 0.0727,
+              "fp": 4
+            },
+            "smoke": {
+              "recall": 0.0,
+              "tp": 0,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          },
+          "0.45": {
+            "binary": {
+              "tp": 579,
+              "fp": 4,
+              "fn": 166,
+              "tn": 51,
+              "precision": 0.9931,
+              "recall": 0.7772,
+              "f1": 0.872,
+              "fpr": 0.0727
+            },
+            "flame": {
+              "recall": 0.8818,
+              "tp": 291,
+              "n": 330,
+              "fpr": 0.0727,
+              "fp": 4
+            },
+            "smoke": {
+              "recall": 0.0,
+              "tp": 0,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          },
+          "0.50": {
+            "binary": {
+              "tp": 520,
+              "fp": 3,
+              "fn": 225,
+              "tn": 52,
+              "precision": 0.9943,
+              "recall": 0.698,
+              "f1": 0.8202,
+              "fpr": 0.0545
+            },
+            "flame": {
+              "recall": 0.8273,
+              "tp": 273,
+              "n": 330,
+              "fpr": 0.0545,
+              "fp": 3
+            },
+            "smoke": {
+              "recall": 0.0,
+              "tp": 0,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          },
+          "0.55": {
+            "binary": {
+              "tp": 451,
+              "fp": 3,
+              "fn": 294,
+              "tn": 52,
+              "precision": 0.9934,
+              "recall": 0.6054,
+              "f1": 0.7523,
+              "fpr": 0.0545
+            },
+            "flame": {
+              "recall": 0.7848,
+              "tp": 259,
+              "n": 330,
+              "fpr": 0.0545,
+              "fp": 3
+            },
+            "smoke": {
+              "recall": 0.0,
+              "tp": 0,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          },
+          "0.60": {
+            "binary": {
+              "tp": 338,
+              "fp": 2,
+              "fn": 407,
+              "tn": 53,
+              "precision": 0.9941,
+              "recall": 0.4537,
+              "f1": 0.623,
+              "fpr": 0.0364
+            },
+            "flame": {
+              "recall": 0.5788,
+              "tp": 191,
+              "n": 330,
+              "fpr": 0.0364,
+              "fp": 2
+            },
+            "smoke": {
+              "recall": 0.0,
+              "tp": 0,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          }
+        },
+        "argmax": {
+          "flame_group_pred_open_flame": 0.8939,
+          "smoke_group_pred_smoke": 0.0,
+          "normal_group_pred_normal": 0.9455
+        }
+      },
+      "combined": {
+        "thresholds": {
+          "0.30": {
+            "binary": {
+              "tp": 745,
+              "fp": 55,
+              "fn": 0,
+              "tn": 0,
+              "precision": 0.9313,
+              "recall": 1.0,
+              "f1": 0.9644,
+              "fpr": 1.0
+            },
+            "flame": {
+              "recall": 1.0,
+              "tp": 330,
+              "n": 330,
+              "fpr": 1.0,
+              "fp": 55
+            },
+            "smoke": {
+              "recall": 0.2096,
+              "tp": 87,
+              "n": 415,
+              "fpr": 0.3636,
+              "fp": 20
+            }
+          },
+          "0.35": {
+            "binary": {
+              "tp": 684,
+              "fp": 41,
+              "fn": 61,
+              "tn": 14,
+              "precision": 0.9434,
+              "recall": 0.9181,
+              "f1": 0.9306,
+              "fpr": 0.7455
+            },
+            "flame": {
+              "recall": 0.9818,
+              "tp": 324,
+              "n": 330,
+              "fpr": 0.7455,
+              "fp": 41
+            },
+            "smoke": {
+              "recall": 0.0651,
+              "tp": 27,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          },
+          "0.40": {
+            "binary": {
+              "tp": 639,
+              "fp": 4,
+              "fn": 106,
+              "tn": 51,
+              "precision": 0.9938,
+              "recall": 0.8577,
+              "f1": 0.9207,
+              "fpr": 0.0727
+            },
+            "flame": {
+              "recall": 0.9424,
+              "tp": 311,
+              "n": 330,
+              "fpr": 0.0727,
+              "fp": 4
+            },
+            "smoke": {
+              "recall": 0.0386,
+              "tp": 16,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          },
+          "0.45": {
+            "binary": {
+              "tp": 591,
+              "fp": 4,
+              "fn": 154,
+              "tn": 51,
+              "precision": 0.9933,
+              "recall": 0.7933,
+              "f1": 0.8821,
+              "fpr": 0.0727
+            },
+            "flame": {
+              "recall": 0.8939,
+              "tp": 295,
+              "n": 330,
+              "fpr": 0.0727,
+              "fp": 4
+            },
+            "smoke": {
+              "recall": 0.0072,
+              "tp": 3,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          },
+          "0.50": {
+            "binary": {
+              "tp": 534,
+              "fp": 3,
+              "fn": 211,
+              "tn": 52,
+              "precision": 0.9944,
+              "recall": 0.7168,
+              "f1": 0.8331,
+              "fpr": 0.0545
+            },
+            "flame": {
+              "recall": 0.8455,
+              "tp": 279,
+              "n": 330,
+              "fpr": 0.0545,
+              "fp": 3
+            },
+            "smoke": {
+              "recall": 0.0,
+              "tp": 0,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          },
+          "0.55": {
+            "binary": {
+              "tp": 462,
+              "fp": 3,
+              "fn": 283,
+              "tn": 52,
+              "precision": 0.9935,
+              "recall": 0.6201,
+              "f1": 0.7636,
+              "fpr": 0.0545
+            },
+            "flame": {
+              "recall": 0.803,
+              "tp": 265,
+              "n": 330,
+              "fpr": 0.0545,
+              "fp": 3
+            },
+            "smoke": {
+              "recall": 0.0,
+              "tp": 0,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          },
+          "0.60": {
+            "binary": {
+              "tp": 344,
+              "fp": 2,
+              "fn": 401,
+              "tn": 53,
+              "precision": 0.9942,
+              "recall": 0.4617,
+              "f1": 0.6306,
+              "fpr": 0.0364
+            },
+            "flame": {
+              "recall": 0.5818,
+              "tp": 192,
+              "n": 330,
+              "fpr": 0.0364,
+              "fp": 2
+            },
+            "smoke": {
+              "recall": 0.0,
+              "tp": 0,
+              "n": 415,
+              "fpr": 0.0,
+              "fp": 0
+            }
+          }
+        },
+        "argmax": {
+          "flame_group_pred_open_flame": 0.9121,
+          "smoke_group_pred_smoke": 0.0024,
+          "normal_group_pred_normal": 0.9455
+        }
+      }
+    }
+  }
+}

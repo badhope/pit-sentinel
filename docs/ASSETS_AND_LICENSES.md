@@ -56,3 +56,13 @@
 | RTMPose Body7 (COCO-17) + YOLOX-M HumanArt ONNX | Hugging Face `Tau-J/RTMPose`；运行时 `rtmlib` | Apache-2.0 | 姿态骨架与 PPE 关键点区域；单张公开工地样例验证 3 人，未做工地多工况精度评估 |
 | Fire-Detection-Engine-ONNX（量化） | Hugging Face `prithivMLmods/Fire-Detection-Engine-ONNX` | Apache-2.0（模型卡） | 明火/烟雾 3 类分类；公开 30+30 集泛化有限，仅演示/适配验证，不宣称现场可用 |
 | Smoking-detection-YOLO26s（本地导出 ONNX） | Hugging Face `basant18/Smoking-detection-YOLO26s` | Apache-2.0（模型卡） | 吸烟检测；仅 1 张公开网页测试图验证（该图不提交），未做工地评估 |
+
+
+## v1.40.0 新增公开评估数据集（不随仓库/压缩包分发）
+
+| 数据集 | 来源 | 许可 | 用途与结论 |
+|---|---|---|---|
+| Fire_dataset_YOLOV8 | Hugging Face `rupesh002/Fire_detection_dataset`（Roboflow `fire-dataset-for-yolov8-mkuwn` v1） | Roboflow `data.yaml` 标 CC BY 4.0；HF 数据卡写 MIT；按 CC BY 4.0 归属 | 明火/烟雾 800 图 valid 离线评估；@0.45 组合 recall 0.7933 / FP 4/55 / F1 0.8821，火焰组 0.8939，烟雾组 0.0072 不可用；见 `docs/FIRE_SMOKE_PUBLIC_EVAL.md` |
+| construction-ppe-fruwx v5 | Hugging Face `vikasaarna/roboflow-construction-ppe-fruwx`（Roboflow `constructionsite/ppe-fruwx`） | MIT | 施工现场 PPE test 368 / valid 555 图离线评估；test @0.45 F1 0.6504 / mAP@50 0.3975，no_helmet AP50 0.0043 不可用；见 `docs/CONSTRUCTION_PPE_PUBLIC_EVAL.md` |
+
+以上数据集仅本地 `/tmp` 解压评估，不提交公开仓、不进入完整 zip；评估脚本与结果报告随仓库分发。

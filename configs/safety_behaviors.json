@@ -78,7 +78,18 @@
         0.5,
         0.5,
         0.5
-      ]
+      ],
+      "tile_grid": 2,
+      "include_whole_frame": true,
+      "calibration": {
+        "dataset": "Fire_dataset_YOLOV8 valid 800 (Roboflow fire-dataset-for-yolov8-mkuwn v1; CC BY 4.0)",
+        "report": "docs/FIRE_SMOKE_PUBLIC_EVAL.md",
+        "threshold": 0.45,
+        "open_flame_recall": 0.8939,
+        "smoke_recall": 0.0072,
+        "normal_fpr": 0.0727,
+        "boundary": "公开室内火灾抽帧数据集，非工地现场；烟雾类别召回极低，不能单独依赖烟雾告警"
+      }
     },
     "smoking_classifier": {
       "model_env": "PITSENTINEL_SMOKING_MODEL",

@@ -60,6 +60,21 @@ class AlertStore:
             self.conn.execute("ALTER TABLE alerts ADD COLUMN domain TEXT NOT NULL DEFAULT 'deep_pit'")
         self.conn.executescript(
             """
+            CREATE TABLE IF NOT EXISTS regulatory_submissions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                submission_id TEXT NOT NULL,
+                project_id TEXT NOT NULL DEFAULT 'default',
+                endpoint TEXT NOT NULL,
+                status TEXT NOT NULL,
+                submitted INTEGER NOT NULL DEFAULT 0,
+                http_status INTEGER,
+                record_count INTEGER NOT NULL DEFAULT 0,
+                receipt TEXT NOT NULL DEFAULT '',
+                detail TEXT NOT NULL DEFAULT '',
+                created_by TEXT NOT NULL DEFAULT '',
+                created_at REAL NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_reg_sub_project ON regulatory_submissions(project_id, id DESC);
             CREATE TABLE IF NOT EXISTS sensor_readings (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 domain TEXT NOT NULL DEFAULT 'deep_pit',
@@ -1273,6 +1288,50 @@ class AlertStore:
         out = self.get_project_retention(pid)
         out["inherited"] = False
         return out
+
+    def record_regulatory_submission(self, *, submission_id: str, project_id: str, endpoint: str,
+                                     status: str, submitted: bool, http_status: int | None,
+                                     record_count: int, receipt: str = "", detail: str = "",
+                                     created_by: str = "") -> dict[str, Any]:
+        now = time.time()
+        with self._lock:
+            cur = self.conn.execute(
+                """INSERT INTO regulatory_submissions(
+                       submission_id, project_id, endpoint, status, submitted, http_status,
+                       record_count, receipt, detail, created_by, created_at
+                   ) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                (str(submission_id), str(project_id or "default"), str(endpoint), str(status),
+                 1 if submitted else 0, http_status, int(record_count), str(receipt or "")[:4000],
+                 str(detail or "")[:1000], str(created_by or ""), now),
+            )
+            self.conn.commit()
+            row_id = int(cur.lastrowid or 0)
+        return self.get_regulatory_submission(row_id) or {}
+
+    def get_regulatory_submission(self, row_id: int) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.conn.execute("SELECT * FROM regulatory_submissions WHERE id=?", (int(row_id),)).fetchone()
+        return self._regulatory_row(row) if row is not None else None
+
+    @staticmethod
+    def _regulatory_row(row: sqlite3.Row) -> dict[str, Any]:
+        d = dict(row)
+        d["submitted"] = bool(d.get("submitted"))
+        return d
+
+    def list_regulatory_submissions(self, project_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        lim = max(1, min(200, int(limit or 50)))
+        with self._lock:
+            if project_id:
+                rows = self.conn.execute(
+                    "SELECT * FROM regulatory_submissions WHERE project_id=? ORDER BY id DESC LIMIT ?",
+                    (project_id, lim),
+                ).fetchall()
+            else:
+                rows = self.conn.execute(
+                    "SELECT * FROM regulatory_submissions ORDER BY id DESC LIMIT ?", (lim,),
+                ).fetchall()
+        return [self._regulatory_row(r) for r in rows]
 
     def cleanup_retention(self, days_alerts: int = 90, days_sensors: int = 180, days_audit: int = 365,
                           days_evidence: int = 90, dry_run: bool = True,
